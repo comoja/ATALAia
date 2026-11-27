@@ -9883,6 +9883,10 @@ async def getBreakoutAnalysis(
     duracionRangoMin: Optional[int] = None,
     horaFin: Optional[str] = None,
     sesion: Optional[str] = None,
+    minRr: Optional[float] = None,
+    usarEma200: Optional[bool] = None,
+    usarImpulseMacd: Optional[bool] = None,
+    usarBreakEven: Optional[bool] = None,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
@@ -9971,6 +9975,14 @@ async def getBreakoutAnalysis(
             durRangoVal = int(duracionRangoMin)
         if sesion and str(sesion).strip():
             sesionVal = str(sesion).strip()
+        if minRr is not None and float(minRr) > 0:
+            minRrVal = float(minRr)
+        if usarEma200 is not None:
+            usarEmaVal = bool(usarEma200)
+        if usarImpulseMacd is not None:
+            usarMacdVal = bool(usarImpulseMacd)
+        if usarBreakEven is not None:
+            usarBeVal = bool(usarBreakEven)
 
         # 3. Calcular Rangos y Señales de Ruptura
         calcResult = await asyncio.to_thread(
@@ -9987,8 +9999,8 @@ async def getBreakoutAnalysis(
             cuerpoVelaMin=cuerpoVelaVal
         )
 
-        # 4. Formatear velas para la gráfica (últimas 250 velas)
-        df_live = df.tail(250)
+        # 4. Formatear velas para la gráfica (últimas 360 velas = ~30h para incluir LDN y NY completos)
+        df_live = df.tail(360)
         historyList = []
         localTz = pytz.timezone("America/Mexico_City")
         for idx, row in df_live.iterrows():

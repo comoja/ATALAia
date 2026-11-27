@@ -286,6 +286,7 @@ def calculateBreakoutRangeAndSignals(
             "rangeHigh": round(rangeHigh, 5),
             "rangeLow": round(rangeLow, 5),
             "rangeSizePips": round(rangeSize * pipMult, 1),
+            "minRr": float(minRr or 2.0),
             "status": statusRange
         }
 

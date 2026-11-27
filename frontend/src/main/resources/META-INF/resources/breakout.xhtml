@@ -24,12 +24,12 @@
         enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.analyzeBreakoutPair}"
         process="@this"
         update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
-        oncomplete="renderBreakoutChart(); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
+        oncomplete="renderBreakoutChart(true); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshBreakoutChart" actionListener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
         global="false"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData"
-        oncomplete="renderBreakoutChart(); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
+        oncomplete="renderBreakoutChart(false); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <!-- ========================================================================= -->
     <!-- CONTENEDOR ESTRATEGIA 4: BREAKOUT (TEMA EMBER FLAME #ea580c)              -->
@@ -96,8 +96,7 @@
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;"
                                         title="#{dashboardBean.readOnly ? 'Modo solo lectura: No puedes dar de alta cuentas para otro usuario' : 'Dar de Alta Nueva Cuenta'}" />
                                     <p:commandButton icon="pi pi-refresh" action="#{dashboardBean.refreshDashboard}"
-                                        process="@this" update=":aetherForm"
-                                        oncomplete="handleUserBreakoutSelected();"
+                                        process="@this" update=":aetherForm" oncomplete="handleUserBreakoutSelected();"
                                         styleClass="aether-btn-secondary"
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;"
                                         title="Actualizar datos y pares BREAKOUT" />
@@ -105,9 +104,9 @@
                             </div>
                         </f:facet>
 
-                        <p:accordionPanel id="breakoutLeftAccordion" widgetVar="breakoutLeftAccordionWidget" multiple="false"
-                            activeIndex="#{dashboardBean.activeBreakoutAccordionIndex}" styleClass="aether-accordion"
-                            style="margin-top: 4px;">
+                        <p:accordionPanel id="breakoutLeftAccordion" widgetVar="breakoutLeftAccordionWidget"
+                            multiple="false" activeIndex="#{dashboardBean.activeBreakoutAccordionIndex}"
+                            styleClass="aether-accordion" style="margin-top: 4px;">
                             <p:ajax event="tabChange" listener="#{dashboardBean.onBreakoutAccordionTabChange}"
                                 update="@this" />
 
@@ -119,7 +118,8 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #ea580c; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('BREAKOUT')}"
+                                        <p:commandLink
+                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('BREAKOUT')}"
                                             process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
                                             oncomplete="PF('dlgCopiarEstrategia').show();"
                                             onclick="event.stopPropagation();"
@@ -148,11 +148,12 @@
 
                                 <p:dataTable id="userBreakoutTable" value="#{dashboardBean.userBreakoutList}" var="ub"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserBreakout}"
-                                    rowKey="#{ub.id}" emptyMessage="No hay emisoras registradas en BREAKOUT" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact"
+                                    rowKey="#{ub.id}" emptyMessage="No hay emisoras registradas en BREAKOUT"
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact"
                                     style="width: 100%; margin-bottom: 2px; cursor: pointer;">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onBreakoutRowSelect}"
-                                        process="@this" update=":aetherForm" oncomplete="handleUserBreakoutSelected();" />
+                                        process="@this" update=":aetherForm"
+                                        oncomplete="handleUserBreakoutSelected();" />
 
                                     <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
                                         <h:outputText value="#{ub.id}"
@@ -161,7 +162,8 @@
                                     <p:column headerText="PAR"
                                         style="width: 70px; min-width: 70px; max-width: 70px; padding: 1px 1px !important;"
                                         styleClass="col-par-fixed-single">
-                                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%;">
+                                        <div
+                                            style="display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%;">
                                             <p:commandButton value="#{ub.numerador}"
                                                 action="#{dashboardBean.onSelectUserBreakout(ub)}" process="@this"
                                                 update=":aetherForm" oncomplete="handleUserBreakoutSelected();"
@@ -174,26 +176,31 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P"
+                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{ub.closedTrades gt 0 ? (ub.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (ub.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
                                             title="Retorno: #{ub.netProfit >= 0 ? '+' : ''}$#{ub.netProfit} USD | Efectividad: #{ub.winRate}% (#{ub.winningTrades} Ganadas / #{ub.closedTrades} Cerradas)#{ub.hasOpenTrades ? (' | PnL Flotante: ' += (ub.openPnl >= 0 ? '+' : '') += '$' += ub.openPnl += ' USD') : ''}">
                                             #{ub.formattedPnlPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Sesión" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="Sesión"
+                                        style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
                                             style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(234, 88, 12, 0.12); color: #ea580c; border: 1px solid #fed7aa; display: inline-block; line-height: 1.1;">
-                                            #{ub.sesion eq 'NY' ? 'NY (9:30)' : (ub.sesion eq 'LONDRES' ? 'LDN (8:00)' : ub.sesion.concat(' (').concat(ub.horaInicio).concat(')'))}
+                                            #{ub.sesion eq 'NY' ? 'NY (9:30)' : (ub.sesion eq 'LONDRES' ? 'LDN (8:00)' :
+                                            ub.sesion.concat(' (').concat(ub.horaInicio).concat(')'))}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Límite" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="Límite"
+                                        style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
                                             style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(239, 68, 68, 0.10); color: #b91c1c; border: 1px solid #fecaca; display: inline-block; line-height: 1.1;">
                                             ≤ #{ub.horaFin}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="Auto"
+                                        style="text-align: center; padding: 1px 1px !important;">
                                         <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
                                             <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
                                                 process="@this"
@@ -227,7 +234,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onBreakoutSymbolChange}"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:activeBreakoutPair :aetherForm:breakoutTabView:breakoutChartHeaderTitle"
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:activeBreakoutPair :aetherForm:breakoutTabView:breakoutChartHeaderTitle :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
@@ -239,8 +246,9 @@
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="Nueva York (NY)" itemValue="NY" />
                                                 <f:selectItem itemLabel="Londres (LDN)" itemValue="LONDRES" />
-                                                <p:ajax listener="#{dashboardBean.onBreakoutSesionChange}" process="@this"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraInicio :aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraFin :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                <p:ajax listener="#{dashboardBean.onBreakoutSesionChange}"
+                                                    process="@this"
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraInicio :aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraFin :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
@@ -259,7 +267,7 @@
                                                 style="width: 100%; text-align: center; font-weight: 800; font-size: 0.95rem; color: #0f172a;">
                                                 <p:ajax event="change" listener="#{dashboardBean.analyzeBreakoutPair}"
                                                     process="@this"
-                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:inputText>
                                         </div>
@@ -275,8 +283,8 @@
                                                 <f:selectItem itemLabel="30 min (6 velas 5m)" itemValue="30" />
                                                 <f:selectItem itemLabel="45 min (9 velas 5m)" itemValue="45" />
                                                 <f:selectItem itemLabel="60 min (12 velas 5m)" itemValue="60" />
-                                                <p:ajax listener="#{dashboardBean.onBreakoutSesionChange}" process="@this"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraInicio :aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraFin :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
+                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
@@ -295,7 +303,7 @@
                                                 style="width: 100%; text-align: center; font-weight: 800; font-size: 0.95rem; color: #b91c1c; border-color: #fca5a5;">
                                                 <p:ajax event="change" listener="#{dashboardBean.analyzeBreakoutPair}"
                                                     process="@this"
-                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:inputText>
                                         </div>
@@ -311,8 +319,8 @@
                                                 <f:selectItem itemLabel="1.5 : 1" itemValue="1.5" />
                                                 <f:selectItem itemLabel="1.8 : 1" itemValue="1.8" />
                                                 <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
-                                                <p:ajax listener="#{dashboardBean.onBreakoutSesionChange}" process="@this"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraInicio :aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraFin :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
+                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
@@ -329,7 +337,7 @@
                                                     id="chkEma200">
                                                     <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
                                                         process="@this"
-                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData"
                                                         oncomplete="renderBreakoutChart();" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkEma200"
@@ -341,7 +349,7 @@
                                                     value="#{dashboardBean.breakoutUsarImpulseMacd}" id="chkMacd">
                                                     <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
                                                         process="@this"
-                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData"
                                                         oncomplete="renderBreakoutChart();" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkMacd"
@@ -353,7 +361,7 @@
                                                     id="chkBe">
                                                     <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
                                                         process="@this"
-                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData"
+                                                        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData"
                                                         oncomplete="renderBreakoutChart();" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkBe"
@@ -388,14 +396,14 @@
                                             actionListener="#{dashboardBean.guardarBreakout}"
                                             disabled="#{dashboardBean.readOnly}"
                                             process="@this :aetherForm:breakoutTabView:breakoutLeftAccordion:tabCalibBreakout"
-                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:growl"
+                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge :aetherForm:growl"
                                             oncomplete="renderBreakoutChart();"
                                             style="flex: 1; background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             actionListener="#{dashboardBean.optimizarBreakoutPair}"
                                             disabled="#{dashboardBean.readOnly}" process="@this"
-                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:growl"
+                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge :aetherForm:growl"
                                             oncomplete="renderBreakoutChart();" styleClass="ui-button-warning"
                                             style="background: #f97316; border-color: #f97316; font-weight: 700; font-size: 0.85rem;"
                                             title="Auto-calibrar este par buscando su sesión y horario óptimos" />
@@ -464,15 +472,24 @@
 
                             <!-- CONTROLES DE ZOOM Y ACCIONES -->
                             <div class="strategy-header-actions">
+                                <button id="btnBreakoutAutoLive" type="button" onclick="toggleBreakoutAutoLive();"
+                                    title="Alternar Auto-Actualización en Vivo de BREAKOUT"
+                                    style="display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; box-sizing: border-box; background: #ecfdf5; border: 1.5px solid #10b981; border-radius: 6px; font-size: 0.85rem; font-weight: 800; color: #047857; cursor: pointer; transition: all 0.2s ease;">
+                                    <span id="breakoutLivePulseDot"
+                                        style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);"></span>
+                                    <span id="breakoutLiveText" style="font-size: 0.85rem;">En Vivo (10s)</span>
+                                </button>
                                 <span
                                     style="font-size: 0.82rem; font-weight: 800; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px;"
                                     title="El eje horizontal inferior muestra simultáneamente el horario local de velas y el de la sesión activa">
                                     🕒 Horario Local | Horario Sesión
                                 </span>
-                                <span
-                                    style="font-size: 0.85rem; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; padding: 2px 8px; border-radius: 6px;">
-                                    Sesión #{dashboardBean.breakoutSesion}
-                                </span>
+                                <h:panelGroup id="breakoutHeaderSessionBadge" layout="inline">
+                                    <span
+                                        style="font-size: 0.85rem; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; padding: 2px 8px; border-radius: 6px;">
+                                        Sesión #{dashboardBean.breakoutSesion}
+                                    </span>
+                                </h:panelGroup>
                                 <button type="button" onclick="zoomBreakoutSession();" class="aether-btn-primary"
                                     style="height: 30px; font-size: 0.82rem; padding: 0 10px; background: #ea580c; border: 1px solid #ea580c; color: #fff; font-weight: 800; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
                                     title="Hacer zoom en el horario de apertura matutina de la sesión">
@@ -484,7 +501,8 @@
                                     <i class="pi pi-globe" style="font-size: 0.85rem;"></i>Todo
                                 </button>
                                 <p:commandButton icon="pi pi-refresh" onclick="rcRefreshBreakoutChart();"
-                                    styleClass="aether-btn-secondary"
+                                    <p:commandButton type="button" icon="pi pi-refresh"
+                                    onclick="rcRefreshBreakoutChart();" styleClass="aether-btn-secondary"
                                     style="width: 30px !important; height: 30px !important; min-width: 30px !important; padding: 0 !important; color: #ea580c !important; border-color: #fdba74 !important; border-radius: 6px !important;"
                                     title="Refrescar gráfica" />
                             </div>
@@ -498,15 +516,18 @@
                             <div id="breakoutLegendBar" class="strategy-tactical-legend"
                                 style="border-color: #fed7aa; background: #fffaf5; margin-bottom: 6px;">
                                 <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                                    <span
-                                        style="font-size: 0.82rem; font-weight: 800; background: #f1f5f9; color: #334155; padding: 2px 8px; border-radius: 6px; border: 1px solid #cbd5e1;">
-                                        Rango: #{dashboardBean.breakoutHoraInicio}
-                                        (#{dashboardBean.breakoutDuracionRangoMin}m)
-                                    </span>
-                                    <span
-                                        style="font-size: 0.82rem; font-weight: 800; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px;">
-                                        Límite: ≤ #{dashboardBean.breakoutHoraFin}
-                                    </span>
+                                    <h:panelGroup id="breakoutLegendParamsBadge" layout="inline"
+                                        style="display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                                        <span
+                                            style="font-size: 0.82rem; font-weight: 800; background: #f1f5f9; color: #334155; padding: 2px 8px; border-radius: 6px; border: 1px solid #cbd5e1;">
+                                            Rango: #{dashboardBean.breakoutHoraInicio}
+                                            (#{dashboardBean.breakoutDuracionRangoMin}m)
+                                        </span>
+                                        <span
+                                            style="font-size: 0.82rem; font-weight: 800; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px;">
+                                            Límite: ≤ #{dashboardBean.breakoutHoraFin}
+                                        </span>
+                                    </h:panelGroup>
 
                                     <!-- Elementos dibujados -->
                                     <span style="display: inline-flex; align-items: center; gap: 4px;">
@@ -645,7 +666,9 @@
                                 </span>
                             </p:column>
                             <p:column headerText="Sesión Óptima" style="width: 14%; text-align: center;">
-                                <span style="font-weight: 700; color: #475569;">#{bo.sesion eq 'NY' ? 'NY (9:30)' : (bo.sesion eq 'LONDRES' ? 'LDN (8:00)' : bo.sesion.concat(' (').concat(bo.horaInicio).concat(')'))}</span>
+                                <span style="font-weight: 700; color: #475569;">#{bo.sesion eq 'NY' ? 'NY (9:30)' :
+                                    (bo.sesion eq 'LONDRES' ? 'LDN (8:00)' : bo.sesion.concat('
+                                    (').concat(bo.horaInicio).concat(')'))}</span>
                             </p:column>
                             <p:column headerText="Hora Límite" style="width: 12%; text-align: center;">
                                 <span style="font-weight: 800; color: #b91c1c;">≤ #{bo.horaFin}</span>
@@ -878,9 +901,56 @@
             return 'rgb(' + r + ',' + g + ',' + b + ')';
         }
 
+        var breakoutAutoLiveEnabled = true;
+
+        function syncBreakoutAutoLiveUi() {
+            var btn = document.getElementById('btnBreakoutAutoLive');
+            var dot = document.getElementById('breakoutLivePulseDot');
+            var txt = document.getElementById('breakoutLiveText');
+            if (breakoutAutoLiveEnabled) {
+                if (btn) {
+                    btn.style.background = '#ecfdf5';
+                    btn.style.borderColor = '#10b981';
+                    btn.style.color = '#047857';
+                }
+                if (dot) {
+                    dot.style.background = '#10b981';
+                    dot.style.boxShadow = '0 0 0 2px rgba(16, 185, 129, 0.35)';
+                }
+                if (txt) txt.textContent = 'En Vivo (10s)';
+                if (typeof PF !== 'undefined' && PF('breakoutLivePollWidget')) {
+                    PF('breakoutLivePollWidget').start();
+                }
+            } else {
+                if (btn) {
+                    btn.style.background = '#f8fafc';
+                    btn.style.borderColor = '#cbd5e1';
+                    btn.style.color = '#64748b';
+                }
+                if (dot) {
+                    dot.style.background = '#94a3b8';
+                    dot.style.boxShadow = 'none';
+                }
+                if (txt) txt.textContent = 'Pausado';
+                if (typeof PF !== 'undefined' && PF('breakoutLivePollWidget')) {
+                    PF('breakoutLivePollWidget').stop();
+                }
+            }
+        }
+
+        function toggleBreakoutAutoLive() {
+            breakoutAutoLiveEnabled = !breakoutAutoLiveEnabled;
+            syncBreakoutAutoLiveUi();
+            if (breakoutAutoLiveEnabled && typeof rcRefreshBreakoutChart === 'function') {
+                rcRefreshBreakoutChart();
+            }
+        }
+        window.toggleBreakoutAutoLive = toggleBreakoutAutoLive;
+
         function handleUserBreakoutSelected() {
             setTimeout(function () {
                 syncBreakoutChartPlacement();
+                syncBreakoutAutoLiveUi();
                 if (typeof PF !== 'undefined' && PF('breakoutLeftAccordionWidget')) {
                     try {
                         PF('breakoutLeftAccordionWidget').select(1);
@@ -894,6 +964,7 @@
                     headerEl.textContent = actPair.value;
                 }
                 renderBreakoutChart();
+                renderBreakoutChart(false);
             }, 60);
         }
         window.handleUserBreakoutSelected = handleUserBreakoutSelected;
@@ -919,24 +990,90 @@
             }
         }
 
+        var _fmtCdmxTime = null;
+        var _fmtNyTime = null;
+        var _fmtLdnTime = null;
+        var _fmtCdmxDate = null;
+        try {
+            _fmtCdmxTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hour12: false });
+            _fmtNyTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false });
+            _fmtLdnTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false });
+            _fmtCdmxDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', year: 'numeric' });
+        } catch (eIntl) { }
+
+        function formatBreakoutTimeParts(tsMs, curSesStr) {
+            var d = new Date(Number(tsMs));
+            if (isNaN(d.getTime())) return { date: '', cdmx: '', ses: '', city: 'NY' };
+            var curSes = String(curSesStr || 'NY').toUpperCase();
+            var isLdn = (curSes.indexOf('LON') !== -1 || curSes.indexOf('LDN') !== -1);
+            var city = isLdn ? 'LDN' : 'NY';
+            if (_fmtCdmxTime && _fmtNyTime && _fmtLdnTime && _fmtCdmxDate) {
+                return {
+                    date: _fmtCdmxDate.format(d),
+                    cdmx: _fmtCdmxTime.format(d),
+                    ses: isLdn ? _fmtLdnTime.format(d) : _fmtNyTime.format(d),
+                    city: city
+                };
+            }
+            var y = d.getFullYear();
+            var m = (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
+            var day = (d.getDate() < 10 ? '0' : '') + d.getDate();
+            var hC = (d.getHours() < 10 ? '0' : '') + d.getHours();
+            var minC = (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+            var offsetMs = isLdn ? (6 * 60 * 60 * 1000) : (60 * 60 * 1000);
+            var dSes = new Date(d.getTime() + offsetMs);
+            var hSes = (dSes.getHours() < 10 ? '0' : '') + dSes.getHours();
+            var minSes = (dSes.getMinutes() < 10 ? '0' : '') + dSes.getMinutes();
+            return {
+                date: day + '/' + m + '/' + y,
+                cdmx: hC + ':' + minC,
+                ses: hSes + ':' + minSes,
+                city: city
+            };
+        }
+
         function zoomBreakoutSession() {
             _breakoutZoomResetByUser = false;
+            var rangeEl = document.querySelector("[id$='breakoutRangeJsonData']");
             var zoomEl = document.querySelector("[id$='breakoutZoomJsonData']");
-            if (!zoomEl || !zoomEl.value || zoomEl.value === '{}') return;
             try {
-                var z = JSON.parse(zoomEl.value);
-                if (z && z.startTsMs && z.endTsMs && _breakoutChartInstance) {
-                    _breakoutChartInstance.options.scales.x.min = z.startTsMs;
-                    var effMaxX = Number(z.endTsMs);
-                    var ds0 = _breakoutChartInstance.data.datasets[0];
-                    if (ds0 && ds0.data && ds0.data.length > 0) {
-                        var lastPt = ds0.data[ds0.data.length - 1];
-                        if (lastPt && lastPt.x > effMaxX) {
-                            effMaxX = lastPt.x + (15 * 60 * 1000);
+                var r = (rangeEl && rangeEl.value && rangeEl.value !== '{}') ? JSON.parse(rangeEl.value) : null;
+                var z = (zoomEl && zoomEl.value && zoomEl.value !== '{}') ? JSON.parse(zoomEl.value) : null;
+                var startX = (r && r.rangeStartMs) ? Number(r.rangeStartMs) : (z && z.startTsMs ? Number(z.startTsMs) : null);
+                var endX = (r && r.cutoffTimeMs) ? Number(r.cutoffTimeMs) : (z && z.endTsMs ? Number(z.endTsMs) : null);
+                if (startX && endX && _breakoutChartInstance) {
+                    if (typeof _breakoutChartInstance.resetZoom === 'function') {
+                        _breakoutChartInstance.resetZoom('none');
+                    }
+                    _breakoutChartInstance.options.scales.x.min = startX;
+                    _breakoutChartInstance.options.scales.x.max = endX;
+                    var st = _breakoutChartInstance.$breakoutState;
+                    if (st && st.pricePoints) {
+                        var visMinY = Infinity, visMaxY = -Infinity;
+                        for (var i = 0; i < st.pricePoints.length; i++) {
+                            var pt = st.pricePoints[i];
+                            if (pt.x >= startX && pt.x <= endX) {
+                                var lv = (pt.low !== undefined && !isNaN(pt.low)) ? pt.low : pt.y;
+                                var hv = (pt.high !== undefined && !isNaN(pt.high)) ? pt.high : pt.y;
+                                if (lv < visMinY) visMinY = lv;
+                                if (hv > visMaxY) visMaxY = hv;
+                            }
+                        }
+                        if (r && r.rangeHigh && r.rangeLow) {
+                            if (Number(r.rangeLow) < visMinY) visMinY = Number(r.rangeLow);
+                            if (Number(r.rangeHigh) > visMaxY) visMaxY = Number(r.rangeHigh);
+                        }
+                        if (st.tradeBox && st.tradeBox.tp && st.tradeBox.sl) {
+                            visMinY = Math.min(visMinY, st.tradeBox.tp, st.tradeBox.sl, st.tradeBox.entry);
+                            visMaxY = Math.max(visMaxY, st.tradeBox.tp, st.tradeBox.sl, st.tradeBox.entry);
+                        }
+                        if (visMinY !== Infinity && visMaxY !== -Infinity && visMaxY > visMinY) {
+                            var pad = (visMaxY - visMinY) * 0.12;
+                            _breakoutChartInstance.options.scales.y.min = visMinY - pad;
+                            _breakoutChartInstance.options.scales.y.max = visMaxY + pad;
                         }
                     }
-                    _breakoutChartInstance.options.scales.x.max = effMaxX;
-                    _breakoutChartInstance.update();
+                    _breakoutChartInstance.update('none');
                 }
             } catch (e) {
                 console.warn('Error aplicando zoom BREAKOUT:', e);
@@ -948,7 +1085,12 @@
             if (_breakoutChartInstance) {
                 delete _breakoutChartInstance.options.scales.x.min;
                 delete _breakoutChartInstance.options.scales.x.max;
-                _breakoutChartInstance.update();
+                delete _breakoutChartInstance.options.scales.y.min;
+                delete _breakoutChartInstance.options.scales.y.max;
+                if (typeof _breakoutChartInstance.resetZoom === 'function') {
+                    _breakoutChartInstance.resetZoom('none');
+                }
+                _breakoutChartInstance.update('none');
             }
         }
 
@@ -971,7 +1113,7 @@
         }
         window.updateBreakoutLiveTimestamp = updateBreakoutLiveTimestamp;
 
-        function renderBreakoutChart() {
+        function renderBreakoutChart(isPoll) {
             try {
                 syncBreakoutChartPlacement();
                 var canvas = document.getElementById('breakoutChart');
@@ -984,8 +1126,8 @@
 
                 var rawCandles = JSON.parse(histStr);
                 if (!rawCandles || rawCandles.length === 0) return;
-                if (rawCandles.length > 250) {
-                    rawCandles = rawCandles.slice(-250);
+                if (rawCandles.length > 360) {
+                    rawCandles = rawCandles.slice(-360);
                 }
 
                 var rangeEl = document.querySelector("[id$='breakoutRangeJsonData']");
@@ -1070,8 +1212,8 @@
                     if (obRisk <= 0) obRisk = (Number(rangeObj.rangeHigh) - Number(rangeObj.rangeLow)) * 0.25;
                     var slBuf = obRisk * 0.15;
                     var obStartTs = (rangeObj.orderBlock.breakoutTimeMs !== undefined && rangeObj.orderBlock.breakoutTimeMs !== null) ? Number(rangeObj.orderBlock.breakoutTimeMs) :
-                                    (rangeObj.orderBlock.breakoutTime ? parseBreakoutDateMs(rangeObj.orderBlock.breakoutTime) :
-                                    (rangeObj.rangeEndMs || parseBreakoutDateMs(rangeObj.rangeEnd)));
+                        (rangeObj.orderBlock.breakoutTime ? parseBreakoutDateMs(rangeObj.orderBlock.breakoutTime) :
+                            (rangeObj.rangeEndMs || parseBreakoutDateMs(rangeObj.rangeEnd)));
                     tradeBox = {
                         isBuy: isBuyOb,
                         entry: isBuyOb ? obH : obL,
@@ -1209,10 +1351,22 @@
                     });
                 }
 
+                var curBreakoutState = {
+                    rangeObj: rangeObj,
+                    tradeBox: tradeBox,
+                    pricePoints: pricePoints,
+                    dec: dec
+                };
+
                 // Plugin para dibujar la Caja del Rango de Apertura, Badges y Línea Límite
                 var breakoutRangeDrawPlugin = {
                     id: 'breakoutRangeDrawPlugin',
                     afterDatasetsDraw: function (chart) {
+                        var st = chart.$breakoutState || curBreakoutState;
+                        var rangeObj = st ? st.rangeObj : null;
+                        var tradeBox = st ? st.tradeBox : null;
+                        var pricePoints = st ? st.pricePoints : [];
+                        var dec = st ? st.dec : 5;
                         if (!rangeObj || !rangeObj.rangeHigh || !rangeObj.rangeLow) return;
                         var ctx = chart.ctx;
                         var xScale = chart.scales.x;
@@ -1544,19 +1698,10 @@
                                 title: function (items) {
                                     if (!items || items.length === 0) return '';
                                     var ts = items[0].parsed.x;
-                                    var d = new Date(Number(ts));
-                                    var y = d.getFullYear();
-                                    var m = (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
-                                    var day = (d.getDate() < 10 ? '0' : '') + d.getDate();
-                                    var hC = (d.getHours() < 10 ? '0' : '') + d.getHours();
-                                    var minC = (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
-                                    var curSes = (rangeObj && rangeObj.session) ? String(rangeObj.session).toUpperCase() : 'NY';
-                                    var cityLabel = (curSes.indexOf('LON') !== -1 || curSes.indexOf('LDN') !== -1) ? 'LDN' : 'NY';
-                                    var offsetMs = (curSes.indexOf('LON') !== -1 || curSes.indexOf('LDN') !== -1) ? (6 * 60 * 60 * 1000) : (60 * 60 * 1000);
-                                    var dSes = new Date(d.getTime() + offsetMs);
-                                    var hSes = (dSes.getHours() < 10 ? '0' : '') + dSes.getHours();
-                                    var minSes = (dSes.getMinutes() < 10 ? '0' : '') + dSes.getMinutes();
-                                    return day + '/' + m + '/' + y + '  ' + hC + ':' + minC + ' CDMX  |  ' + hSes + ':' + minSes + ' ' + cityLabel;
+                                    var stRange = (_breakoutChartInstance && _breakoutChartInstance.$breakoutState && _breakoutChartInstance.$breakoutState.rangeObj) ? _breakoutChartInstance.$breakoutState.rangeObj : rangeObj;
+                                    var curSes = (stRange && stRange.session) ? String(stRange.session).toUpperCase() : 'NY';
+                                    var parts = formatBreakoutTimeParts(ts, curSes);
+                                    return parts.date + '  ' + parts.cdmx + ' CDMX  |  ' + parts.ses + ' ' + parts.city;
                                 },
                                 label: function (ctx) {
                                     var pt = ctx.raw;
@@ -1590,19 +1735,11 @@
                                     var tickObj = ticks[index];
                                     var ts = tickObj ? tickObj.value : val;
                                     if (!ts) return '';
-                                    var d = new Date(Number(ts));
-                                    if (isNaN(d.getTime())) return '';
-                                    var hC = d.getHours();
-                                    var mC = d.getMinutes();
-                                    var strLocal = (hC < 10 ? '0' : '') + hC + ':' + (mC < 10 ? '0' : '') + mC;
-                                    var curSes = (rangeObj && rangeObj.session) ? String(rangeObj.session).toUpperCase() : 'NY';
-                                    var cityLabel = (curSes.indexOf('LON') !== -1 || curSes.indexOf('LDN') !== -1) ? 'LDN' : 'NY';
-                                    var offsetMs = (curSes.indexOf('LON') !== -1 || curSes.indexOf('LDN') !== -1) ? (6 * 60 * 60 * 1000) : (60 * 60 * 1000);
-                                    var dSes = new Date(d.getTime() + offsetMs);
-                                    var hSes = dSes.getHours();
-                                    var mSes = dSes.getMinutes();
-                                    var strSes = (hSes < 10 ? '0' : '') + hSes + ':' + (mSes < 10 ? '0' : '') + mSes;
-                                    return [strLocal + ' CDMX', strSes + ' ' + cityLabel];
+                                    var stRange = (_breakoutChartInstance && _breakoutChartInstance.$breakoutState && _breakoutChartInstance.$breakoutState.rangeObj) ? _breakoutChartInstance.$breakoutState.rangeObj : rangeObj;
+                                    var curSes = (stRange && stRange.session) ? String(stRange.session).toUpperCase() : 'NY';
+                                    var parts = formatBreakoutTimeParts(ts, curSes);
+                                    if (!parts.cdmx) return '';
+                                    return [parts.cdmx + ' CDMX', parts.ses + ' ' + parts.city];
                                 }
                             }
                         },
@@ -1662,10 +1799,10 @@
                     }
                 }
 
-                if (_breakoutChartInstance && _breakoutChartInstance.ctx && _breakoutChartInstance.canvas === canvas) {
+                if (isPoll === true && _breakoutChartInstance && _breakoutChartInstance.ctx && _breakoutChartInstance.canvas === canvas) {
                     try {
+                        _breakoutChartInstance.$breakoutState = curBreakoutState;
                         _breakoutChartInstance.data.datasets = datasets;
-                        _breakoutChartInstance.options = chartOptions;
                         _breakoutChartInstance.update('none');
                     } catch (eUp) {
                         _breakoutChartInstance.destroy();
@@ -1675,10 +1812,12 @@
                             options: chartOptions,
                             plugins: [breakoutRangeDrawPlugin]
                         });
+                        _breakoutChartInstance.$breakoutState = curBreakoutState;
                     }
                 } else {
                     if (_breakoutChartInstance) {
                         _breakoutChartInstance.destroy();
+                        _breakoutChartInstance = null;
                     }
                     _breakoutChartInstance = new Chart(canvas, {
                         type: 'line',
@@ -1686,6 +1825,7 @@
                         options: chartOptions,
                         plugins: [breakoutRangeDrawPlugin]
                     });
+                    _breakoutChartInstance.$breakoutState = curBreakoutState;
                 }
 
                 updateBreakoutLiveTimestamp();

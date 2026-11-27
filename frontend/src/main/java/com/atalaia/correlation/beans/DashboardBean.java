@@ -10992,6 +10992,12 @@ public class DashboardBean implements Serializable {
             if (this.breakoutSesion != null && !this.breakoutSesion.trim().isEmpty()) {
                 urlSb.append("&sesion=").append(java.net.URLEncoder.encode(this.breakoutSesion.trim(), "UTF-8"));
             }
+            if (this.breakoutMinRr != null && this.breakoutMinRr > 0) {
+                urlSb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", this.breakoutMinRr));
+            }
+            urlSb.append("&usarEma200=").append(this.breakoutUsarEma200);
+            urlSb.append("&usarImpulseMacd=").append(this.breakoutUsarImpulseMacd);
+            urlSb.append("&usarBreakEven=").append(this.breakoutUsarBreakEven);
             String url = urlSb.toString();
             RestTemplate restTemplate = new RestTemplate();
             String resp = restTemplate.getForObject(url, String.class);
