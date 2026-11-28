@@ -912,6 +912,7 @@ def sendRatioWebhookOrders(dbSession, idCuenta: int, orders: List[Dict[str, Any]
                     "tp": 0.0,
                     "sl": 0.0,
                     "sync": True,
+                    "managed_by_atalaia": True,
                     "ticketId": ticketId,
                     "idTrade": idTrade,
                     "FOREX_USERNAME": encryptedAccountToken
@@ -1196,6 +1197,7 @@ def openSingleRatioTradePair(
                     "tp": 0.0,
                     "sl": 0.0,
                     "sync": True,
+                    "managed_by_atalaia": True,
                     "ticketId": None,
                     "FOREX_USERNAME": encryptedAccountToken
                 }
@@ -1270,6 +1272,7 @@ def openSingleRatioTradePair(
                     "tp": 0.0,
                     "sl": 0.0,
                     "sync": True,
+                    "managed_by_atalaia": True,
                     "ticketId": rbTicket,
                     "FOREX_USERNAME": rbToken
                 }
@@ -1305,24 +1308,45 @@ def openSingleRatioTradePair(
         # Solo se ejecuta si TODOS los lotes del ratio están 100% confirmados por Forex
         try:
             try:
-                dbSession.execute(text("SELECT 1"))
+                dbSession.commit()
             except Exception:
                 dbSession.rollback()
             for cLot in confirmedBrokerLots:
-                resInsert = dbSession.execute(insertTradeSql, {
-                    "idCuenta": idCuenta,
-                    "setup": setupName,
-                    "symbol": cLot["symbol"],
-                    "direction": cLot["direction"],
-                    "intervalo": periodo,
-                    "candleTime": candleDt,
-                    "openTime": nowStr,
-                    "size": cLot["size"],
-                    "entryPrice": cLot["fillPrice"],
-                    "margin_used": cLot["chunkMargin"],
-                    "ticketId": cLot["ticketId"]
-                })
-                tId = resInsert.lastrowid
+                existingId = dbSession.execute(
+                    text("SELECT idTrade FROM trades WHERE idCuenta = :idc AND ticketId = :tid LIMIT 1"),
+                    {"idc": idCuenta, "tid": str(cLot["ticketId"])}
+                ).scalar() if cLot.get("ticketId") else None
+
+                if existingId:
+                    tId = existingId
+                    dbSession.execute(text("""
+                        UPDATE trades
+                        SET strategy = 'RATIO ATALAia', setup = :setup, intervalo = :intervalo,
+                            size = :size, entryPrice = :entryPrice, margin_used = :margin_used
+                        WHERE idTrade = :idt
+                    """), {
+                        "setup": setupName,
+                        "intervalo": periodo,
+                        "size": cLot["size"],
+                        "entryPrice": cLot["fillPrice"],
+                        "margin_used": cLot["chunkMargin"],
+                        "idt": tId
+                    })
+                else:
+                    resInsert = dbSession.execute(insertTradeSql, {
+                        "idCuenta": idCuenta,
+                        "setup": setupName,
+                        "symbol": cLot["symbol"],
+                        "direction": cLot["direction"],
+                        "intervalo": periodo,
+                        "candleTime": candleDt,
+                        "openTime": nowStr,
+                        "size": cLot["size"],
+                        "entryPrice": cLot["fillPrice"],
+                        "margin_used": cLot["chunkMargin"],
+                        "ticketId": cLot["ticketId"]
+                    })
+                    tId = resInsert.lastrowid
                 insertedTrades.append(tId)
                 cLot["tId"] = tId
 
@@ -3247,7 +3271,7 @@ def processAllActiveRatios(is_hourly_tick: bool = True) -> int:
             return 0
 
     logger.info("=================================================================")
-    logger.info(f"📡 [microRatio] INICIANDO CENSO {cycle_type} DE RATIOS (Pool 5 Hilos por Cuenta)...")
+    logger.info(f"📡 [microRatio] INICIANDO CENSO {cycle_type} DE RATIOS (Pool 10 Hilos por Cuenta)...")
     startTime = time.time()
     processedCount = 0
 
@@ -3278,7 +3302,7 @@ def processAllActiveRatios(is_hourly_tick: bool = True) -> int:
             activeAccountIds = []
 
     if activeAccountIds:
-        with ThreadPoolExecutor(max_workers=5, thread_name_prefix="RatioWorker") as executor:
+        with ThreadPoolExecutor(max_workers=10, thread_name_prefix="RatioWorker") as executor:
             futures = [executor.submit(processRatioForAccount, accId, is_hourly_tick) for accId in activeAccountIds]
             for f in futures:
                 try:

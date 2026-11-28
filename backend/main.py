@@ -8,6 +8,7 @@ if rutaRaiz not in sys.path:
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from backend.api.routes import router as correlation_router
 from backend.api.auth import router as auth_router
@@ -53,6 +54,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(correlation_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")

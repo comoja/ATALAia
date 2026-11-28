@@ -19,11 +19,11 @@
     <h:inputHidden id="breakoutBtTradesJsonData" value="#{dashboardBean.breakoutBtTradesJson}" />
     <h:inputHidden id="breakoutBtEquityCurveJsonData" value="#{dashboardBean.breakoutBtEquityCurveJson}" />
 
-    <!-- Polling en vivo para BREAKOUT (10 segundos, no invasivo) -->
+    <!-- Polling en vivo ligero para BREAKOUT (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="breakoutLivePoll" widgetVar="breakoutLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.analyzeBreakoutPair}"
+        enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.pollBreakoutLive}"
         process="@this"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData"
         oncomplete="renderBreakoutChart(true); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshBreakoutChart" actionListener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
@@ -1175,6 +1175,8 @@
         }
         window.updateBreakoutLiveTimestamp = updateBreakoutLiveTimestamp;
 
+        var _lastBreakoutPollFingerprint = '';
+
         function renderBreakoutChart(isPoll) {
             try {
                 syncBreakoutChartPlacement();
@@ -1185,6 +1187,15 @@
                 var histEl = document.querySelector("[id$='breakoutHistoryJsonData']");
                 var histStr = histEl ? histEl.value : '[]';
                 if (!histStr || histStr === '[]') return;
+
+                var actPreEl = document.querySelector("[id$='breakoutActiveTradesJsonData']");
+                var rngPreEl = document.querySelector("[id$='breakoutRangeJsonData']");
+                var sigPreEl = document.querySelector("[id$='breakoutSignalsJsonData']");
+                var boFp = histStr + '|' + (actPreEl ? actPreEl.value : '') + '|' + (rngPreEl ? rngPreEl.value : '') + '|' + (sigPreEl ? sigPreEl.value : '');
+                if (isPoll && _breakoutChartInstance && boFp === _lastBreakoutPollFingerprint) {
+                    return;
+                }
+                _lastBreakoutPollFingerprint = boFp;
 
                 var rawCandles = JSON.parse(histStr);
                 if (!rawCandles || rawCandles.length === 0) return;

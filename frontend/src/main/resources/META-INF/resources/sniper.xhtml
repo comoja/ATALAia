@@ -23,12 +23,12 @@
     <h:inputHidden id="sniperBtTradesJsonData" value="#{dashboardBean.sniperBtTradesJson}" />
     <h:inputHidden id="sniperBtEquityCurveJsonData" value="#{dashboardBean.sniperBtEquityCurveJson}" />
 
-    <!-- Polling en vivo para SNIPER (10 segundos, no invasivo) -->
+    <!-- Polling en vivo ligero para SNIPER (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="sniperLivePoll" widgetVar="sniperLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'SNIPER'}" listener="#{dashboardBean.analyzeSniperPair}"
+        enabled="#{dashboardBean.activeStrategy eq 'SNIPER'}" listener="#{dashboardBean.pollSniperLive}"
         process="@this"
-        update=":aetherForm:sniperHistoryJsonData :aetherForm:sniperActiveTradesJsonData :aetherForm:sniperRealTradesJsonData"
-        oncomplete="renderSniperChart(); if (typeof updateSniperLiveTimestamp === 'function') updateSniperLiveTimestamp();" />
+        update=":aetherForm:sniperHistoryJsonData :aetherForm:sniperActiveTradesJsonData"
+        oncomplete="renderSniperChart(true); if (typeof updateSniperLiveTimestamp === 'function') updateSniperLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshSniperChart" actionListener="#{dashboardBean.analyzeSniperPair}" process="@this"
         global="false" update=":aetherForm:sniperHistoryJsonData :aetherForm:sniperActiveTradesJsonData"
@@ -1624,7 +1624,9 @@
             return best;
         }
 
-        function renderSniperChart() {
+        var _lastSniperPollFingerprint = '';
+
+        function renderSniperChart(isPoll) {
             try {
                 var canvas = document.getElementById('sniperChart');
                 if (!canvas) return;
@@ -1633,6 +1635,14 @@
                 var histEl = document.querySelector("[id$='sniperHistoryJsonData']");
                 var histStr = histEl ? histEl.value : '[]';
                 if (!histStr || histStr === '[]') return;
+
+                var actTradesElPre = document.querySelector("[id$='sniperActiveTradesJsonData']");
+                var actPreStr = actTradesElPre ? actTradesElPre.value : '';
+                var sniperFp = histStr + '|' + actPreStr;
+                if (isPoll && sniperChartInstance && sniperFp === _lastSniperPollFingerprint) {
+                    return;
+                }
+                _lastSniperPollFingerprint = sniperFp;
 
                 var rawCandles = JSON.parse(histStr);
                 if (!rawCandles || rawCandles.length === 0) return;

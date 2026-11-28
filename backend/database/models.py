@@ -16,8 +16,8 @@ SQLALCHEMY_DATABASE_URL = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{D
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
-    pool_size=10,
-    max_overflow=5,
+    pool_size=15,
+    max_overflow=10,
     pool_recycle=1800,
     pool_pre_ping=True
 )

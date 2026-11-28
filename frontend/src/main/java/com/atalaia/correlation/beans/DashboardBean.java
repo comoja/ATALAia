@@ -37,6 +37,24 @@ public class DashboardBean implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    // --- Singletons thread-safe para conexiones HTTP keep-alive, JSON y paralelización I/O ---
+    private static final RestTemplate SHARED_REST_TEMPLATE = createSharedRestTemplate();
+    private static final ObjectMapper SHARED_MAPPER = new ObjectMapper();
+    private static final java.util.concurrent.ExecutorService UI_IO_EXECUTOR =
+            java.util.concurrent.Executors.newFixedThreadPool(12, r -> {
+                Thread t = new Thread(r, "AtalaiaUiHttpPool");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private static RestTemplate createSharedRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory rf =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(5000);
+        rf.setReadTimeout(45000);
+        return new RestTemplate(rf);
+    }
+
     @javax.inject.Inject
     private SecurityBean securityBean;
 
@@ -1593,7 +1611,7 @@ public class DashboardBean implements Serializable {
                     dateParams);
 
             log.info("Descargando archivo Excel de movimientos desde backend: {}", url);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             byte[] bytes = restTemplate.getForObject(url, byte[].class);
 
             if (bytes == null || bytes.length == 0) {
@@ -2279,7 +2297,7 @@ public class DashboardBean implements Serializable {
                 userId = 1;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -2310,7 +2328,7 @@ public class DashboardBean implements Serializable {
             org.springframework.http.ResponseEntity<String> response = restTemplate.postForEntity(url, requestEntity, String.class);
 
             if (response.getStatusCode().is2xxSuccessful()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(response.getBody());
                 int createdId = root.has("idCuenta") ? root.get("idCuenta").asInt() : -1;
 
@@ -2394,11 +2412,11 @@ public class DashboardBean implements Serializable {
 
     public boolean hasConcentradoraAccount(Integer excludeAccountId) {
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/cuentas/has-concentradora" + (excludeAccountId != null ? "?excludeId=" + excludeAccountId : "");
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 return root.has("hasConcentradora") && root.get("hasConcentradora").asBoolean();
             }
@@ -2433,11 +2451,11 @@ public class DashboardBean implements Serializable {
             return;
         }
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/cuentas/" + selectedAccountId;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 this.editarCuentaId = selectedAccountId;
                 this.editarCuentaNombre = root.has("nombre") ? root.get("nombre").asText() : "";
@@ -2491,7 +2509,7 @@ public class DashboardBean implements Serializable {
         }
 
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -2670,8 +2688,8 @@ public class DashboardBean implements Serializable {
 
     public void cargarUsuariosOrigen() {
         try {
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/estrategias/usuarios-origen";
             String responseStr = restTemplate.getForObject(url, String.class);
             List<UsuarioOrigenDto> list = new ArrayList<>();
@@ -2712,8 +2730,8 @@ public class DashboardBean implements Serializable {
                 this.cuentasOrigenCombo = new ArrayList<>();
                 return;
             }
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/estrategias/cuentas-usuario/" + this.selectedUsuarioOrigenId;
             if (this.selectedAccountId != null) {
                 url += "?excludeAccountId=" + this.selectedAccountId;
@@ -2747,8 +2765,8 @@ public class DashboardBean implements Serializable {
 
     public void cargarPickListEstrategia() {
         try {
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String strat = this.estrategiaACopiar != null ? this.estrategiaACopiar : "RATIOS";
 
             // 1. Cargar items de la cuenta DESTINO (para que aparezcan los que ya tiene)
@@ -2836,7 +2854,7 @@ public class DashboardBean implements Serializable {
                 return;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -2984,7 +3002,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -3048,7 +3066,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -3103,7 +3121,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -3162,7 +3180,7 @@ public class DashboardBean implements Serializable {
 
             log.info("🛑 [Deshabilitar Ratios] Solicitando deshabilitar operar=0 para idUsuario={}", userId);
             String url = backendUrl + "/api/v1/user-ratios/disable-user-accounts/" + userId;
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -3207,7 +3225,7 @@ public class DashboardBean implements Serializable {
             }
             log.info("🛑 [Cierre Masivo] Solicitando cierre de TODOS los ratios para idCuenta={}", accId);
             String url = backendUrl + "/api/v1/trades/close-all-ratios/" + accId;
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -4044,8 +4062,8 @@ public class DashboardBean implements Serializable {
     public void loadAccountMarginHealth(Integer idCuenta) {
         if (idCuenta == null || idCuenta <= 0) return;
         try {
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/cuentas/" + idCuenta + "/margin-health";
             String respStr = restTemplate.getForObject(url, String.class);
             if (respStr != null && !respStr.trim().isEmpty()) {
@@ -4071,8 +4089,8 @@ public class DashboardBean implements Serializable {
         }
         loadAccountMarginHealth(idCuenta);
         try {
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/trades/active-summary/" + idCuenta;
             String responseStr = restTemplate.getForObject(url, String.class);
             if (responseStr != null && !responseStr.trim().isEmpty()) {
@@ -4275,7 +4293,7 @@ public class DashboardBean implements Serializable {
             }
 
             log.info("Cargando catálogo de símbolos desde el backend...");
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/catalogo";
             log.info("Llamando a FastAPI para catálogo: {}", url);
 
@@ -4346,8 +4364,8 @@ public class DashboardBean implements Serializable {
         }
         try {
             log.info("Cargando movimientos reales para {} / {} (idCuenta={})...", selectedPair, selectedPair2, selectedAccountId);
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
 
             java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
             String dateParams = "";
@@ -4537,8 +4555,8 @@ public class DashboardBean implements Serializable {
         }
         try {
             log.info("Ejecutando análisis y backtest de Cruces EMA para {} / {}...", selectedPair, selectedPair2);
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
 
             // Regla institucional: el backtest evalúa de hoy hacia 4 meses atrás
             java.util.Date effEndCruces = getEffectiveEndDate();
@@ -4941,8 +4959,8 @@ public class DashboardBean implements Serializable {
 
         try {
             log.info("Analizando ratio sintético: {} / {} con calibración en RAM...", selectedPair, selectedPair2);
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
 
             if (this.startDate == null) {
                 calculateStartDateFromPeriods();
@@ -5089,8 +5107,8 @@ public class DashboardBean implements Serializable {
 
         try {
             log.info("Optimizando parámetros del ciclo de ratio sintético: {} / {}...", selectedPair, selectedPair2);
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
 
             calculateStartDateFromPeriods();
 
@@ -5190,7 +5208,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -5299,8 +5317,8 @@ public class DashboardBean implements Serializable {
                 return;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/usuario-cuentas/" + userId;
             log.info("Cargando cuentas asociadas para idUsuario {} desde {}", userId, url);
 
@@ -5455,7 +5473,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -5493,8 +5511,8 @@ public class DashboardBean implements Serializable {
                 userId = 1;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/user-ratios/" + userId + (selectedAccountId != null ? "?idCuenta=" + selectedAccountId : "");
             log.info("Cargando lista de ratios guardados para idUsuario {} desde {}", userId, url);
 
@@ -5732,8 +5750,8 @@ public class DashboardBean implements Serializable {
                 userId = 1;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = String.format("%s/api/v1/user-ratios/buscar?numerador=%s&denominador=%s" + (selectedAccountId != null ? "&idCuenta=" + selectedAccountId : "&idUsuario=" + userId),
                     backendUrl,
                     java.net.URLEncoder.encode(selectedPair != null ? selectedPair : "", "UTF-8"),
@@ -5899,7 +5917,7 @@ public class DashboardBean implements Serializable {
                 userId = 1;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -6064,8 +6082,8 @@ public class DashboardBean implements Serializable {
                     startStr, endStr,
                     (smaPeriodParam != null ? smaPeriodParam : 2));
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String responseStr = restTemplate.getForObject(url, String.class);
             if (responseStr != null && !responseStr.isEmpty()) {
                 JsonNode root = mapper.readTree(responseStr);
@@ -6121,8 +6139,8 @@ public class DashboardBean implements Serializable {
                     backendUrl,
                     java.net.URLEncoder.encode(selectedPair, "UTF-8"));
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String responseStr = restTemplate.getForObject(url, String.class);
             if (responseStr != null && !responseStr.isEmpty()) {
                 JsonNode root = mapper.readTree(responseStr);
@@ -6256,7 +6274,7 @@ public class DashboardBean implements Serializable {
         }
         try {
             log.info("Cargando matriz de correlaciones desde backend para par base: {}", selectedPair);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/correlations/" + java.net.URLEncoder.encode(selectedPair, "UTF-8");
 
             // Recibir como mapa de String a Object
@@ -6420,11 +6438,11 @@ public class DashboardBean implements Serializable {
 
     private void fetchAnalysisData() {
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String sym = this.selectedPair.replace("/", "-");
             String url = backendUrl + "/api/v1/analisis/conducta/" + sym + "?days=365";
             String response = restTemplate.getForObject(url, String.class);
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = SHARED_MAPPER;
             JsonNode root = mapper.readTree(response);
             
             if (root.has("error")) {
@@ -6883,7 +6901,7 @@ public class DashboardBean implements Serializable {
             String encodedSetup = java.net.URLEncoder.encode(cycle.getSetup(), java.nio.charset.StandardCharsets.UTF_8);
             String url = backendUrl + "/api/v1/trades/close-ratio/" + accId + "?setup=" + encodedSetup + "&operar=" + targetOperar;
             
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             
@@ -6965,7 +6983,7 @@ public class DashboardBean implements Serializable {
                 url += "&symbol=" + java.net.URLEncoder.encode(symbol.trim(), java.nio.charset.StandardCharsets.UTF_8);
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> requestEntity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -7186,8 +7204,8 @@ public class DashboardBean implements Serializable {
             return;
         }
         try {
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String encodedSetup = java.net.URLEncoder.encode(this.ratioHechosSetup, "UTF-8");
             String url = backendUrl + "/api/v1/trades/hechos-ratio/" + accId + "?setup=" + encodedSetup;
             String responseStr = restTemplate.getForObject(url, String.class);
@@ -7336,10 +7354,10 @@ public class DashboardBean implements Serializable {
 
             String url = backendUrl + "/api/v1/trades/balance-global" + (targetUserId != null ? "?idUsuario=" + targetUserId : "");
             log.info("Cargando Balance General Global para idUsuario={} desde {}", targetUserId, url);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String responseStr = restTemplate.getForObject(url, String.class);
             if (responseStr != null && !responseStr.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(responseStr);
 
                 JsonNode sNode = root.path("summary");
@@ -7709,8 +7727,9 @@ public class DashboardBean implements Serializable {
     public void selectStrategy(String strat) {
         this.activeStrategy = (strat != null && !strat.trim().isEmpty()) ? strat.trim().toUpperCase() : "RATIOS";
         if ("CART".equals(this.activeStrategy)) {
-            loadUserCartList();
-            loadCartActiveCycles();
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserCartList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadCartActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             if (this.selectedUserCart != null) {
                 onSelectUserCart(this.selectedUserCart);
             } else if (this.userCartList != null && !this.userCartList.isEmpty()) {
@@ -7719,8 +7738,9 @@ public class DashboardBean implements Serializable {
                 initCartState();
             }
         } else if ("SNIPER".equals(this.activeStrategy)) {
-            loadUserSniperList();
-            loadSniperActiveCycles();
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserSniperList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadSniperActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             if (this.selectedUserSniper != null) {
                 onSelectUserSniper(this.selectedUserSniper);
             } else if (this.userSniperList != null && !this.userSniperList.isEmpty()) {
@@ -7729,8 +7749,9 @@ public class DashboardBean implements Serializable {
                 initSniperState();
             }
         } else if ("BREAKOUT".equals(this.activeStrategy)) {
-            loadUserBreakoutList();
-            loadBreakoutActiveCycles();
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserBreakoutList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadBreakoutActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             if (this.selectedUserBreakout != null) {
                 onSelectUserBreakout(this.selectedUserBreakout);
             } else if (this.userBreakoutList != null && !this.userBreakoutList.isEmpty()) {
@@ -7847,7 +7868,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -7997,7 +8018,7 @@ public class DashboardBean implements Serializable {
         }
         try {
             Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
@@ -8077,8 +8098,8 @@ public class DashboardBean implements Serializable {
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
             if (userId == null) userId = 1;
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/user-cart/" + userId + (selectedAccountId != null ? "?idCuenta=" + selectedAccountId : "");
             String responseStr = restTemplate.getForObject(url, String.class);
             List<UserRatioDto> list = new ArrayList<>();
@@ -8193,10 +8214,10 @@ public class DashboardBean implements Serializable {
             String encSym = java.net.URLEncoder.encode(this.selectedCartPair != null ? this.selectedCartPair : "EUR/USD", "UTF-8");
             String url = backendUrl + "/api/v1/user-cart/buscar?symbol=" + encSym
                     + (selectedAccountId != null ? "&idCuenta=" + selectedAccountId : "&idUsuario=" + userId);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode node = mapper.readTree(resp);
                 if (node.path("found").asBoolean(false)) {
                     this.cartExistsInDb = true;
@@ -8233,6 +8254,42 @@ public class DashboardBean implements Serializable {
         loadCartRealTradesMovimientos();
     }
 
+    public void pollCartLive() {
+        try {
+            if (this.selectedCartPair == null || this.selectedCartPair.trim().isEmpty()) {
+                this.selectedCartPair = "EUR/USD";
+            }
+            String encSym = java.net.URLEncoder.encode(this.selectedCartPair, "UTF-8");
+            String url = String.format(java.util.Locale.US,
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&live_only=true%s",
+                    backendUrl,
+                    encSym,
+                    this.cartTimeframe != null ? this.cartTimeframe : "1min",
+                    this.cartDaysBack != null ? this.cartDaysBack : 180,
+                    this.cartSmaPeriod != null ? this.cartSmaPeriod : 2,
+                    this.cartCarWindow != null ? this.cartCarWindow : 20,
+                    this.cartCarMultiplier != null ? this.cartCarMultiplier : 1.0,
+                    this.cartUsarTSL,
+                    this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
+            );
+            java.util.concurrent.CompletableFuture<String> histFuture = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> SHARED_REST_TEMPLATE.getForObject(url, String.class), UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> cyclesFuture = java.util.concurrent.CompletableFuture.runAsync(
+                    this::loadCartActiveCycles, UI_IO_EXECUTOR);
+            String resp = histFuture.join();
+            cyclesFuture.join();
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode calibHist = root.path("calibHistory");
+                if (calibHist.isArray()) {
+                    this.cartHistoryJson = SHARED_MAPPER.writeValueAsString(calibHist);
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error en pollCartLive: {}", e.getMessage());
+        }
+    }
+
     public void analyzeCartPair() {
         try {
             if (this.selectedCartPair == null || this.selectedCartPair.trim().isEmpty()) {
@@ -8251,10 +8308,10 @@ public class DashboardBean implements Serializable {
                     this.cartUsarTSL,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 this.cartBtInitialCapital = root.path("initialCapital").asDouble(1000.0);
                 this.cartBtAllocationPct = root.path("allocationPct").asDouble(1.0);
@@ -8366,7 +8423,7 @@ public class DashboardBean implements Serializable {
             Integer userId = (securityBean != null && securityBean.getSelectedUserId() != null)
                     ? securityBean.getSelectedUserId()
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -8415,7 +8472,7 @@ public class DashboardBean implements Serializable {
             Integer userId = (securityBean != null && securityBean.getSelectedUserId() != null)
                     ? securityBean.getSelectedUserId()
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -8453,7 +8510,7 @@ public class DashboardBean implements Serializable {
             Integer userId = (securityBean != null && securityBean.getSelectedUserId() != null)
                     ? securityBean.getSelectedUserId()
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -8486,11 +8543,11 @@ public class DashboardBean implements Serializable {
         if (this.selectedAccountId == null) return;
         loadAccountMarginHealth(this.selectedAccountId);
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/trades/active-summary-cart/" + this.selectedAccountId;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode arr = mapper.readTree(resp);
                 if (arr.isArray()) {
                     for (JsonNode n : arr) {
@@ -8609,10 +8666,10 @@ public class DashboardBean implements Serializable {
 
             String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=%s%s%s%s",
                     backendUrl, encSym, encSym, encStrat, accParam, startParam, endParam);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode sNode = root.path("summary");
                 RealTradesSummaryDto sum = new RealTradesSummaryDto();
@@ -8835,7 +8892,7 @@ public class DashboardBean implements Serializable {
     public void marcarRecomendacionRevisada(String strategy, Integer id) {
         if (id == null || strategy == null) return;
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
@@ -8936,7 +8993,7 @@ public class DashboardBean implements Serializable {
                 this.selectedAccountId = this.userAccountsCombo.get(0).getIdCuenta();
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -9117,8 +9174,8 @@ public class DashboardBean implements Serializable {
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
             if (userId == null) userId = 1;
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/user-sniper/" + userId + (selectedAccountId != null ? "?idCuenta=" + selectedAccountId : "");
             String responseStr = restTemplate.getForObject(url, String.class);
             List<UserRatioDto> list = new ArrayList<>();
@@ -9234,10 +9291,10 @@ public class DashboardBean implements Serializable {
             String encSym = java.net.URLEncoder.encode(this.selectedSniperPair != null ? this.selectedSniperPair : "EUR/USD", "UTF-8");
             String url = backendUrl + "/api/v1/user-sniper/buscar?symbol=" + encSym
                     + (selectedAccountId != null ? "&idCuenta=" + selectedAccountId : "&idUsuario=" + userId);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode node = mapper.readTree(resp);
                 this.sniperExistsInDb = node.path("found").asBoolean(false);
                 this.currentSniperId = node.has("id") ? node.path("id").asInt() : null;
@@ -9268,6 +9325,40 @@ public class DashboardBean implements Serializable {
         loadSniperRealTradesMovimientos();
     }
 
+    public void pollSniperLive() {
+        try {
+            if (this.selectedSniperPair == null || this.selectedSniperPair.trim().isEmpty()) {
+                this.selectedSniperPair = "EUR/USD";
+            }
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
+                    : (this.selectedUserSniper != null ? this.selectedUserSniper.getIdCuenta() : null);
+            String encSym = java.net.URLEncoder.encode(this.selectedSniperPair, "UTF-8");
+            String url = String.format(java.util.Locale.US,
+                    "%s/api/v1/sniper/analysis/%s?timeframe=%s&days=%d&live_only=true%s%s",
+                    backendUrl,
+                    encSym,
+                    this.sniperTimeframe != null ? this.sniperTimeframe : "15min",
+                    this.sniperDaysBack != null ? this.sniperDaysBack : 180,
+                    effAccId != null ? ("&idCuenta=" + effAccId) : "",
+                    this.sniperMultiplicadorRiesgo != null ? ("&multiplicadorRiesgo=" + this.sniperMultiplicadorRiesgo) : ""
+            );
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                if (hist.isArray()) {
+                    this.sniperHistoryJson = SHARED_MAPPER.writeValueAsString(hist);
+                }
+                JsonNode actTradesNode = root.path("activeTrades");
+                this.sniperActiveTradesJson = (actTradesNode.isArray() && actTradesNode.size() > 0)
+                        ? SHARED_MAPPER.writeValueAsString(actTradesNode)
+                        : "[]";
+            }
+        } catch (Exception e) {
+            log.error("Error en pollSniperLive: {}", e.getMessage());
+        }
+    }
+
     public void analyzeSniperPair() {
         try {
             if (this.selectedSniperPair == null || this.selectedSniperPair.trim().isEmpty()) {
@@ -9285,10 +9376,10 @@ public class DashboardBean implements Serializable {
                     effAccId != null ? ("&idCuenta=" + effAccId) : "",
                     this.sniperMultiplicadorRiesgo != null ? ("&multiplicadorRiesgo=" + this.sniperMultiplicadorRiesgo) : ""
             );
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
 
                 JsonNode hist = root.path("history");
@@ -9385,7 +9476,7 @@ public class DashboardBean implements Serializable {
                     encSym,
                     effAccId != null ? ("?idCuenta=" + effAccId) : ""
             );
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -9394,7 +9485,7 @@ public class DashboardBean implements Serializable {
             String resp = respEntity.getBody();
 
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode opt = root.path("optimal");
                 if (!opt.isMissingNode() && !opt.isNull()) {
@@ -9480,7 +9571,7 @@ public class DashboardBean implements Serializable {
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserSniper != null ? this.selectedUserSniper.getIdCuenta() : null);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -9544,7 +9635,7 @@ public class DashboardBean implements Serializable {
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserSniper != null ? this.selectedUserSniper.getIdCuenta() : null);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -9591,7 +9682,7 @@ public class DashboardBean implements Serializable {
             Integer userId = (securityBean != null && securityBean.getSelectedUserId() != null)
                     ? securityBean.getSelectedUserId()
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -9624,11 +9715,11 @@ public class DashboardBean implements Serializable {
         if (this.selectedAccountId == null) return;
         loadAccountMarginHealth(this.selectedAccountId);
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/trades/active-summary-sniper/" + this.selectedAccountId;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode arr = mapper.readTree(resp);
                 if (arr.isArray()) {
                     for (JsonNode n : arr) {
@@ -9694,7 +9785,7 @@ public class DashboardBean implements Serializable {
         }
         try {
             Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
@@ -9780,7 +9871,7 @@ public class DashboardBean implements Serializable {
             if (symbol == null || symbol.trim().isEmpty()) return;
             if (this.selectedAccountId == null) return;
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -9829,10 +9920,10 @@ public class DashboardBean implements Serializable {
 
             String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=%s%s%s%s",
                     backendUrl, encSym, encSym, encStrat, accParam, startParam, endParam);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode sNode = root.path("summary");
                 RealTradesSummaryDto sum = new RealTradesSummaryDto();
@@ -10100,7 +10191,7 @@ public class DashboardBean implements Serializable {
             accId = 2;
         }
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -10117,7 +10208,7 @@ public class DashboardBean implements Serializable {
             org.springframework.http.ResponseEntity<String> response = restTemplate.postForEntity(url, requestEntity, String.class);
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(response.getBody());
 
                 this.entradaManualDireccion = root.path("directionRatio").asText("CORTO");
@@ -10170,7 +10261,7 @@ public class DashboardBean implements Serializable {
         }
 
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -10208,7 +10299,7 @@ public class DashboardBean implements Serializable {
             log.error("Error HTTP al ejecutar entrada manual: {}", httpEx.getResponseBodyAsString());
             String errDetail = httpEx.getResponseBodyAsString();
             try {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode errNode = mapper.readTree(errDetail);
                 if (errNode.has("detail")) {
                     errDetail = errNode.path("detail").asText();
@@ -10390,7 +10481,7 @@ public class DashboardBean implements Serializable {
             accId = 2;
         }
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -10407,7 +10498,7 @@ public class DashboardBean implements Serializable {
             org.springframework.http.ResponseEntity<String> response = restTemplate.postForEntity(url, requestEntity, String.class);
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(response.getBody());
 
                 this.entradaManualRiderDirection = root.path("direction").asText("LARGO");
@@ -10465,7 +10556,7 @@ public class DashboardBean implements Serializable {
         }
 
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -10502,7 +10593,7 @@ public class DashboardBean implements Serializable {
             log.error("Error HTTP al ejecutar entrada manual RIDER: {}", httpEx.getResponseBodyAsString());
             String errDetail = httpEx.getResponseBodyAsString();
             try {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode errNode = mapper.readTree(errDetail);
                 if (errNode.has("detail")) {
                     errDetail = errNode.path("detail").asText();
@@ -10806,8 +10897,8 @@ public class DashboardBean implements Serializable {
                     : (securityBean != null ? securityBean.getIdUsuario() : 1);
             if (userId == null) userId = 1;
 
-            RestTemplate restTemplate = new RestTemplate();
-            ObjectMapper mapper = new ObjectMapper();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            ObjectMapper mapper = SHARED_MAPPER;
             String url = backendUrl + "/api/v1/user-breakout/" + userId + (selectedAccountId != null ? "?idCuenta=" + selectedAccountId : "");
             String responseStr = restTemplate.getForObject(url, String.class);
             List<UserRatioDto> list = new ArrayList<>();
@@ -10926,10 +11017,10 @@ public class DashboardBean implements Serializable {
             String encSym = java.net.URLEncoder.encode(this.selectedBreakoutPair != null ? this.selectedBreakoutPair : "EUR/USD", "UTF-8");
             String url = backendUrl + "/api/v1/user-breakout/buscar?symbol=" + encSym
                     + (selectedAccountId != null ? "&idCuenta=" + selectedAccountId : "&idUsuario=" + userId);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode node = mapper.readTree(resp);
                 this.breakoutExistsInDb = true;
                 this.currentBreakoutId = node.has("id") ? node.path("id").asInt() : null;
@@ -10961,6 +11052,67 @@ public class DashboardBean implements Serializable {
         }
         analyzeBreakoutPair();
         loadBreakoutRealTradesMovimientos();
+    }
+
+    public void pollBreakoutLive() {
+        try {
+            if (this.selectedBreakoutPair == null || this.selectedBreakoutPair.trim().isEmpty()) {
+                this.selectedBreakoutPair = "EUR/USD";
+            }
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
+                    : (this.selectedUserBreakout != null ? this.selectedUserBreakout.getIdCuenta() : null);
+            String encSym = java.net.URLEncoder.encode(this.selectedBreakoutPair, "UTF-8");
+            StringBuilder urlSb = new StringBuilder(String.format(java.util.Locale.US,
+                    "%s/api/v1/breakout/analysis/%s?timeframe=%s&days=%d&live_only=true%s%s",
+                    backendUrl,
+                    encSym,
+                    this.breakoutTimeframe != null ? this.breakoutTimeframe : "5min",
+                    this.breakoutDaysBack != null ? this.breakoutDaysBack : 60,
+                    effAccId != null ? ("&idCuenta=" + effAccId) : "",
+                    this.breakoutMultiplicadorRiesgo != null ? ("&multiplicadorRiesgo=" + this.breakoutMultiplicadorRiesgo) : ""
+            ));
+            if (this.breakoutHoraInicio != null && !this.breakoutHoraInicio.trim().isEmpty()) {
+                urlSb.append("&horaInicio=").append(java.net.URLEncoder.encode(this.breakoutHoraInicio.trim(), "UTF-8"));
+            }
+            if (this.breakoutHoraFin != null && !this.breakoutHoraFin.trim().isEmpty()) {
+                urlSb.append("&horaFin=").append(java.net.URLEncoder.encode(this.breakoutHoraFin.trim(), "UTF-8"));
+            }
+            if (this.breakoutDuracionRangoMin != null && this.breakoutDuracionRangoMin > 0) {
+                urlSb.append("&duracionRangoMin=").append(this.breakoutDuracionRangoMin);
+            }
+            if (this.breakoutSesion != null && !this.breakoutSesion.trim().isEmpty()) {
+                urlSb.append("&sesion=").append(java.net.URLEncoder.encode(this.breakoutSesion.trim(), "UTF-8"));
+            }
+            if (this.breakoutMinRr != null && this.breakoutMinRr > 0) {
+                urlSb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", this.breakoutMinRr));
+            }
+            urlSb.append("&usarEma200=").append(this.breakoutUsarEma200);
+            urlSb.append("&usarImpulseMacd=").append(this.breakoutUsarImpulseMacd);
+            urlSb.append("&usarBreakEven=").append(this.breakoutUsarBreakEven);
+
+            String resp = SHARED_REST_TEMPLATE.getForObject(urlSb.toString(), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                if (hist.isArray()) {
+                    this.breakoutHistoryJson = SHARED_MAPPER.writeValueAsString(hist);
+                }
+                JsonNode crNode = root.path("currentRange");
+                this.breakoutRangeJson = (crNode != null && !crNode.isMissingNode() && !crNode.isNull())
+                        ? SHARED_MAPPER.writeValueAsString(crNode) : "{}";
+                JsonNode szNode = root.path("sessionZoom");
+                this.breakoutZoomJson = (szNode != null && !szNode.isMissingNode() && !szNode.isNull())
+                        ? SHARED_MAPPER.writeValueAsString(szNode) : "{}";
+                JsonNode actTradesNode = root.path("activeTrades");
+                this.breakoutActiveTradesJson = (actTradesNode.isArray() && actTradesNode.size() > 0)
+                        ? SHARED_MAPPER.writeValueAsString(actTradesNode) : "[]";
+                JsonNode sigsNode = root.path("signals");
+                this.breakoutSignalsJson = (sigsNode.isArray() && sigsNode.size() > 0)
+                        ? SHARED_MAPPER.writeValueAsString(sigsNode) : "[]";
+            }
+        } catch (Exception e) {
+            log.error("Error en pollBreakoutLive: {}", e.getMessage());
+        }
     }
 
     public void analyzeBreakoutPair() {
@@ -10999,10 +11151,10 @@ public class DashboardBean implements Serializable {
             urlSb.append("&usarImpulseMacd=").append(this.breakoutUsarImpulseMacd);
             urlSb.append("&usarBreakEven=").append(this.breakoutUsarBreakEven);
             String url = urlSb.toString();
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
 
                 JsonNode hist = root.path("history");
@@ -11095,7 +11247,7 @@ public class DashboardBean implements Serializable {
                     encSym,
                     effAccId != null ? ("?idCuenta=" + effAccId) : ""
             );
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -11104,7 +11256,7 @@ public class DashboardBean implements Serializable {
             String resp = respEntity.getBody();
 
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode opt = root.path("optimal");
                 String rec = root.path("recommendation").asText("NEUTRAL");
@@ -11151,7 +11303,7 @@ public class DashboardBean implements Serializable {
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserBreakout != null ? this.selectedUserBreakout.getIdCuenta() : null);
             String url = backendUrl + "/api/v1/breakout/optimize-all" + (effAccId != null ? "?idCuenta=" + effAccId : "");
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -11161,7 +11313,7 @@ public class DashboardBean implements Serializable {
 
             List<BreakoutOptimizerDto> list = new ArrayList<>();
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode recs = root.path("recommendations");
                 if (recs.isArray()) {
@@ -11241,7 +11393,7 @@ public class DashboardBean implements Serializable {
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserBreakout != null ? this.selectedUserBreakout.getIdCuenta() : 1);
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -11295,7 +11447,7 @@ public class DashboardBean implements Serializable {
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserBreakout != null ? this.selectedUserBreakout.getIdCuenta() : 1);
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -11362,7 +11514,7 @@ public class DashboardBean implements Serializable {
                 return;
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -11397,7 +11549,7 @@ public class DashboardBean implements Serializable {
         try {
             if (this.selectedAccountId == null) return;
             String url = backendUrl + "/api/v1/trades/active-summary-breakout/" + this.selectedAccountId;
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             this.breakoutActiveTradesJson = (resp != null && !resp.trim().isEmpty() && !"null".equalsIgnoreCase(resp.trim()))
                     ? resp
@@ -11415,7 +11567,7 @@ public class DashboardBean implements Serializable {
             String targetSymbol = (symbol != null && !symbol.trim().isEmpty()) ? symbol : this.selectedBreakoutPair;
             String url = backendUrl + "/api/v1/trades/close-breakout/" + this.selectedAccountId;
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -11460,10 +11612,10 @@ public class DashboardBean implements Serializable {
 
             String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=%s%s%s%s",
                     backendUrl, encSym, encSym, encStrat, accParam, startParam, endParam);
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {
-                ObjectMapper mapper = new ObjectMapper();
+                ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
                 JsonNode sNode = root.path("summary");
                 RealTradesSummaryDto sum = new RealTradesSummaryDto();

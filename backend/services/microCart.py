@@ -2027,18 +2027,18 @@ def runCycle(isHourlyTick: bool = True, executor=None) -> None:
         return
 
     if executor is None:
-        with ThreadPoolExecutor(max_workers=5, thread_name_prefix="CartWorker") as localExec:
+        with ThreadPoolExecutor(max_workers=10, thread_name_prefix="CartWorker") as localExec:
             futures = [localExec.submit(processCartForAccount, accId, isHourlyTick) for accId in activeAccountIds]
             for f in futures:
                 try:
-                    f.result(timeout=60.0)
+                    f.result(timeout=120.0)
                 except Exception as exFut:
                     logger.error(f"❌ [CART] Excepción en hilo de cuenta: {exFut}")
     else:
         futures = [executor.submit(processCartForAccount, accId, isHourlyTick) for accId in activeAccountIds]
         for f in futures:
             try:
-                f.result(timeout=60.0)
+                f.result(timeout=120.0)
             except Exception as exFut:
                 logger.error(f"❌ [CART] Excepción en hilo de cuenta: {exFut}")
 
@@ -2049,13 +2049,13 @@ def main() -> None:
     - Escanea cada 5 segundos evaluando cotizaciones en vivo directas de MT5 Bridge.
     - Reacciona de inmediato en el instante exacto en que el precio cruza el CAR o toca el Stop Loss.
     - Sincroniza pares diarios (1d) en el minuto :00 de cada hora.
-    - Arquitectura Concurrente: Pool de 5 Hilos por Cuenta.
+    - Arquitectura Concurrente: Pool de 10 Hilos por Cuenta.
     """
     from concurrent.futures import ThreadPoolExecutor
 
     logger.info("==========================================================")
     logger.info("🚀 Iniciando Microservicio microCart.py (Estrategia CART)")
-    logger.info("⚡ Arquitectura Concurrente: Pool de 5 Hilos por Cuenta")
+    logger.info("⚡ Arquitectura Concurrente: Pool de 10 Hilos por Cuenta")
     logger.info("==========================================================")
     if "--once" in sys.argv:
         runCycle(isHourlyTick=True)
@@ -2065,7 +2065,7 @@ def main() -> None:
     logger.info(f"🚀 [microCart] Demonio de alta velocidad iniciado: sondeo cada {scanIntervalSec}s en vivo (MT5 Bridge).")
     lastHourlySync = None
 
-    executor = ThreadPoolExecutor(max_workers=5, thread_name_prefix="CartWorker")
+    executor = ThreadPoolExecutor(max_workers=10, thread_name_prefix="CartWorker")
 
     while True:
         now = datetime.now()

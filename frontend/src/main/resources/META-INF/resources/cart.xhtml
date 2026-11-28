@@ -20,11 +20,11 @@
     <h:inputHidden id="cartHoraFinHidden" value="#{dashboardBean.cartHoraFin}" />
     <h:inputHidden id="cartUsarTslHidden" value="#{dashboardBean.cartUsarTSL}" />
 
-    <!-- Polling en vivo para RIDER (10 segundos, sin bloquear pantalla ni mostrar spinner) -->
+    <!-- Polling en vivo ligero para RIDER (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="cartLivePoll" widgetVar="cartLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'CART'}" listener="#{dashboardBean.analyzeCartPair}" process="@this"
+        enabled="#{dashboardBean.activeStrategy eq 'CART'}" listener="#{dashboardBean.pollCartLive}" process="@this"
         update=":aetherForm:cartHistoryJsonData :aetherForm:cartActiveTradesJsonData :aetherForm:cartActiveCycleSummaryJsonData :aetherForm:cartFiltroHorarioHidden :aetherForm:cartHoraInicioHidden :aetherForm:cartHoraFinHidden :aetherForm:cartUsarTslHidden"
-        oncomplete="renderCartChart(); if (typeof updateCartLiveTimestamp === 'function') updateCartLiveTimestamp();" />
+        oncomplete="renderCartChart(true); if (typeof updateCartLiveTimestamp === 'function') updateCartLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshCartChart" actionListener="#{dashboardBean.analyzeCartPair}" process="@this"
         global="false"
@@ -3179,7 +3179,24 @@
             }
         }
 
-        function renderCartChart() {
+        var _lastCartPollFingerprint = '';
+
+        function renderCartChart(isPoll) {
+            if (isPoll && window['cartChart_inst']) {
+                var hEl = document.querySelector("[id$='cartHistoryJsonData']");
+                var aEl = document.querySelector("[id$='cartActiveTradesJsonData']");
+                var fp = (hEl ? hEl.value : '') + '|' + (aEl ? aEl.value : '');
+                if (fp && fp === _lastCartPollFingerprint) {
+                    updateCartActiveTradeBanner();
+                    if (typeof updateCartLiveTimestamp === 'function') updateCartLiveTimestamp();
+                    return;
+                }
+                _lastCartPollFingerprint = fp;
+            } else {
+                var hEl2 = document.querySelector("[id$='cartHistoryJsonData']");
+                var aEl2 = document.querySelector("[id$='cartActiveTradesJsonData']");
+                _lastCartPollFingerprint = (hEl2 ? hEl2.value : '') + '|' + (aEl2 ? aEl2.value : '');
+            }
             renderSinglePairCartCanvas('cartChart', 'cartHistoryJsonData', 'cartRealTradesJsonData', 'cartActiveTradesJsonData');
             updateCartActiveTradeBanner();
             if (typeof updateCartLiveTimestamp === 'function') {

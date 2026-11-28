@@ -1025,10 +1025,10 @@ def main() -> None:
 
     logger.info("==========================================================")
     logger.info("🚀 Iniciando Microservicio BREAKOUT (microBreakout.py)")
-    logger.info("⚡ Arquitectura Concurrente: Pool de 5 Hilos por Cuenta")
+    logger.info("⚡ Arquitectura Concurrente: Pool de 10 Hilos por Cuenta")
     logger.info("==========================================================")
 
-    executor = ThreadPoolExecutor(max_workers=5, thread_name_prefix="BreakoutWorker")
+    executor = ThreadPoolExecutor(max_workers=10, thread_name_prefix="BreakoutWorker")
 
     while True:
         db = SessionLocal()
@@ -1056,11 +1056,11 @@ def main() -> None:
             db.close()
 
         if activeAccountIds:
-            # Despachar las cuentas en paralelo en el pool de 5 hilos
+            # Despachar las cuentas en paralelo en el pool de 10 hilos
             futures = [executor.submit(processBreakoutForAccount, accId) for accId in activeAccountIds]
             for f in futures:
                 try:
-                    f.result(timeout=60.0)
+                    f.result(timeout=120.0)
                 except Exception as exFut:
                     logger.error(f"❌ [BREAKOUT] Excepción en hilo de cuenta: {exFut}")
 

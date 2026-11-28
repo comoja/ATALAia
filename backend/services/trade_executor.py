@@ -219,6 +219,7 @@ def send_broker_order(
         "tp": float(tp or 0.0),
         "sl": float(sl or 0.0),
         "sync": True,
+        "managed_by_atalaia": True,
         "ticketId": str(ticketId) if ticketId else None,
         "idTrade": idTrade,
         "FOREX_USERNAME": encryptedAccountToken,
@@ -236,6 +237,7 @@ def send_broker_order(
             execMargin = resData.get("margin")
             raw_sub_orders = resData.get("sub_orders") or []
             order_ids = resData.get("order_ids") or ([orderId] if orderId else [])
+            isMarketClosed = bool(resData.get("market_closed", False))
 
             isCloseAction = (action.lower().strip() == "close")
             if isSuccess and (isCloseAction or orderId or order_ids or raw_sub_orders):
@@ -248,15 +250,17 @@ def send_broker_order(
                     "quantity": float(execQty),
                     "margin": float(execMargin) if execMargin is not None else None,
                     "pnl": float(resData.get("pnl") or 0.0) if resData.get("pnl") is not None else None,
+                    "broker": resData.get("broker"),
+                    "market_closed": False,
                     "raw": resData
                 }
             else:
                 errMsg = resData.get("message") or resData.get("error") or "Orden rechazada por bróker"
-                return {"success": False, "error": errMsg, "raw": resData}
+                return {"success": False, "error": errMsg, "market_closed": isMarketClosed, "raw": resData}
         else:
-            return {"success": False, "error": f"HTTP {resp.status_code}: {resp.text}"}
+            return {"success": False, "error": f"HTTP {resp.status_code}: {resp.text}", "market_closed": False}
     except Exception as exReq:
-        return {"success": False, "error": f"Excepción de conexión: {exReq}"}
+        return {"success": False, "error": f"Excepción de conexión: {exReq}", "market_closed": False}
 
 
 # ============================================================================
@@ -428,20 +432,41 @@ def execute_single_asset_entry(
         return {"success": False, "error": whRes.get("error")}
 
     # 4. Inserción atómica en BD (1 registro por ticket real)
+    # Refrescar snapshot transaccional (evita lecturas obsoletas en MySQL REPEATABLE READ)
+    try:
+        dbSession.commit()
+    except Exception:
+        pass
     raw_sub_orders = whRes.get("sub_orders") or []
     insertedTradeIds = []
     totalRealMargin = 0.0
 
-    # Ajuste de SL/TP si el precio de llenado difiere del precio esperado
+    # Ajuste de SL/TP si el precio de llenado difiere del precio esperado (y normalización de escala 100x si aplica)
     primaryFillPx = float(whRes.get("fill_price") or price)
     realSl = sl
     realTp = tp
-    if price > 0 and primaryFillPx > 0 and abs(primaryFillPx - price) > 1e-4:
-        if sl is not None:
-            slDist = abs(price - sl)
+    refPriceForDist = float(price or 0.0)
+    if refPriceForDist > 0 and primaryFillPx > 0:
+        scaleRatio = refPriceForDist / primaryFillPx
+        if scaleRatio > 50.0:
+            refPriceForDist /= 100.0
+            if realSl is not None:
+                realSl /= 100.0
+            if realTp is not None:
+                realTp /= 100.0
+        elif scaleRatio < 0.02:
+            refPriceForDist *= 100.0
+            if realSl is not None:
+                realSl *= 100.0
+            if realTp is not None:
+                realTp *= 100.0
+
+    if refPriceForDist > 0 and primaryFillPx > 0 and abs(primaryFillPx - refPriceForDist) > 1e-4:
+        if realSl is not None:
+            slDist = abs(refPriceForDist - realSl)
             realSl = round((primaryFillPx - slDist) if action == "buy" else (primaryFillPx + slDist), 5)
-        if tp is not None:
-            tpDist = abs(price - tp)
+        if realTp is not None:
+            tpDist = abs(refPriceForDist - realTp)
             realTp = round((primaryFillPx + tpDist) if action == "buy" else (primaryFillPx - tpDist), 5)
 
     insertSql = text("""
@@ -607,6 +632,31 @@ def execute_single_asset_entry(
 # 7. EJECUCIÓN ESTANDARIZADA DE CIERRE (SINGLE ASSET: CART / SNIPER)
 # ============================================================================
 
+# Cooldown de cierre cuando el bróker reporta mercado cerrado / pausa diaria (evita tormenta de reintentos)
+_CLOSE_MARKET_CLOSED_COOLDOWN: Dict[Tuple[int, str], float] = {}
+_CLOSE_MARKET_CLOSED_COOLDOWN_SEC: float = 300.0
+
+
+def _is_market_closed_error(whRes: Optional[Dict[str, Any]]) -> bool:
+    if not whRes:
+        return False
+    if whRes.get("market_closed"):
+        return True
+    errTxt = str(whRes.get("error") or "").lower()
+    markers = (
+        "tpos-71041041",
+        "statusreason: 75",
+        "statusreason=75",
+        "'statusreason': 75",
+        '"statusreason": 75',
+        "statusreason: 67",
+        "mercado cerrado",
+        "market is closed",
+        "market closed",
+    )
+    return any(m in errTxt for m in markers)
+
+
 def execute_single_asset_close(
     dbSession,
     idCuenta: int,
@@ -618,8 +668,9 @@ def execute_single_asset_close(
     """
     Rutina maestra unificada para cierres de 1 solo activo (CART / SNIPER):
       1. Obtiene credenciales de bróker en brokercuenta.
-      2. Despacha acción 'close' al Webhook con reintentos para no dejar órdenes huérfanas.
+      2. Despacha acción 'close' al Webhook con reintentos (cortocircuitando inmediatamente en mercado cerrado).
       3. Si el bróker confirma:
+         - Normaliza escala 100x y usa PnL real reportado por Excent Capital cuando esté disponible.
          - Actualiza trades: status = 'CLOSED', exitPrice, pnl, closeTime.
          - Devuelve el margen + PnL a cuenta.Capital.
          - Despacha alerta de Telegram.
@@ -628,11 +679,21 @@ def execute_single_asset_close(
     symbol = tradeRow["symbol"]
     tId = str(tradeRow.get("ticketId") or "")
 
-    # 0. Validar mercado abierto
+    # 0. Validar mercado abierto y cooldown por mercado cerrado del bróker
     if not is_crypto_symbol(symbol) and is_market_closed():
         msg = f"⏸️ [MERCADO CERRADO] Mercado para {symbol} cerrado actualmente (fin de semana/rollover). Se suspende cierre de orden."
         logger.warning(msg)
-        return {"success": False, "error": msg}
+        return {"success": False, "market_closed": True, "error": msg}
+
+    cooldownKey = (int(idCuenta), str(symbol).upper())
+    cooldownUntil = _CLOSE_MARKET_CLOSED_COOLDOWN.get(cooldownKey, 0.0)
+    nowTs = time.time()
+    if nowTs < cooldownUntil:
+        remSec = int(cooldownUntil - nowTs)
+        msg = f"⏸️ [COOLDOWN MERCADO CERRADO] {symbol} en Cuenta #{idCuenta} en pausa por mercado cerrado ({remSec}s restantes)."
+        logger.info(msg)
+        return {"success": False, "market_closed": True, "error": msg}
+
     idTrade = int(tradeRow["idTrade"])
     sz = float(tradeRow.get("size") or 1.0)
     direction = str(tradeRow.get("direction") or "LARGO").upper()
@@ -643,22 +704,30 @@ def execute_single_asset_close(
     if not brokerInfo or not tId or tId.lower() == "none":
         reason = "Sin bróker activo" if not brokerInfo else "Sin ticketId registrado"
         logger.warning(f"⚠️ [{strategy}] {reason} para cerrar Trade #{idTrade} ({symbol}). Cerrando solo en BD local.")
-        # Cierre solo local si la cuenta no tiene bróker configurado o no hay ticketId
-        pnlVal, _pips, _, _ = calculate_unrealized_pnl(symbol, direction, entryPx, exitPrice, sz)
+        localExitPx = float(exitPrice or entryPx)
+        if entryPx > 0 and localExitPx > 0:
+            rLocal = localExitPx / entryPx
+            if rLocal > 50.0:
+                localExitPx = round(localExitPx / 100.0, 5)
+            elif rLocal < 0.02:
+                localExitPx = round(localExitPx * 100.0, 5)
+        pnlVal, _pips, _, _ = calculate_unrealized_pnl(symbol, direction, entryPx, localExitPx, sz)
         dbSession.execute(text("""
             UPDATE trades
             SET status = 'CLOSED', exitPrice = :epx, pnl = :pnl, closeTime = NOW()
             WHERE idTrade = :idt
-        """), {"epx": exitPrice, "pnl": round(pnlVal, 2), "idt": idTrade})
+        """), {"epx": localExitPx, "pnl": round(pnlVal, 2), "idt": idTrade})
         dbSession.execute(text("""
             UPDATE cuenta SET Capital = Capital + :mrg + :pnl WHERE idCuenta = :idc
         """), {"mrg": marginUsed, "pnl": round(pnlVal, 2), "idc": idCuenta})
         dbSession.commit()
         return {"success": True, "local_only": True}
 
-    logger.info(f"🌐 [{strategy}] Solicitando CIERRE a FOREX.com para {symbol} (Ticket: {tId}, Qty: {sz:g})...")
+    brokerName = str(brokerInfo.get("nombreBroker") or "Broker")
+    isExcentBroker = (brokerInfo.get("idBroker") == 4) or ("excent" in brokerName.lower())
+    logger.info(f"🌐 [{strategy}] Solicitando CIERRE a {brokerName} para {symbol} (Ticket: {tId}, Qty: {sz:g})...")
 
-    # Reintentos automáticos para garantizar el cierre sin huérfanas
+    # Reintentos automáticos para garantizar el cierre sin huérfanas (corta de inmediato si el mercado está cerrado)
     whRes = None
     maxAttempts = 3
     for attempt in range(1, maxAttempts + 1):
@@ -675,15 +744,39 @@ def execute_single_asset_close(
             comment=f"Cierre {strategy}: {closeReason}"
         )
         if whRes.get("success"):
+            _CLOSE_MARKET_CLOSED_COOLDOWN.pop(cooldownKey, None)
             break
+        if _is_market_closed_error(whRes):
+            _CLOSE_MARKET_CLOSED_COOLDOWN[cooldownKey] = time.time() + _CLOSE_MARKET_CLOSED_COOLDOWN_SEC
+            logger.warning(
+                f"⏸️ [{strategy}] {brokerName} reportó mercado cerrado para {symbol} (Ticket: {tId}). "
+                f"Se detienen reintentos y se activa cooldown de {int(_CLOSE_MARKET_CLOSED_COOLDOWN_SEC)}s."
+            )
+            return {"success": False, "market_closed": True, "error": whRes.get("error")}
         logger.warning(f"🔄 [{strategy}] Reintento cierre {attempt}/{maxAttempts} para {symbol} (Ticket: {tId}): {whRes.get('error')}")
         time.sleep(2.0)
 
     if not whRes or not whRes.get("success"):
-        logger.error(f"❌ [{strategy}] No se pudo cerrar posición {symbol} en FOREX.com: {whRes.get('error') if whRes else 'Timeout'}")
+        logger.error(f"❌ [{strategy}] No se pudo cerrar posición {symbol} en {brokerName}: {whRes.get('error') if whRes else 'Timeout'}")
         return {"success": False, "error": whRes.get("error") if whRes else "Fallo de comunicación"}
 
     realExitPx = float(whRes.get("fill_price") or exitPrice)
+
+    # Guardrail de coherencia de escala 100x (previene mezclar entrada Excent ~85 con salida MT5 ~8450)
+    if entryPx > 0 and realExitPx > 0:
+        pxRatio = realExitPx / entryPx
+        if pxRatio > 50.0:
+            logger.warning(
+                f"⚠️ [ESCALA 100x] Guardrail activado en {symbol} (Trade #{idTrade}): "
+                f"exitPrice={realExitPx} vs entryPrice={entryPx} (ratio={pxRatio:.2f}x). Normalizando /100."
+            )
+            realExitPx = round(realExitPx / 100.0, 5)
+        elif pxRatio < 0.02:
+            logger.warning(
+                f"⚠️ [ESCALA 100x] Guardrail activado en {symbol} (Trade #{idTrade}): "
+                f"exitPrice={realExitPx} vs entryPrice={entryPx} (ratio={pxRatio:.4f}x). Normalizando *100."
+            )
+            realExitPx = round(realExitPx * 100.0, 5)
 
     # Consultar pip size
     rowSym = dbSession.execute(
@@ -700,6 +793,10 @@ def execute_single_asset_close(
         size=sz,
         pip_size=pipSz
     )
+    # Si Excent Capital devolvió el netProfit real de la liquidación, priorizarlo (exactitud 100% incluso en trades heredados)
+    brokerPnl = whRes.get("pnl")
+    if isExcentBroker and brokerPnl is not None:
+        pnlVal = round(float(brokerPnl), 2)
 
     # Actualizar estado cerrado y devolver capital + margen + pnl
     dbSession.execute(text("""

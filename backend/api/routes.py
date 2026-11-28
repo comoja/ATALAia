@@ -107,22 +107,82 @@ def get_db():
     finally:
         db.close()
 
-# Cache en memoria para posiciones y tokens de Excent Capital
+# Cache en memoria para posiciones y tokens de Excent Capital + análisis de gráficas
 _excent_positions_cache: Dict[int, Tuple[float, Dict[str, Any]]] = {}
 _excent_token_cache: Dict[str, Tuple[float, str]] = {}
+_excent_sync_http_client = None
+
+# Caché en memoria (TTL corto) para backtests/análisis pesados de CART, SNIPER y BREAKOUT
+# Evita recalcular 90-180 días de velas en cada p:poll de 10s; en cache hit solo inyecta tick vivo y trades activos.
+_analysis_cache: Dict[Tuple, Tuple[float, Dict[str, Any]]] = {}
+_ANALYSIS_CACHE_MAX_ENTRIES = 64
+
+
+def _get_excent_sync_client():
+    global _excent_sync_http_client
+    import httpx
+    if _excent_sync_http_client is None or _excent_sync_http_client.is_closed:
+        _excent_sync_http_client = httpx.Client(
+            timeout=5.0,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10)
+        )
+    return _excent_sync_http_client
+
+
+def _invalidate_analysis_cache(prefix: Optional[str] = None) -> None:
+    if prefix is None:
+        _analysis_cache.clear()
+        return
+    for k in [k for k in list(_analysis_cache.keys()) if k and k[0] == prefix]:
+        _analysis_cache.pop(k, None)
+
+
+def _store_analysis_cache(key: Tuple, value: Dict[str, Any]) -> None:
+    if len(_analysis_cache) >= _ANALYSIS_CACHE_MAX_ENTRIES:
+        oldest_key = min(_analysis_cache.items(), key=lambda kv: kv[1][0])[0]
+        _analysis_cache.pop(oldest_key, None)
+    _analysis_cache[key] = (time.time(), value)
+
+
+def _patch_last_candle_with_live_tick(history_list: list, symbol: str) -> Optional[float]:
+    """
+    Devuelve una copia superficial de la última vela actualizada con el precio en vivo de MT5
+    sin mutar el array cacheado ni recalcular el historial completo.
+    """
+    live_px = get_live_price_from_mt5(symbol)
+    if live_px is not None and live_px > 0 and history_list:
+        last = dict(history_list[-1])
+        # Respetar escala coherente con la serie (ej. si la serie está en USD o MT5)
+        ref_px = float(last.get("close") or last.get("price") or 0.0)
+        if ref_px > 0 and 0.5 < (live_px / ref_px) < 2.0:
+            if "close" in last:
+                last["close"] = round(live_px, 5)
+            if "price" in last:
+                last["price"] = round(live_px, 5)
+            if "high" in last and live_px > float(last["high"]):
+                last["high"] = round(live_px, 5)
+            if "low" in last and live_px < float(last["low"]):
+                last["low"] = round(live_px, 5)
+            history_list[-1] = last
+            return live_px
+    return float(history_list[-1].get("close") or history_list[-1].get("price") or 0.0) if history_list else live_px
+
 
 def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, Any]]:
     """
     Obtiene las posiciones abiertas en vivo desde la API de Excent Capital para la cuenta especificada.
-    Utiliza una caché en memoria de 3 segundos para evitar saturar la API del broker en peticiones simultáneas.
-    Devuelve un diccionario mapeado por ticketId/UUID de la posición.
+    Desencripta correctamente tokenAcceso (Fernet), reutiliza cliente HTTP keep-alive y cachea
+    posiciones 5 segundos (y token JWT 45 minutos) para máxima velocidad en la interfaz.
     """
     now = time.time()
     cached = _excent_positions_cache.get(idCuenta)
-    if cached and (now - cached[0] < 3.0):
+    if cached and (now - cached[0] < 5.0):
         return cached[1]
 
     try:
+        from middleware.utils.cryptoUtils import decryptValue
+
         sql_broker = text("""
             SELECT bc.loginUsuario, bc.tokenAcceso, bc.Apikey, bc.Servidor, b.nombre AS nombreBroker, bc.idBroker
             FROM brokercuenta bc
@@ -132,15 +192,18 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
         """)
         row = db.execute(sql_broker, {"idc": idCuenta}).fetchone()
         if not row:
+            _excent_positions_cache[idCuenta] = (now, {})
             return {}
 
         id_broker = row.idBroker
         nombre_broker = str(row.nombreBroker or "").lower()
         if id_broker != 4 and "excent" not in nombre_broker:
+            _excent_positions_cache[idCuenta] = (now, {})
             return {}
 
         login_user = str(row.loginUsuario or "").strip()
-        token_pwd = str(row.tokenAcceso or "").strip()
+        raw_pwd = str(row.tokenAcceso or "").strip()
+        token_pwd = decryptValue(raw_pwd) if raw_pwd else ""
         api_key = str(row.Apikey or "").strip()
         api_url = str(row.Servidor or "https://api.excentcapital.com/api/v1").strip().rstrip("/")
 
@@ -151,15 +214,16 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
             target_uuid = api_key
 
         if not login_user or not token_pwd:
+            _excent_positions_cache[idCuenta] = (now, {})
             return {}
 
-        import httpx
+        http_cli = _get_excent_sync_client()
         token_entry = _excent_token_cache.get(login_user)
         access_token = None
         if token_entry and (now < token_entry[0]):
             access_token = token_entry[1]
         else:
-            token_res = httpx.post(
+            token_res = http_cli.post(
                 f"{api_url}/core/token/",
                 json={"email": login_user, "password": token_pwd},
                 headers={"Content-Type": "application/json"},
@@ -167,8 +231,10 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
             )
             if token_res.status_code == 200:
                 access_token = token_res.json().get("access")
-                _excent_token_cache[login_user] = (now + 3000.0, access_token)
+                _excent_token_cache[login_user] = (now + 2700.0, access_token)
             else:
+                logger.warning(f"⚠️ [EXCENT] Error auth en UI para cuenta {idCuenta} (HTTP {token_res.status_code})")
+                _excent_positions_cache[idCuenta] = (now + 10.0, {})
                 return {}
 
         if not access_token:
@@ -182,7 +248,21 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
         if target_uuid:
             pos_url += f"?tradingAccount={target_uuid}"
 
-        pos_res = httpx.get(pos_url, headers=headers, timeout=5.0)
+        pos_res = http_cli.get(pos_url, headers=headers, timeout=5.0)
+        if pos_res.status_code == 401:
+            _excent_token_cache.pop(login_user, None)
+            token_res = http_cli.post(
+                f"{api_url}/core/token/",
+                json={"email": login_user, "password": token_pwd},
+                headers={"Content-Type": "application/json"},
+                timeout=5.0
+            )
+            if token_res.status_code == 200:
+                access_token = token_res.json().get("access")
+                _excent_token_cache[login_user] = (now + 2700.0, access_token)
+                headers["Authorization"] = f"Bearer {access_token}"
+                pos_res = http_cli.get(pos_url, headers=headers, timeout=5.0)
+
         if pos_res.status_code == 200:
             p_data = pos_res.json()
             p_list = p_data if isinstance(p_data, list) else p_data.get("results", [])
@@ -211,6 +291,7 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
     except Exception as e:
         logger.warning(f"⚠️ [EXCENT] Error consultando posiciones en vivo para cuenta {idCuenta}: {e}")
 
+    _excent_positions_cache[idCuenta] = (now, {})
     return {}
 
 @router.get("/correlation/{pair_name:path}")
@@ -4680,7 +4761,7 @@ def open_manual_rider(
 
 
 @router.post("/trades/close-coverage/{idCuenta}")
-async def manual_close_coverage(
+def manual_close_coverage(
     idCuenta: int,
     setup: str,
     symbol: Optional[str] = None,
@@ -5245,7 +5326,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
 
 
 @router.get("/trades/movimientos/{pairA:path}")
-async def get_real_trades_movimientos(
+def get_real_trades_movimientos(
     pairA: str,
     pairB: str,
     idCuenta: Optional[int] = None,
@@ -6988,7 +7069,8 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
 
 
 @router.post("/user-cart/guardar")
-async def saveUserCart(payload: UserCartCreate, db: Session = Depends(get_db)):
+def saveUserCart(payload: UserCartCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("CART")
     """
     Guarda o actualiza (UPSERT) en userCART la configuración de un par para la estrategia CART.
     """
@@ -7571,11 +7653,13 @@ async def getCartAnalysis(
     initialCapital: float = 1000.0,
     allocationPct: float = 1.0,
     usarTSL: bool = True,
+    live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
     Obtiene el historial de precios reales (sin normalización) para un único par en CART,
     junto con su Canal Adaptativo de Ruido (CAR: EMA 20 ± 1.5σ) y su BackTest de 4 meses.
+    Usa caché en memoria (60s) para el backtest pesado e inyecta siempre el tick en vivo de MT5.
     """
     try:
         from backend.services.microCart import runCartBacktest, evaluateCartSignals, fetchCartPriceHistory
@@ -7584,6 +7668,37 @@ async def getCartAnalysis(
         symbol = unquote(unquote(str(symbol or ""))).strip()
         tf_lower = str(timeframe or "1h").lower().strip()
         is_intraday = tf_lower in ["1min", "1m", "5min", "5m", "15min", "15m", "30min", "30m", "1h", "4h", "1d", "d"]
+
+        cache_key = (
+            "CART", symbol.upper(), tf_lower, int(days or 180),
+            int(smaPeriod or 2), int(carWindow or 20), round(float(carMultiplier or 1.0), 3),
+            str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL)
+        )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
+        if cached_entry and (now_ts - cached_entry[0] < 60.0):
+            base = cached_entry[1]
+            live_hist = list(base["calibHistory"])
+            _patch_last_candle_with_live_tick(live_hist, symbol)
+            return {
+                "status": "success",
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "days": days,
+                "smaPeriod": smaPeriod,
+                "carWindow": carWindow,
+                "carMultiplier": carMultiplier,
+                "initialCapital": base["initialCapital"],
+                "allocationPct": base["allocationPct"],
+                "minMarginIndicator": base["minMarginIndicator"],
+                "calibHistory": live_hist,
+                "backtest": None if live_only else base["backtest"],
+                "optimalStartHour": base["optimalStartHour"],
+                "optimalEndHour": base["optimalEndHour"],
+                "optimalHoursLabel": base["optimalHoursLabel"],
+                "optimalWinRate": base["optimalWinRate"],
+                "optimalReturnPct": base["optimalReturnPct"]
+            }
 
         account_capital = float(initialCapital or 1000.0)
         allocation_pct = float(allocationPct or 1.0)
@@ -7612,12 +7727,7 @@ async def getCartAnalysis(
         margen_pct = float(row_sym[1]) if row_sym and row_sym[1] else 0.5
         pip_size = float(row_sym[2]) if row_sym and row_sym[2] else (0.01 if "JPY" in symbol else 0.0001)
 
-        now_dt = datetime.now()
-        dt_bt_start = now_dt - timedelta(days=125)
-        dt_end = now_dt + timedelta(days=1)
-
         if is_intraday:
-            # Obtener velas directas de MT5 Bridge a través de la función unificada de microCart
             df_tf = await asyncio.to_thread(fetchCartPriceHistory, symbol, tf_lower, max(300, int(days or 180)))
             if df_tf.empty:
                 df_tf = await getStockPricesFromDb(symbol=symbol, limit=5000)
@@ -7632,8 +7742,9 @@ async def getCartAnalysis(
             else:
                 df_tf = df_raw.resample("D").agg({"closePrice": "last"}).dropna()
 
-        # Backtest y cálculo completo de señales sobre ventana histórica completa (con calentamiento previo de EMA/CAR)
-        btResult = runCartBacktest(
+        # Backtest en hilo separado para no bloquear el event loop de Uvicorn
+        btResult = await asyncio.to_thread(
+            runCartBacktest,
             df=df_tf,
             symbol=symbol,
             smaPeriod=smaPeriod,
@@ -7663,25 +7774,30 @@ async def getCartAnalysis(
                 and (not e_str or str(h.get("datetime", "")) <= e_str)
             ]
 
-        # Cálculo estadístico del mejor horario operativo (RIDER / CART)
-        optimal_info = compute_optimal_cart_hours(symbol, btResult.get("trades", []), df_tf)
+        optimal_info = await asyncio.to_thread(compute_optimal_cart_hours, symbol, btResult.get("trades", []), df_tf)
         btResult.update(optimal_info)
 
-        # Optimización masiva de rendimiento para RIDER:
-        # 1. Limitar la historia enviada a Chart.js en Backtest a max 1500 barras
         if "history" in btResult and len(btResult["history"]) > 1500:
             btResult["history"] = btResult["history"][-1500:]
-
-        # 2. Remover array masivo de signals no usado en la UI
         btResult["signals"] = []
-
-        # 3. Downsampling de la curva de equidad a max 350 puntos
         if "equityCurve" in btResult and isinstance(btResult["equityCurve"], list):
             btResult["equityCurve"] = downsample_equity_curve(btResult["equityCurve"], max_points=350)
-
-        # 4. Limitar trades simulados de backtest a los últimos 300 para renderizado instantáneo en UI
         if "trades" in btResult and len(btResult["trades"]) > 300:
             btResult["trades"] = btResult["trades"][-300:]
+
+        cache_payload = {
+            "initialCapital": account_capital,
+            "allocationPct": allocation_pct,
+            "minMarginIndicator": min_margin_ind,
+            "calibHistory": calib_hist,
+            "backtest": btResult,
+            "optimalStartHour": optimal_info.get("optimalStartHour", "08:00"),
+            "optimalEndHour": optimal_info.get("optimalEndHour", "16:00"),
+            "optimalHoursLabel": optimal_info.get("optimalHoursLabel", "08:00 - 16:00 CST"),
+            "optimalWinRate": optimal_info.get("optimalWinRate", 66.7),
+            "optimalReturnPct": optimal_info.get("optimalReturnPct", 12.5)
+        }
+        _store_analysis_cache(cache_key, cache_payload)
 
         return {
             "status": "success",
@@ -7695,12 +7811,12 @@ async def getCartAnalysis(
             "allocationPct": allocation_pct,
             "minMarginIndicator": min_margin_ind,
             "calibHistory": calib_hist,
-            "backtest": btResult,
-            "optimalStartHour": optimal_info.get("optimalStartHour", "08:00"),
-            "optimalEndHour": optimal_info.get("optimalEndHour", "16:00"),
-            "optimalHoursLabel": optimal_info.get("optimalHoursLabel", "08:00 - 16:00 CST"),
-            "optimalWinRate": optimal_info.get("optimalWinRate", 66.7),
-            "optimalReturnPct": optimal_info.get("optimalReturnPct", 12.5)
+            "backtest": None if live_only else btResult,
+            "optimalStartHour": cache_payload["optimalStartHour"],
+            "optimalEndHour": cache_payload["optimalEndHour"],
+            "optimalHoursLabel": cache_payload["optimalHoursLabel"],
+            "optimalWinRate": cache_payload["optimalWinRate"],
+            "optimalReturnPct": cache_payload["optimalReturnPct"]
         }
     except HTTPException:
         raise
@@ -7897,7 +8013,8 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
 
 
 @router.post("/user-sniper/guardar")
-async def saveUserSniper(payload: UserSniperCreate, db: Session = Depends(get_db)):
+def saveUserSniper(payload: UserSniperCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("SNIPER")
     """
     Guarda o actualiza (UPSERT) en userSNIPER la configuración de un par para la estrategia SNIPER.
     """
@@ -8361,11 +8478,13 @@ async def getSniperAnalysis(
     days: int = 90,
     idCuenta: Optional[int] = None,
     multiplicadorRiesgo: Optional[float] = None,
+    live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
     Obtiene el historial de velas (15min) y niveles estructurales (Swing High/Low, High Zone, Low Zone)
     para un par en SNIPER, además de los datos del trade activo con sus niveles de TP, SL, BE y TSL.
+    Usa caché en memoria (60s) para el backtest pesado; los trades activos y el precio vivo siempre son frescos.
     """
     try:
         from backend.services.microSniper import fetchSniperCandlesHistory, getAdaptiveConfigForSymbol, runSniperBacktest
@@ -8374,122 +8493,155 @@ async def getSniperAnalysis(
         symbol = unquote(unquote(str(symbol or ""))).strip()
         tf_lower = str(timeframe or "15min").lower().strip()
 
-        # 1. Obtener velas para Backtest y Calibración según días seleccionados
-        candlesPerDay = 24 if "h" in tf_lower else (96 if "15" in tf_lower else (288 if "5" in tf_lower else (1440 if "1m" in tf_lower else 24)))
-        limitCandles = max(300, min(5000, int(days or 90) * candlesPerDay))
-        df_bt = await asyncio.to_thread(fetchSniperCandlesHistory, symbol, tf_lower, max(15, int(days or 90)), limitCandles)
-        if df_bt.empty or len(df_bt) < 10:
-            raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en temporalidad {timeframe}")
-
-        df = df_bt
-
-        # 2. Configuración adaptativa jerárquica
-        adaptiveCfg = getAdaptiveConfigForSymbol(db, symbol)
-
-        cleanSym = symbol.replace("/", "").upper()
-        rowSym = db.execute(text("SELECT pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": cleanSym}).fetchone()
-        pipSz = float(rowSym[0]) if rowSym and rowSym[0] else (0.01 if "JPY" in symbol else 0.0001)
-
-        # 3. Capital y parámetros de cuenta / userSNIPER
-        accountCap = 1000.0
-        allocPct = 1.0
-        minConfVal = float(adaptiveCfg.get("minConfidence", 65.0))
-        minRrVal = float(adaptiveCfg.get("minRr", 1.5))
-        maxRrVal = float(adaptiveCfg.get("maxRr", 2.5))
-        usarBeVal = True
-        usarTslVal = False
-
-        multRiesgoVal = 1.0
-        filtroHorarioVal = False
-        horaInicioVal = "08:00"
-        horaFinVal = "16:00"
-        horaInicio2Val = None
-        horaFin2Val = None
-        if idCuenta:
-            accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
-            baseRiesgo = 1.0
-            if accRow:
-                if accRow[0]:
-                    accountCap = float(accRow[0])
-                if accRow[1] is not None and float(accRow[1]) > 0:
-                    baseRiesgo = float(accRow[1])
-
-            userCfgRow = db.execute(text("""
-                SELECT minConfidence, minRr, maxRr, usarBreakEven, usarTSL, multiplicadorRiesgo,
-                       filtroHorario, horaInicio, horaFin, horaInicio2, horaFin2
-                FROM userSNIPER
-                WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
-                LIMIT 1
-            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
-
-            if userCfgRow:
-                if userCfgRow.get("minConfidence") is not None: minConfVal = float(userCfgRow["minConfidence"])
-                if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
-                if userCfgRow.get("maxRr") is not None: maxRrVal = float(userCfgRow["maxRr"])
-                if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
-                if userCfgRow.get("usarTSL") is not None: usarTslVal = bool(userCfgRow["usarTSL"])
-                if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
-                if userCfgRow.get("filtroHorario") is not None: filtroHorarioVal = bool(userCfgRow["filtroHorario"])
-                if userCfgRow.get("horaInicio"): horaInicioVal = str(userCfgRow["horaInicio"])
-                if userCfgRow.get("horaFin"): horaFinVal = str(userCfgRow["horaFin"])
-                hi2_raw = userCfgRow.get("horaInicio2")
-                hf2_raw = userCfgRow.get("horaFin2")
-                horaInicio2Val = str(hi2_raw).strip() if hi2_raw and str(hi2_raw).strip().lower() not in ["null", "none", "", "nan"] and ":" in str(hi2_raw) else None
-                horaFin2Val = str(hf2_raw).strip() if hf2_raw and str(hf2_raw).strip().lower() not in ["null", "none", "", "nan"] and ":" in str(hf2_raw) else None
-
-            if multiplicadorRiesgo is not None:
-                try:
-                    multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
-                except Exception:
-                    pass
-
-            allocPct = round(baseRiesgo * multRiesgoVal, 2)
-
-        # 4. Ejecutar BackTest de SNIPER
-        btResult = await asyncio.to_thread(
-            runSniperBacktest,
-            df=df_bt,
-            symbol=symbol,
-            minConfidence=minConfVal,
-            minRr=minRrVal,
-            maxRr=maxRrVal,
-            initialCapital=accountCap,
-            allocationPct=allocPct,
-            usarBreakEven=usarBeVal,
-            usarTSL=usarTslVal,
-            pipSize=pipSz,
-            timeframe=timeframe,
-            adaptiveCfg=adaptiveCfg,
-            filtroHorario=filtroHorarioVal,
-            horaInicio=horaInicioVal,
-            horaFin=horaFinVal,
-            horaInicio2=horaInicio2Val,
-            horaFin2=horaFin2Val
+        cache_key = (
+            "SNIPER", symbol.upper(), tf_lower, int(days or 90),
+            idCuenta, round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None
         )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
 
-        # 5. Niveles estructurales
-        structLevels = get_structural_levels(df, lookback=40, lookback_macro=120)
+        if cached_entry and (now_ts - cached_entry[0] < 60.0):
+            base = cached_entry[1]
+            df = base["df"]
+            adaptiveCfg = base["adaptiveCfg"]
+            pipSz = base["pipSz"]
+            accountCap = base["accountCap"]
+            allocPct = base["allocPct"]
+            multRiesgoVal = base["multRiesgoVal"]
+            btResult = base["btResult"]
+            structLevels = base["structLevels"]
+            historyList = list(base["historyList"])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else float(df["close"].iloc[-1])
+        else:
+            # 1. Obtener velas para Backtest y Calibración según días seleccionados
+            candlesPerDay = 24 if "h" in tf_lower else (96 if "15" in tf_lower else (288 if "5" in tf_lower else (1440 if "1m" in tf_lower else 24)))
+            limitCandles = max(300, min(5000, int(days or 90) * candlesPerDay))
+            df_bt = await asyncio.to_thread(fetchSniperCandlesHistory, symbol, tf_lower, max(15, int(days or 90)), limitCandles)
+            if df_bt.empty or len(df_bt) < 10:
+                raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en temporalidad {timeframe}")
 
-        # 6. Formatear velas para la gráfica principal de calibración (últimas 250 velas para máxima fluidez y carga instantánea)
-        df_live = df.tail(250)
-        historyList = []
-        for idx, row in df_live.iterrows():
-            ts_str = str(idx)
-            if hasattr(idx, "strftime"):
-                ts_str = idx.strftime("%Y-%m-%d %H:%M")
-            historyList.append({
-                "datetime": ts_str,
-                "open": round(float(row["open"]), 5),
-                "high": round(float(row["high"]), 5),
-                "low": round(float(row["low"]), 5),
-                "close": round(float(row["close"]), 5),
-                "volume": float(row.get("volume", 0.0) or 0.0)
+            df = df_bt
+
+            # 2. Configuración adaptativa jerárquica
+            adaptiveCfg = getAdaptiveConfigForSymbol(db, symbol)
+
+            cleanSym = symbol.replace("/", "").upper()
+            rowSym = db.execute(text("SELECT pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": cleanSym}).fetchone()
+            pipSz = float(rowSym[0]) if rowSym and rowSym[0] else (0.01 if "JPY" in symbol else 0.0001)
+
+            # 3. Capital y parámetros de cuenta / userSNIPER
+            accountCap = 1000.0
+            allocPct = 1.0
+            minConfVal = float(adaptiveCfg.get("minConfidence", 65.0))
+            minRrVal = float(adaptiveCfg.get("minRr", 1.5))
+            maxRrVal = float(adaptiveCfg.get("maxRr", 2.5))
+            usarBeVal = True
+            usarTslVal = False
+
+            multRiesgoVal = 1.0
+            filtroHorarioVal = False
+            horaInicioVal = "08:00"
+            horaFinVal = "16:00"
+            horaInicio2Val = None
+            horaFin2Val = None
+            if idCuenta:
+                accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
+                baseRiesgo = 1.0
+                if accRow:
+                    if accRow[0]:
+                        accountCap = float(accRow[0])
+                    if accRow[1] is not None and float(accRow[1]) > 0:
+                        baseRiesgo = float(accRow[1])
+
+                userCfgRow = db.execute(text("""
+                    SELECT minConfidence, minRr, maxRr, usarBreakEven, usarTSL, multiplicadorRiesgo,
+                           filtroHorario, horaInicio, horaFin, horaInicio2, horaFin2
+                    FROM userSNIPER
+                    WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
+                    LIMIT 1
+                """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
+
+                if userCfgRow:
+                    if userCfgRow.get("minConfidence") is not None: minConfVal = float(userCfgRow["minConfidence"])
+                    if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
+                    if userCfgRow.get("maxRr") is not None: maxRrVal = float(userCfgRow["maxRr"])
+                    if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
+                    if userCfgRow.get("usarTSL") is not None: usarTslVal = bool(userCfgRow["usarTSL"])
+                    if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+                    if userCfgRow.get("filtroHorario") is not None: filtroHorarioVal = bool(userCfgRow["filtroHorario"])
+                    if userCfgRow.get("horaInicio"): horaInicioVal = str(userCfgRow["horaInicio"])
+                    if userCfgRow.get("horaFin"): horaFinVal = str(userCfgRow["horaFin"])
+                    hi2_raw = userCfgRow.get("horaInicio2")
+                    hf2_raw = userCfgRow.get("horaFin2")
+                    horaInicio2Val = str(hi2_raw).strip() if hi2_raw and str(hi2_raw).strip().lower() not in ["null", "none", "", "nan"] and ":" in str(hi2_raw) else None
+                    horaFin2Val = str(hf2_raw).strip() if hf2_raw and str(hf2_raw).strip().lower() not in ["null", "none", "", "nan"] and ":" in str(hf2_raw) else None
+
+                if multiplicadorRiesgo is not None:
+                    try:
+                        multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
+                    except Exception:
+                        pass
+
+                allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            # 4. Ejecutar BackTest de SNIPER
+            btResult = await asyncio.to_thread(
+                runSniperBacktest,
+                df=df_bt,
+                symbol=symbol,
+                minConfidence=minConfVal,
+                minRr=minRrVal,
+                maxRr=maxRrVal,
+                initialCapital=accountCap,
+                allocationPct=allocPct,
+                usarBreakEven=usarBeVal,
+                usarTSL=usarTslVal,
+                pipSize=pipSz,
+                timeframe=timeframe,
+                adaptiveCfg=adaptiveCfg,
+                filtroHorario=filtroHorarioVal,
+                horaInicio=horaInicioVal,
+                horaFin=horaFinVal,
+                horaInicio2=horaInicio2Val,
+                horaFin2=horaFin2Val
+            )
+
+            # 5. Niveles estructurales
+            structLevels = await asyncio.to_thread(get_structural_levels, df, 40, 120)
+
+            # 6. Formatear velas para la gráfica principal de calibración (últimas 250 velas)
+            df_live = df.tail(250)
+            historyList = []
+            for idx, row in df_live.iterrows():
+                ts_str = str(idx)
+                if hasattr(idx, "strftime"):
+                    ts_str = idx.strftime("%Y-%m-%d %H:%M")
+                historyList.append({
+                    "datetime": ts_str,
+                    "open": round(float(row["open"]), 5),
+                    "high": round(float(row["high"]), 5),
+                    "low": round(float(row["low"]), 5),
+                    "close": round(float(row["close"]), 5),
+                    "volume": float(row.get("volume", 0.0) or 0.0)
+                })
+            currentPx = float(df["close"].iloc[-1])
+
+            _store_analysis_cache(cache_key, {
+                "df": df.tail(300),
+                "adaptiveCfg": adaptiveCfg,
+                "pipSz": pipSz,
+                "accountCap": accountCap,
+                "allocPct": allocPct,
+                "multRiesgoVal": multRiesgoVal,
+                "btResult": btResult,
+                "structLevels": structLevels,
+                "historyList": historyList
             })
 
-        # 7. Consultar trades activos en trades para esta cuenta y símbolo (soporte multi sub-órdenes)
+        # 7. Consultar trades activos en trades para esta cuenta y símbolo (SIEMPRE FRESCO)
         activeTrade = None
         activeTradesList = []
-        currentPx = float(df["close"].iloc[-1])
         openTradeRows = []
         if idCuenta:
             openTradeRows = db.execute(text("""
@@ -8656,7 +8808,7 @@ async def getSniperAnalysis(
             "allocationPct": allocPct,
             "multiplicadorRiesgo": multRiesgoVal,
             "history": historyList,
-            "backtest": btResult,
+            "backtest": None if live_only else btResult,
             "structuralLevels": structLevels,
             "adaptiveConfig": adaptiveCfg,
             "activeTrade": activeTrade,
@@ -8718,7 +8870,7 @@ async def optimizeAllSniperSymbolsEndpoint() -> Dict[str, Any]:
 
 
 @router.get("/sniper/optimal-config/{symbol:path}")
-async def getSniperOptimalConfigEndpoint(
+def getSniperOptimalConfigEndpoint(
     symbol: str,
     idCuenta: Optional[int] = None,
     db: Session = Depends(get_db)
@@ -9542,7 +9694,8 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
 
 
 @router.post("/user-breakout/guardar")
-async def saveUserBreakout(payload: UserBreakoutCreate, db: Session = Depends(get_db)):
+def saveUserBreakout(payload: UserBreakoutCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("BREAKOUT")
     """
     Guarda o actualiza (UPSERT) en userBREAKOUT la configuración de un par para la estrategia BREAKOUT.
     """
@@ -9943,11 +10096,13 @@ async def getBreakoutAnalysis(
     usarEma200: Optional[bool] = None,
     usarImpulseMacd: Optional[bool] = None,
     usarBreakEven: Optional[bool] = None,
+    live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
     Obtiene el historial de velas (5min), rango de apertura matutina (NY o Londres),
     zoom de horario de la sesión, señales de ruptura y métricas para BREAKOUT.
+    Usa caché en memoria (45s) para el cálculo histórico e inyecta siempre tick vivo y trades activos.
     """
     try:
         import pytz
@@ -9960,129 +10115,160 @@ async def getBreakoutAnalysis(
         symbol = unquote(unquote(str(symbol or ""))).strip()
         tf_lower = str(timeframe or "5min").lower().strip()
 
-        # 1. Obtener velas históricas (por defecto 5min para BREAKOUT)
-        limitCandles = max(500, min(3500, int(days or 60) * 150))
-        df = await asyncio.to_thread(fetchBreakoutCandlesHistory, symbol, tf_lower, max(15, int(days or 60)), limitCandles)
-        if df.empty or len(df) < 20:
-            raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en temporalidad {timeframe}")
-
-        # 2. Configuración adaptativa
-        adaptiveCfg = getAdaptiveConfigForBreakout(db, symbol)
-
-        sesionVal = str(adaptiveCfg.get("sesion", "NY"))
-        horaInicioVal = str(adaptiveCfg.get("horaInicio", "08:30"))
-        durRangoVal = int(adaptiveCfg.get("duracionRangoMin", 15))
-        horaFinVal = str(adaptiveCfg.get("horaFin", "11:00"))
-        minRrVal = float(adaptiveCfg.get("minRr", 1.0))
-        usarEmaVal = bool(adaptiveCfg.get("usarEma200", True))
-        usarMacdVal = bool(adaptiveCfg.get("usarImpulseMacd", True))
-        cuerpoVelaVal = float(adaptiveCfg.get("cuerpoVelaMin", 0.60))
-        usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
-        usarTslVal = bool(adaptiveCfg.get("usarTSL", False))
-
-        accountCap = 1000.0
-        allocPct = 1.0
-        multRiesgoVal = 1.0
-
-        if idCuenta:
-            accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
-            baseRiesgo = 1.0
-            if accRow:
-                if accRow[0]:
-                    accountCap = float(accRow[0])
-                if accRow[1] is not None and float(accRow[1]) > 0:
-                    baseRiesgo = float(accRow[1])
-
-            userCfgRow = db.execute(text("""
-                SELECT sesion, horaInicio, duracionRangoMin, horaFin, minRr, maxRr,
-                       usarBreakEven, usarTSL, usarEma200, usarImpulseMacd, cuerpoVelaMin, multiplicadorRiesgo
-                FROM userBREAKOUT
-                WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
-                LIMIT 1
-            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
-
-            if userCfgRow:
-                if userCfgRow.get("sesion"): sesionVal = str(userCfgRow["sesion"])
-                if userCfgRow.get("horaInicio"): horaInicioVal = str(userCfgRow["horaInicio"])
-                if userCfgRow.get("duracionRangoMin"): durRangoVal = int(userCfgRow["duracionRangoMin"])
-                if userCfgRow.get("horaFin"): horaFinVal = str(userCfgRow["horaFin"])
-                if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
-                if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
-                if userCfgRow.get("usarTSL") is not None: usarTslVal = bool(userCfgRow["usarTSL"])
-                if userCfgRow.get("usarEma200") is not None: usarEmaVal = bool(userCfgRow["usarEma200"])
-                if userCfgRow.get("usarImpulseMacd") is not None: usarMacdVal = bool(userCfgRow["usarImpulseMacd"])
-                if userCfgRow.get("cuerpoVelaMin") is not None: cuerpoVelaVal = float(userCfgRow["cuerpoVelaMin"])
-                if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
-
-            if multiplicadorRiesgo is not None:
-                try:
-                    multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
-                except Exception:
-                    pass
-
-            allocPct = round(baseRiesgo * multRiesgoVal, 2)
-
-        # Overrides directos desde query params si el usuario los modifica en vivo en la pantalla
-        if horaInicio and str(horaInicio).strip():
-            horaInicioVal = str(horaInicio).strip()
-        if horaFin and str(horaFin).strip():
-            horaFinVal = str(horaFin).strip()
-        if duracionRangoMin and int(duracionRangoMin) > 0:
-            durRangoVal = int(duracionRangoMin)
-        if sesion and str(sesion).strip():
-            sesionVal = str(sesion).strip()
-        if minRr is not None and float(minRr) > 0:
-            minRrVal = float(minRr)
-        if usarEma200 is not None:
-            usarEmaVal = bool(usarEma200)
-        if usarImpulseMacd is not None:
-            usarMacdVal = bool(usarImpulseMacd)
-        if usarBreakEven is not None:
-            usarBeVal = bool(usarBreakEven)
-
-        # 3. Calcular Rangos y Señales de Ruptura
-        calcResult = await asyncio.to_thread(
-            calculateBreakoutRangeAndSignals,
-            df=df,
-            symbol=symbol,
-            sesion=sesionVal,
-            horaInicio=horaInicioVal,
-            duracionRangoMin=durRangoVal,
-            horaFin=horaFinVal,
-            minRr=minRrVal,
-            usarEma200=usarEmaVal,
-            usarImpulseMacd=usarMacdVal,
-            cuerpoVelaMin=cuerpoVelaVal
+        cache_key = (
+            "BREAKOUT", symbol.upper(), tf_lower, int(days or 60), idCuenta,
+            round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
+            horaInicio, duracionRangoMin, horaFin, sesion, minRr,
+            usarEma200, usarImpulseMacd, usarBreakEven
         )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
 
-        # 4. Formatear velas para la gráfica (últimas 360 velas = ~30h para incluir LDN y NY completos)
-        df_live = df.tail(360)
-        historyList = []
-        localTz = pytz.timezone("America/Mexico_City")
-        for idx, row in df_live.iterrows():
-            ts_str = str(idx)
-            time_ms = None
-            if hasattr(idx, "strftime"):
-                ts_str = idx.strftime("%Y-%m-%d %H:%M")
-            if hasattr(idx, "timestamp"):
-                if getattr(idx, "tzinfo", None) is None:
-                    time_ms = int(localTz.localize(idx).timestamp() * 1000)
-                else:
-                    time_ms = int(idx.timestamp() * 1000)
-            historyList.append({
-                "datetime": ts_str,
-                "timeMs": time_ms,
-                "open": round(float(row["open"]), 5),
-                "high": round(float(row["high"]), 5),
-                "low": round(float(row["low"]), 5),
-                "close": round(float(row["close"]), 5),
-                "volume": float(row.get("volume", 0.0) or 0.0)
+        if cached_entry and (now_ts - cached_entry[0] < 45.0):
+            base = cached_entry[1]
+            accountCap = base["accountCap"]
+            allocPct = base["allocPct"]
+            multRiesgoVal = base["multRiesgoVal"]
+            adaptiveCfg = base["adaptiveCfg"]
+            calcResult = base["calcResult"]
+            totalBarsCached = base["totalBars"]
+            historyList = list(base["historyList"])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else base["lastClose"]
+        else:
+            # 1. Obtener velas históricas (por defecto 5min para BREAKOUT)
+            limitCandles = max(500, min(3500, int(days or 60) * 150))
+            df = await asyncio.to_thread(fetchBreakoutCandlesHistory, symbol, tf_lower, max(15, int(days or 60)), limitCandles)
+            if df.empty or len(df) < 20:
+                raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en temporalidad {timeframe}")
+
+            # 2. Configuración adaptativa
+            adaptiveCfg = getAdaptiveConfigForBreakout(db, symbol)
+
+            sesionVal = str(adaptiveCfg.get("sesion", "NY"))
+            horaInicioVal = str(adaptiveCfg.get("horaInicio", "08:30"))
+            durRangoVal = int(adaptiveCfg.get("duracionRangoMin", 15))
+            horaFinVal = str(adaptiveCfg.get("horaFin", "11:00"))
+            minRrVal = float(adaptiveCfg.get("minRr", 1.0))
+            usarEmaVal = bool(adaptiveCfg.get("usarEma200", True))
+            usarMacdVal = bool(adaptiveCfg.get("usarImpulseMacd", True))
+            cuerpoVelaVal = float(adaptiveCfg.get("cuerpoVelaMin", 0.60))
+            usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
+            usarTslVal = bool(adaptiveCfg.get("usarTSL", False))
+
+            accountCap = 1000.0
+            allocPct = 1.0
+            multRiesgoVal = 1.0
+
+            if idCuenta:
+                accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
+                baseRiesgo = 1.0
+                if accRow:
+                    if accRow[0]:
+                        accountCap = float(accRow[0])
+                    if accRow[1] is not None and float(accRow[1]) > 0:
+                        baseRiesgo = float(accRow[1])
+
+                userCfgRow = db.execute(text("""
+                    SELECT sesion, horaInicio, duracionRangoMin, horaFin, minRr, maxRr,
+                           usarBreakEven, usarTSL, usarEma200, usarImpulseMacd, cuerpoVelaMin, multiplicadorRiesgo
+                    FROM userBREAKOUT
+                    WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
+                    LIMIT 1
+                """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
+
+                if userCfgRow:
+                    if userCfgRow.get("sesion"): sesionVal = str(userCfgRow["sesion"])
+                    if userCfgRow.get("horaInicio"): horaInicioVal = str(userCfgRow["horaInicio"])
+                    if userCfgRow.get("duracionRangoMin"): durRangoVal = int(userCfgRow["duracionRangoMin"])
+                    if userCfgRow.get("horaFin"): horaFinVal = str(userCfgRow["horaFin"])
+                    if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
+                    if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
+                    if userCfgRow.get("usarTSL") is not None: usarTslVal = bool(userCfgRow["usarTSL"])
+                    if userCfgRow.get("usarEma200") is not None: usarEmaVal = bool(userCfgRow["usarEma200"])
+                    if userCfgRow.get("usarImpulseMacd") is not None: usarMacdVal = bool(userCfgRow["usarImpulseMacd"])
+                    if userCfgRow.get("cuerpoVelaMin") is not None: cuerpoVelaVal = float(userCfgRow["cuerpoVelaMin"])
+                    if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+
+                if multiplicadorRiesgo is not None:
+                    try:
+                        multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
+                    except Exception:
+                        pass
+
+                allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            if horaInicio and str(horaInicio).strip():
+                horaInicioVal = str(horaInicio).strip()
+            if horaFin and str(horaFin).strip():
+                horaFinVal = str(horaFin).strip()
+            if duracionRangoMin and int(duracionRangoMin) > 0:
+                durRangoVal = int(duracionRangoMin)
+            if sesion and str(sesion).strip():
+                sesionVal = str(sesion).strip()
+            if minRr is not None and float(minRr) > 0:
+                minRrVal = float(minRr)
+            if usarEma200 is not None:
+                usarEmaVal = bool(usarEma200)
+            if usarImpulseMacd is not None:
+                usarMacdVal = bool(usarImpulseMacd)
+            if usarBreakEven is not None:
+                usarBeVal = bool(usarBreakEven)
+
+            # 3. Calcular Rangos y Señales de Ruptura
+            calcResult = await asyncio.to_thread(
+                calculateBreakoutRangeAndSignals,
+                df=df,
+                symbol=symbol,
+                sesion=sesionVal,
+                horaInicio=horaInicioVal,
+                duracionRangoMin=durRangoVal,
+                horaFin=horaFinVal,
+                minRr=minRrVal,
+                usarEma200=usarEmaVal,
+                usarImpulseMacd=usarMacdVal,
+                cuerpoVelaMin=cuerpoVelaVal
+            )
+
+            # 4. Formatear velas para la gráfica (últimas 360 velas = ~30h para incluir LDN y NY completos)
+            df_live = df.tail(360)
+            historyList = []
+            localTz = pytz.timezone("America/Mexico_City")
+            for idx, row in df_live.iterrows():
+                ts_str = str(idx)
+                time_ms = None
+                if hasattr(idx, "strftime"):
+                    ts_str = idx.strftime("%Y-%m-%d %H:%M")
+                if hasattr(idx, "timestamp"):
+                    if getattr(idx, "tzinfo", None) is None:
+                        time_ms = int(localTz.localize(idx).timestamp() * 1000)
+                    else:
+                        time_ms = int(idx.timestamp() * 1000)
+                historyList.append({
+                    "datetime": ts_str,
+                    "timeMs": time_ms,
+                    "open": round(float(row["open"]), 5),
+                    "high": round(float(row["high"]), 5),
+                    "low": round(float(row["low"]), 5),
+                    "close": round(float(row["close"]), 5),
+                    "volume": float(row.get("volume", 0.0) or 0.0)
+                })
+            currentPx = float(df["close"].iloc[-1])
+            totalBarsCached = len(df)
+            _store_analysis_cache(cache_key, {
+                "accountCap": accountCap,
+                "allocPct": allocPct,
+                "multRiesgoVal": multRiesgoVal,
+                "adaptiveCfg": adaptiveCfg,
+                "calcResult": calcResult,
+                "totalBars": totalBarsCached,
+                "historyList": historyList,
+                "lastClose": currentPx
             })
 
-        # 5. Consultar trade activo en trades para esta cuenta y símbolo
+        # 5. Consultar trade activo en trades para esta cuenta y símbolo (SIEMPRE FRESCO)
         activeTrade = None
         activeTradesList = []
-        currentPx = float(df["close"].iloc[-1])
         openTradeRows = []
         if idCuenta:
             openTradeRows = db.execute(text("""
@@ -10138,11 +10324,11 @@ async def getBreakoutAnalysis(
             "currentRange": calcResult.get("currentRange"),
             "sessionZoom": calcResult.get("sessionZoom"),
             "signals": calcResult.get("signals", []),
-            "backtest": {
+            "backtest": None if live_only else {
                 "metrics": calcResult.get("metrics", {}),
                 "trades": calcResult.get("trades", []),
                 "equityCurve": calcResult.get("equityCurve", []),
-                "totalBars": len(df),
+                "totalBars": totalBarsCached,
                 "totalDays": int(days or 60),
                 "initialCapital": accountCap
             },
