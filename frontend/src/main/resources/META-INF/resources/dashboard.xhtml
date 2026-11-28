@@ -4206,33 +4206,35 @@
         <script type="text/javascript">
             //<![CDATA[
             /**
-             * Rutina unificada y reusable para calcular la temperatura (color) de la línea de precio
-             * en función del volumen relativo (volRatio / RVOL).
-             * Compartida entre RIDER y SNIPER (todas las estrategias de par individual, excepto RATIO).
-             *
-             * Calibración de temperatura adaptada con umbral institucional RVOL >= 0.8:
-             * - 0.0 a 0.5: Verde suave equilibrado (#22c55e -> #cad726)
-             * - 0.5 a 0.8: Amarillo a ámbar cálido (#cad726 -> #f59e0b)
-             * - 0.8 a 1.0: Ámbar a rojo de ruptura institucional (#f59e0b -> #dc2626)
+             * Rutina unificada de 5 colores para temperatura de volumen (frío -> caliente):
+             * - 0.00 -> 0.25: Azul rey (#2563eb) -> Verde (#22c55e)
+             * - 0.25 -> 0.50: Verde (#22c55e) -> Amarillo (#eab308)
+             * - 0.50 -> 0.75: Amarillo (#eab308) -> Naranja (#f97316)
+             * - 0.75 -> 1.00: Naranja (#f97316) -> Rojo (#dc2626)
              */
             window.getPriceTemperatureColor = function (volRatio) {
                 var ratio = Math.max(0.0, Math.min(1.0, Number(volRatio) || 0.0));
                 var r, g, b;
-                if (ratio <= 0.5) {
-                    var localT = ratio / 0.5;
-                    r = Math.round(34 + (202 - 34) * localT);
-                    g = Math.round(197 + (215 - 197) * localT);
-                    b = Math.round(94 + (38 - 94) * localT);
-                } else if (ratio <= 0.8) {
-                    var localT2 = (ratio - 0.5) / 0.3;
-                    r = Math.round(202 + (245 - 202) * localT2);
-                    g = Math.round(215 + (158 - 215) * localT2);
-                    b = Math.round(38 + (11 - 38) * localT2);
+                if (ratio <= 0.25) {
+                    var t1 = ratio / 0.25;
+                    r = Math.round(37 + (34 - 37) * t1);
+                    g = Math.round(99 + (197 - 99) * t1);
+                    b = Math.round(235 + (94 - 235) * t1);
+                } else if (ratio <= 0.50) {
+                    var t2 = (ratio - 0.25) / 0.25;
+                    r = Math.round(34 + (234 - 34) * t2);
+                    g = Math.round(197 + (179 - 197) * t2);
+                    b = Math.round(94 + (8 - 94) * t2);
+                } else if (ratio <= 0.75) {
+                    var t3 = (ratio - 0.50) / 0.25;
+                    r = Math.round(234 + (249 - 234) * t3);
+                    g = Math.round(179 + (115 - 179) * t3);
+                    b = Math.round(8 + (22 - 8) * t3);
                 } else {
-                    var localT3 = (ratio - 0.8) / 0.2;
-                    r = Math.round(245 + (220 - 245) * localT3);
-                    g = Math.round(158 + (38 - 158) * localT3);
-                    b = Math.round(11 + (38 - 11) * localT3);
+                    var t4 = (ratio - 0.75) / 0.25;
+                    r = Math.round(249 + (220 - 249) * t4);
+                    g = Math.round(115 + (38 - 115) * t4);
+                    b = Math.round(22 + (38 - 22) * t4);
                 }
                 return 'rgb(' + r + ',' + g + ',' + b + ')';
             };

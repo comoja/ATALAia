@@ -8759,21 +8759,28 @@ public class DashboardBean implements Serializable {
                         if (it.isSubtotal()) continue;
                         double ratio = (volDiff > 1e-6) ? Math.max(0.0, Math.min(1.0, (it.getSize() - minVol) / volDiff)) : 0.0;
                         it.setVolumeRatio(ratio);
-                        // Interpolación de Verde (H:130) a Rojo (H:0)
-                        // ratio = 0 -> Verde intenso (#16a34a / rgb(22, 163, 74))
-                        // ratio = 0.5 -> Amarillo (#eab308 / rgb(234, 179, 8))
-                        // ratio = 1.0 -> Rojo intenso (#dc2626 / rgb(220, 38, 38))
+                        // Escala térmica unificada de 5 colores: Azul rey (#2563eb) -> Verde (#22c55e) -> Amarillo (#eab308) -> Naranja (#f97316) -> Rojo (#dc2626)
                         int r, g, b;
-                        if (ratio <= 0.5) {
-                            double localT = ratio / 0.5;
-                            r = (int) Math.round(22 + (234 - 22) * localT);
-                            g = (int) Math.round(163 + (179 - 163) * localT);
-                            b = (int) Math.round(74 + (8 - 74) * localT);
+                        if (ratio <= 0.25) {
+                            double localT = ratio / 0.25;
+                            r = (int) Math.round(37 + (34 - 37) * localT);
+                            g = (int) Math.round(99 + (197 - 99) * localT);
+                            b = (int) Math.round(235 + (94 - 235) * localT);
+                        } else if (ratio <= 0.50) {
+                            double localT = (ratio - 0.25) / 0.25;
+                            r = (int) Math.round(34 + (234 - 34) * localT);
+                            g = (int) Math.round(197 + (179 - 197) * localT);
+                            b = (int) Math.round(94 + (8 - 94) * localT);
+                        } else if (ratio <= 0.75) {
+                            double localT = (ratio - 0.50) / 0.25;
+                            r = (int) Math.round(234 + (249 - 234) * localT);
+                            g = (int) Math.round(179 + (115 - 179) * localT);
+                            b = (int) Math.round(8 + (22 - 8) * localT);
                         } else {
-                            double localT = (ratio - 0.5) / 0.5;
-                            r = (int) Math.round(234 + (220 - 234) * localT);
-                            g = (int) Math.round(179 + (38 - 179) * localT);
-                            b = (int) Math.round(8 + (38 - 8) * localT);
+                            double localT = (ratio - 0.75) / 0.25;
+                            r = (int) Math.round(249 + (220 - 249) * localT);
+                            g = (int) Math.round(115 + (38 - 115) * localT);
+                            b = (int) Math.round(22 + (38 - 22) * localT);
                         }
                         String hexColor = String.format("#%02x%02x%02x", r, g, b);
                         it.setVolumeColor(hexColor);

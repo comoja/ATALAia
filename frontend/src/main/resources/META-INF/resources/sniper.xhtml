@@ -1605,7 +1605,7 @@
             if (typeof window.getPriceTemperatureColor === 'function') {
                 return window.getPriceTemperatureColor(volRatio);
             }
-            return 'rgb(34, 197, 94)';
+            return 'rgb(37, 99, 235)';
         }
 
         function findClosestSniperCandle(targetTs, pointsList) {
@@ -2028,7 +2028,7 @@
                 }
 
                 // Si hay trade activo, graficar líneas horizontales y recuadro dinámico (TP verde, SL roja o TSL ámbar)
-                var pluginsList = [createSniperCandlesPlugin(pricePoints, 0.30)];
+                var pluginsList = [createSniperCandlesPlugin(pricePoints, 0.70)];
                 if (realTradeConnectors.length > 0) {
                     var sniperTradeConnectorPlugin = {
                         id: 'sniperTradeConnectorPlugin',
@@ -2591,7 +2591,7 @@
                                 if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
                                 var cyH = yScale.getPixelForValue(cpt.high), cyL = yScale.getPixelForValue(cpt.low);
                                 var cyO = yScale.getPixelForValue(cpt.open), cyC = yScale.getPixelForValue(cpt.close);
-                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.70)' : 'rgba(220, 38, 38, 0.70)';
                                 c2d.strokeStyle = col;
                                 c2d.lineWidth = 1.3;
                                 c2d.beginPath();
@@ -2932,7 +2932,7 @@
                                 if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
                                 var cyH = yScale.getPixelForValue(cpt.high), cyL = yScale.getPixelForValue(cpt.low);
                                 var cyO = yScale.getPixelForValue(cpt.open), cyC = yScale.getPixelForValue(cpt.close);
-                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.70)' : 'rgba(220, 38, 38, 0.70)';
                                 c2d.strokeStyle = col;
                                 c2d.lineWidth = 1.3;
                                 c2d.beginPath();

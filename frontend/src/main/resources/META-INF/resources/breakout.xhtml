@@ -619,7 +619,7 @@
                                         style="display: inline-flex; align-items: center; gap: 5px; background: #ffffff; padding: 2px 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
                                         <b style="color: #1e293b;">Temp. Precio:</b>
                                         <span
-                                            style="display: inline-block; width: 60px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #22c55e 0%, #cad726 50%, #f59e0b 80%, #dc2626 100%);"></span>
+                                            style="display: inline-block; width: 65px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #2563eb 0%, #22c55e 25%, #eab308 50%, #f97316 75%, #dc2626 100%);"></span>
                                         <span style="font-size: 0.72rem; color: #64748b; font-weight: 600;">(Bajo →
                                             Fuerte Vol)</span>
                                     </span>
@@ -936,11 +936,11 @@
             var ratio = Math.max(0.0, Math.min(1.0, Number(volRatio) || 0.0));
             var r, g, b;
             if (ratio <= 0.25) {
-                // Frío / Calma: Azul institucional (#0284c7: 2, 132, 199) -> Verde (#22c55e: 34, 197, 94)
+                // Frío / Calma: Azul rey (#2563eb: 37, 99, 235) -> Verde (#22c55e: 34, 197, 94)
                 var t = ratio / 0.25;
-                r = Math.round(2 + (34 - 2) * t);
-                g = Math.round(132 + (197 - 132) * t);
-                b = Math.round(199 + (94 - 199) * t);
+                r = Math.round(37 + (34 - 37) * t);
+                g = Math.round(99 + (197 - 99) * t);
+                b = Math.round(235 + (94 - 235) * t);
             } else if (ratio <= 0.50) {
                 // Templado / Operativo normal: Verde (#22c55e: 34, 197, 94) -> Amarillo brillante (#eab308: 234, 179, 8)
                 var t2 = (ratio - 0.25) / 0.25;
@@ -948,17 +948,17 @@
                 g = Math.round(197 + (179 - 197) * t2);
                 b = Math.round(94 + (8 - 94) * t2);
             } else if (ratio <= 0.75) {
-                // Cálido / Actividad institucional: Amarillo (#eab308: 234, 179, 8) -> Naranja fuego (#ea580c: 234, 88, 12)
+                // Cálido / Actividad institucional: Amarillo (#eab308: 234, 179, 8) -> Naranja (#f97316: 249, 115, 22)
                 var t3 = (ratio - 0.50) / 0.25;
-                r = Math.round(234 + (234 - 234) * t3);
-                g = Math.round(179 + (88 - 179) * t3);
-                b = Math.round(8 + (12 - 8) * t3);
+                r = Math.round(234 + (249 - 234) * t3);
+                g = Math.round(179 + (115 - 179) * t3);
+                b = Math.round(8 + (22 - 8) * t3);
             } else {
-                // Caliente / Ruptura e impulso máximo: Naranja (#ea580c: 234, 88, 12) -> Rojo institucional (#dc2626: 220, 38, 38)
+                // Caliente / Ruptura e impulso máximo: Naranja (#f97316: 249, 115, 22) -> Rojo institucional (#dc2626: 220, 38, 38)
                 var t4 = (ratio - 0.75) / 0.25;
-                r = Math.round(234 + (220 - 234) * t4);
-                g = Math.round(88 + (38 - 88) * t4);
-                b = Math.round(12 + (38 - 12) * t4);
+                r = Math.round(249 + (220 - 249) * t4);
+                g = Math.round(115 + (38 - 115) * t4);
+                b = Math.round(22 + (38 - 22) * t4);
             }
             return 'rgb(' + r + ',' + g + ',' + b + ')';
         }
@@ -1498,9 +1498,9 @@
                                 var cyC = yScale.getPixelForValue(cpt.close);
 
                                 var isBull = cpt.close >= cpt.open;
-                                // Velas con transparencia al 30% (alpha = 0.30)
-                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
-                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                // Velas con opacidad alta (alpha = 0.70, baja transparencia)
+                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.70)' : 'rgba(220, 38, 38, 0.70)';
+                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.80)' : 'rgba(220, 38, 38, 0.80)';
 
                                 // Mecha vertical (High a Low)
                                 ctx.strokeStyle = wickColor;
