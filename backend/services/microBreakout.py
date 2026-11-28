@@ -658,6 +658,72 @@ def isBreakoutOrderInCooldown(idCuenta: int, symbol: str) -> bool:
     return now < until
 
 
+# Caché compartido entre hilos de cuentas (evita recargar y recalcular el mismo símbolo 14 veces cada 6s)
+import threading as _threading
+_breakoutCacheLock = _threading.Lock()
+_breakoutCandlesCache: Dict[Tuple, Tuple[float, pd.DataFrame]] = {}
+_breakoutSignalsCache: Dict[Tuple, Tuple[float, Dict[str, Any]]] = {}
+_BREAKOUT_CANDLES_TTL_SEC = 15.0
+_BREAKOUT_SIGNALS_TTL_SEC = 20.0
+
+
+def _getCachedBreakoutCandles(symbol: str, timeframe: str, days: int = 10) -> pd.DataFrame:
+    key = (symbol.upper(), timeframe.lower(), int(days))
+    now = time.time()
+    with _breakoutCacheLock:
+        entry = _breakoutCandlesCache.get(key)
+        if entry and (now - entry[0] < _BREAKOUT_CANDLES_TTL_SEC):
+            return entry[1]
+    df = fetchBreakoutCandlesHistory(symbol, timeframe=timeframe, days=days)
+    with _breakoutCacheLock:
+        _breakoutCandlesCache[key] = (time.time(), df)
+    return df
+
+
+def _getCachedBreakoutSignals(
+    df: pd.DataFrame,
+    symbol: str,
+    timeframe: str,
+    sesion: str,
+    horaInicio: str,
+    duracionRangoMin: int,
+    horaFin: str,
+    minRr: float,
+    usarEma200: bool,
+    usarImpulseMacd: bool,
+    cuerpoVelaMin: float
+) -> Dict[str, Any]:
+    lastTs = str(df.index[-1]) if (df is not None and not df.empty) else ""
+    key = (
+        symbol.upper(), timeframe.lower(), sesion, horaInicio, int(duracionRangoMin),
+        horaFin, round(float(minRr), 3), bool(usarEma200), bool(usarImpulseMacd),
+        round(float(cuerpoVelaMin), 3), lastTs
+    )
+    now = time.time()
+    with _breakoutCacheLock:
+        entry = _breakoutSignalsCache.get(key)
+        if entry and (now - entry[0] < _BREAKOUT_SIGNALS_TTL_SEC):
+            return entry[1]
+    res = calculateBreakoutRangeAndSignals(
+        df=df,
+        symbol=symbol,
+        sesion=sesion,
+        horaInicio=horaInicio,
+        duracionRangoMin=duracionRangoMin,
+        horaFin=horaFin,
+        minRr=minRr,
+        usarEma200=usarEma200,
+        usarImpulseMacd=usarImpulseMacd,
+        cuerpoVelaMin=cuerpoVelaMin
+    )
+    with _breakoutCacheLock:
+        if len(_breakoutSignalsCache) > 128:
+            oldest = min(_breakoutSignalsCache.items(), key=lambda kv: kv[1][0])[0]
+            _breakoutSignalsCache.pop(oldest, None)
+        _breakoutSignalsCache[key] = (time.time(), res)
+    return res
+
+
 def setBreakoutOrderCooldown(idCuenta: int, symbol: str, seconds: float = 120.0) -> None:
     key = (idCuenta, symbol)
     _failedBreakoutOrderCooldown[key] = time.time() + seconds
@@ -713,7 +779,8 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
                 logger.info(f"⏸️ [BREAKOUT] Mercado cerrado para {symbol}.")
         return
 
-    df = fetchBreakoutCandlesHistory(symbol, timeframe=timeframe, days=60)
+    # Usar ventana ligera de 10 días (sobrado para EMA200 y rango del día) con caché compartido entre cuentas (15s)
+    df = _getCachedBreakoutCandles(symbol, timeframe=timeframe, days=10)
     if df.empty or len(df) < 50:
         if shouldLogBreakoutStatus(idCuenta, symbol, 60.0):
             logger.warning(f"⚠️ [BREAKOUT] Velas insuficientes para {symbol} ({timeframe}).")
@@ -722,6 +789,17 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
     currentPx = float(df["close"].iloc[-1])
     highVal = float(df["high"].iloc[-1])
     lowVal = float(df["low"].iloc[-1])
+    # Si hay posición abierta, actualizar precio instantáneo desde MT5 Bridge para TP/SL/BE/TSL al segundo
+    if openTrades:
+        try:
+            from backend.api.routes import get_live_price_from_mt5
+            livePx = get_live_price_from_mt5(symbol)
+            if livePx and livePx > 0 and 0.5 < (livePx / currentPx) < 2.0:
+                currentPx = float(livePx)
+                highVal = max(highVal, currentPx)
+                lowVal = min(lowVal, currentPx)
+        except Exception:
+            pass
 
     # Gestión de Posiciones Abiertas
     if openTrades:
@@ -849,9 +927,10 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
         if isBreakoutOrderInCooldown(idCuenta, symbol):
             return
 
-        resAnalysis = calculateBreakoutRangeAndSignals(
+        resAnalysis = _getCachedBreakoutSignals(
             df=df,
             symbol=symbol,
+            timeframe=timeframe,
             sesion=sesion,
             horaInicio=horaInicio,
             duracionRangoMin=duracionRangoMin,
