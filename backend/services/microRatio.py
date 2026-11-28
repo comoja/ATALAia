@@ -109,7 +109,7 @@ def fetchActiveUserRatios(dbSession) -> List[Dict[str, Any]]:
     o que tengan posiciones abiertas (status = 'OPEN') en trades para poder evaluarlas y cerrarlas.
     """
     sqlQuery = text("""
-        SELECT ur.id, ur.idUsuario, ur.idCuenta, ur.numerador, ur.denominador, ur.Temporalidad, ur.periodo, ur.EMARapida, ur.EMALenta, ur.operar, COALESCE(ur.cierreDivergencia, 2) AS cierreDivergencia, COALESCE(ur.tipoEntrada, 'Selectiva') AS tipoEntrada, ur.fixedMinA, ur.fixedMaxA, ur.fixedMinB, ur.fixedMaxB, COALESCE(ur.accionCierre, 'Continua') AS accionCierre, COALESCE(ur.tipoCierre, 'Diferencia') AS tipoCierre, COALESCE(ur.umbralDiferencia, 0.2000) AS umbralDiferencia, COALESCE(ur.salirBreakeven, 0) AS salirBreakeven
+        SELECT ur.id, ur.idUsuario, ur.idCuenta, ur.numerador, ur.denominador, ur.Temporalidad, ur.periodo, ur.EMARapida, ur.EMALenta, ur.operar, COALESCE(ur.cierreDivergencia, 2) AS cierreDivergencia, COALESCE(ur.tipoEntrada, 'Selectiva') AS tipoEntrada, ur.fixedMinA, ur.fixedMaxA, ur.fixedMinB, ur.fixedMaxB, COALESCE(ur.accionCierre, 'Continua') AS accionCierre, COALESCE(ur.tipoCierre, 'Diferencia') AS tipoCierre, COALESCE(ur.umbralDiferencia, 0.2000) AS umbralDiferencia, COALESCE(ur.salirBreakeven, 0) AS salirBreakeven, COALESCE(ur.usarTSL, 1) AS usarTSL
         FROM user_ratios ur
         WHERE (ur.borrado = 0 OR ur.borrado IS NULL)
           AND (
@@ -148,7 +148,8 @@ def fetchActiveUserRatios(dbSession) -> List[Dict[str, Any]]:
             "accionCierre": str(r[16]) if len(r) > 16 and r[16] else "Continua",
             "tipoCierre": str(r[17]) if len(r) > 17 and r[17] else "Diferencia",
             "umbralDiferencia": float(r[18]) if len(r) > 18 and r[18] is not None else 0.2,
-            "salirBreakeven": bool(r[19]) if len(r) > 19 and r[19] is not None else False
+            "salirBreakeven": bool(r[19]) if len(r) > 19 and r[19] is not None else False,
+            "usarTSL": bool(r[20]) if len(r) > 20 and r[20] is not None else True
         })
     return activeList
 
@@ -2134,6 +2135,7 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
     dias = ratioRecord.get("periodo") if isinstance(ratioRecord.get("periodo"), int) else ratioRecord.get("dias") or 180
     emaRapida = ratioRecord["EMARapida"] or 2
     emaLenta = ratioRecord["EMALenta"] or 20
+    usarTslCobertura = bool(ratioRecord.get("usarTSL")) if ratioRecord.get("usarTSL") is not None else True
 
     createdAtStr = ratioRecord.get("createdAt")
     createdAtDt = None
@@ -2636,8 +2638,8 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
                     shouldCloseCoverage = False
                     cobCloseReason = ""
 
-                    # Condición 1: Trailing Stop Loss a 2/3 del TSL en positivo
-                    isTslTriggered = (peakPxMove > tslDistance) and (cobPxMovePct <= stopThreshold) and (stopThreshold > 0.0)
+                    # Condición 1: Trailing Stop Loss a 2/3 del TSL en positivo (controlado por user_ratios.usarTSL)
+                    isTslTriggered = usarTslCobertura and (peakPxMove > tslDistance) and (cobPxMovePct <= stopThreshold) and (stopThreshold > 0.0)
 
                     # Condición 2: Break-Even (cero pérdidas: precio menor/igual que entrada para compra, mayor/igual para venta)
                     isBreakEvenTriggered = False
@@ -2744,8 +2746,8 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
                     shouldCloseCobIni = False
                     cobIniCloseReason = ""
 
-                    # Condición 1: Trailing Stop Loss a 2/3 del TSL en positivo
-                    isTslTriggered = (peakPxMove > tslDistance) and (movePctFromEntry <= stopThreshold) and (stopThreshold > 0.0)
+                    # Condición 1: Trailing Stop Loss a 2/3 del TSL en positivo (controlado por user_ratios.usarTSL)
+                    isTslTriggered = usarTslCobertura and (peakPxMove > tslDistance) and (movePctFromEntry <= stopThreshold) and (stopThreshold > 0.0)
 
                     # Condición 2: Break-Even con activación previa obligatoria
                     # Requiere haber alcanzado una ganancia mínima de activación (+0.04% o al menos 1/4 de tslDistance)
@@ -3184,7 +3186,8 @@ def processRatioForAccount(idCuenta: int, is_hourly_tick: bool = True) -> int:
                        COALESCE(ur.cierreDivergencia, 2) AS cierreDivergencia, COALESCE(ur.tipoEntrada, 'Selectiva') AS tipoEntrada,
                        ur.fixedMinA, ur.fixedMaxA, ur.fixedMinB, ur.fixedMaxB,
                        COALESCE(ur.accionCierre, 'Continua') AS accionCierre, COALESCE(ur.tipoCierre, 'Diferencia') AS tipoCierre,
-                       COALESCE(ur.umbralDiferencia, 0.2000) AS umbralDiferencia, COALESCE(ur.salirBreakeven, 0) AS salirBreakeven
+                       COALESCE(ur.umbralDiferencia, 0.2000) AS umbralDiferencia, COALESCE(ur.salirBreakeven, 0) AS salirBreakeven,
+                       COALESCE(ur.usarTSL, 1) AS usarTSL
                 FROM user_ratios ur
                 JOIN cuenta c ON ur.idCuenta = c.idCuenta
                 WHERE ur.idCuenta = :idc AND (ur.borrado = 0 OR ur.borrado IS NULL) AND c.Activo = 1
