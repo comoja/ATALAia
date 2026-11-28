@@ -12,7 +12,7 @@ def getActiveSymbols():
         if connection is None:
             return ['EUR/USD', 'GBP/USD', 'AUD/USD', 'NZD/USD', 'USD/CAD', 'USD/CHF', 'EUR/GBP', 'GBP/CAD', 'GBP/JPY', 'USD/JPY', 'USD/MXN', 'XAU/USD', 'BTC/USD']
         cursor = connection.cursor()
-        cursor.execute("SELECT symbol FROM SentinelSymbol WHERE Activo = 1")
+        cursor.execute("SELECT symbol FROM symbols WHERE activoSentinel = 1")
         rows = cursor.fetchall()
         cursor.close()
         connection.close()

@@ -49,7 +49,7 @@ def loadActiveSymbols() -> list:
         if connection is None:
             return []
         cursor = connection.cursor()
-        cursor.execute("SELECT symbol FROM SentinelSymbol WHERE Activo = 1")
+        cursor.execute("SELECT symbol FROM symbols WHERE activoSentinel = 1")
         symbols = [row[0] for row in cursor.fetchall()]
         cursor.close()
         connection.close()

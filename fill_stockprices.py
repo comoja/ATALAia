@@ -19,7 +19,7 @@ def migrate():
     tfs = [r[0] for r in cursor.fetchall()]
     print("Timeframes in candles:", tfs)
     
-    cursor.execute("SELECT symbol FROM RatioSymbol")
+    cursor.execute("SELECT symbol FROM symbols")
     ratio_symbols = [r[0] for r in cursor.fetchall()]
     print("Ratio Symbols:", ratio_symbols)
     

@@ -83,8 +83,8 @@ try:
     for r in _type_rows:
         symbol_type_configs[r['tipo'].lower()] = r
     
-    # 3. SentinelSymbol
-    _cursor.execute("SELECT * FROM SentinelSymbol")
+    # 3. Symbols (antes SentinelSymbol)
+    _cursor.execute("SELECT *, activoSentinel AS Activo FROM symbols")
     _sym_rows = _cursor.fetchall()
     sentinel_symbols = {r['symbol']: r for r in _sym_rows}
     for r in _sym_rows:

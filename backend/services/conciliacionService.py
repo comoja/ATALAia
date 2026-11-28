@@ -35,8 +35,6 @@ async def obtenerConciliacionPosiciones(
 
     # 1. Mapeo de idForex (MarketId) a Símbolo
     sym_rows = dbSession.execute(text("""
-        SELECT idForex, symbol FROM sentinelsymbol WHERE idForex IS NOT NULL AND idForex != ''
-        UNION 
         SELECT idForex, symbol FROM symbols WHERE idForex IS NOT NULL AND idForex != ''
     """)).fetchall()
     
@@ -47,8 +45,6 @@ async def obtenerConciliacionPosiciones(
 
     # 1.1 Mapeo de Excent Ticker a Símbolo
     excent_sym_rows = dbSession.execute(text("""
-        SELECT Excent, symbol FROM sentinelsymbol WHERE Excent IS NOT NULL AND Excent != ''
-        UNION 
         SELECT Excent, symbol FROM symbols WHERE Excent IS NOT NULL AND Excent != ''
     """)).fetchall()
     

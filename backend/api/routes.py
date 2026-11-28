@@ -383,6 +383,7 @@ class UserRatioDelete(BaseModel):
 
 @router.post("/user-ratios/guardar")
 async def saveUserRatio(payload: UserRatioCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("RATIO")
     """
     Guarda o actualiza (UPSERT) en user_ratios la relación entre idUsuario, idCuenta, numerador y denominador.
     """
@@ -816,7 +817,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
         live_price = get_live_price_from_mt5(sym, direction=direction)
         row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
         if not row_s:
-            row_s = db.execute(text("SELECT quote_currency, pip FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+            row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             
         quote_curr = str(row_s[0]).upper() if row_s and row_s[0] else ("JPY" if "JPY" in sym else ("MXN" if "MXN" in sym else "USD"))
         pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
@@ -1154,6 +1155,9 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
 
 
 
+_balance_global_cache: Dict[Any, Tuple[float, Dict[str, Any]]] = {}
+
+
 @router.get("/trades/balance-global")
 def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depends(get_db)):
     """
@@ -1161,8 +1165,14 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
     - Encabezado: Disponible para operar, Balance, PNL no realizado, % Margen, Margen total.
     - Tabla principal: Totales por Par y Dirección (con precio promedio ponderado de apertura, precio actual y margen).
     - Subtabla: Detalle independiente de posiciones por TicketID.
+    Usa caché corto de 4 segundos por usuario para evitar recalcular todas las cuentas en refrescos simultáneos.
     """
     from sqlalchemy import text
+
+    now_bg = time.time()
+    bg_cached = _balance_global_cache.get(idUsuario)
+    if bg_cached and (now_bg - bg_cached[0] < 4.0):
+        return bg_cached[1]
 
     # 1. Determinar cuentas administradas estrictamente por el usuario solicitado (SOLO CUENTAS ACTIVAS)
     account_ids = []
@@ -1235,7 +1245,7 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
             clean = sym.replace("/", "").upper()
             row_s = db.execute(text("SELECT quote_currency, pip, margen FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             if not row_s:
-                row_s = db.execute(text("SELECT quote_currency, pip, margen FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+                row_s = db.execute(text("SELECT quote_currency, pip, margen FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             
             qc = str(row_s[0]).upper() if row_s and row_s[0] else ("JPY" if "JPY" in sym else ("MXN" if "MXN" in sym else "USD"))
             pip = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
@@ -1364,7 +1374,7 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
 
     totales_por_par.sort(key=lambda x: (x["par"], x["direccion"]))
 
-    return {
+    bg_result = {
         "summary": {
             "disponible": round(disponible, 2),
             "balance": round(calculated_balance, 2),
@@ -1374,6 +1384,8 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
         },
         "totalesPorPar": totales_por_par
     }
+    _balance_global_cache[idUsuario] = (time.time(), bg_result)
+    return bg_result
 
 
 @router.get("/trades/hechos-ratio/{idCuenta}")
@@ -1451,7 +1463,7 @@ def getRatioHechos(idCuenta: int, setup: str = Query(...), db: Session = Depends
         live_price = get_live_price_from_mt5(sym)
         row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
         if not row_s:
-            row_s = db.execute(text("SELECT quote_currency, pip FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+            row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             
         quote_curr = str(row_s[0]).upper() if row_s and row_s[0] else ("JPY" if "JPY" in sym else ("MXN" if "MXN" in sym else "USD"))
         pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
@@ -2125,6 +2137,16 @@ async def get_ratio_correlation(
     if end_date:
         end_date = unquote(unquote(str(end_date))).strip()
 
+    ratio_cache_key = (
+        "RATIO", pairA.upper(), pairB.upper(), str(tf).lower().strip(), days,
+        start_date, end_date, idCuenta, bool(isBacktest),
+        round(float(amplitude), 3), round(float(freq), 4), round(float(phase), 3),
+        round(float(offset), 3), int(sigmaWindow), int(smaPeriod), int(emaSlowPeriod)
+    )
+    ratio_cached = _analysis_cache.get(ratio_cache_key)
+    if ratio_cached and (time.time() - ratio_cached[0] < 45.0):
+        return ratio_cached[1]
+
     # Buscar límites fijos en BD si el ratio existe, para anclar gráficas y periodo
     fixedMinA, fixedMaxA, fixedMinB, fixedMaxB = None, None, None, None
     fixedCreatedAt = None
@@ -2518,6 +2540,7 @@ async def get_ratio_correlation(
                 logger.warning(f"Error al calcular stats de Gauss: {ex}")
                 resultado["stats"] = {"zA": 0, "zB": 0, "zDiff": 0, "bellCurve": [], "histogram": []}
 
+        _store_analysis_cache(ratio_cache_key, resultado)
         return resultado
     except HTTPException:
         raise
@@ -3474,10 +3497,10 @@ async def get_cruces_ema_pair_analysis(
                 clean_b = pairB.replace("/", "").upper()
                 row_a = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_a}).fetchone()
                 if not row_a:
-                    row_a = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_a}).fetchone()
+                    row_a = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_a}).fetchone()
                 row_b = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_b}).fetchone()
                 if not row_b:
-                    row_b = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_b}).fetchone()
+                    row_b = db_session.execute(text("SELECT min_lots, margen, pip, quote_currency FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s"), {"s": clean_b}).fetchone()
                 if row_a:
                     if row_a[0] is not None: min_lots_a = float(row_a[0])
                     if row_a[1] is not None: margen_pct_a = float(row_a[1])
@@ -4999,7 +5022,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             live_price = get_live_price_from_mt5(sym)
             row_s = db_session.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             if not row_s:
-                row_s = db_session.execute(text("SELECT quote_currency, pip FROM sentinelsymbol WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+                row_s = db_session.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
 
             quote_curr = str(row_s[0]).upper() if row_s and row_s[0] else ("JPY" if "JPY" in sym else ("MXN" if "MXN" in sym else "USD"))
             pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)

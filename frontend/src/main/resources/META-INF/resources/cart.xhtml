@@ -1752,7 +1752,7 @@
             return 'rgb(34, 197, 94)';
         }
 
-        function renderSinglePairCartCanvas(canvasId, historyInputSuffix, tradesInputSuffix, activeTradesInputSuffix) {
+        function renderSinglePairCartCanvas(canvasId, historyInputSuffix, tradesInputSuffix, activeTradesInputSuffix, isPoll) {
             try {
                 var canvas = document.getElementById(canvasId);
                 if (!canvas) return;
@@ -2484,8 +2484,14 @@
                 }
 
                 var chartKey = 'chart_' + canvasId;
-                if (window[chartKey]) {
+                var canUpdateInPlace = (
+                    isPoll === true && !isBtChart && window[chartKey] && window[chartKey].ctx && window[chartKey].canvas === canvas
+                    && window[chartKey].$cartPairName === pairName
+                    && window[chartKey].$cartActiveBuyFlag === Boolean(activePosIsBuy)
+                );
+                if (!canUpdateInPlace && window[chartKey]) {
                     try { window[chartKey].destroy(); } catch (e) { }
+                    window[chartKey] = null;
                 }
 
                 // Plugin para dibujar la línea que une la entrada con la salida de cada posición
@@ -2744,7 +2750,8 @@
                 var cartCandlesPlugin = {
                     id: 'cartCandlesPlugin',
                     beforeDatasetsDraw: function (chart) {
-                        if (!priceSeries || priceSeries.length === 0) return;
+                        var ps = (chart && chart.$cartPriceSeries) ? chart.$cartPriceSeries : priceSeries;
+                        if (!ps || ps.length === 0) return;
                         var xScale = chart.scales.x;
                         var yScale = chart.scales.y;
                         var chartArea = chart.chartArea;
@@ -2758,14 +2765,14 @@
                             c2d.clip();
 
                             var visCount = 0;
-                            for (var vc = 0; vc < priceSeries.length; vc++) {
-                                var vcx = xScale.getPixelForValue(priceSeries[vc].x);
+                            for (var vc = 0; vc < ps.length; vc++) {
+                                var vcx = xScale.getPixelForValue(ps[vc].x);
                                 if (!isNaN(vcx) && vcx >= chartArea.left && vcx <= chartArea.right) visCount++;
                             }
                             var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
 
-                            for (var cIdx = 0; cIdx < priceSeries.length; cIdx++) {
-                                var cpt = priceSeries[cIdx];
+                            for (var cIdx = 0; cIdx < ps.length; cIdx++) {
+                                var cpt = ps[cIdx];
                                 if (cpt.open === null || cpt.open === undefined || cpt.high === null || cpt.low === null || cpt.close === null) continue;
                                 if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                 var cx = xScale.getPixelForValue(cpt.x);
@@ -2794,12 +2801,7 @@
                     }
                 };
 
-                var ctx = canvas.getContext('2d');
-                window[chartKey] = new Chart(ctx, {
-                    type: 'line',
-                    plugins: [cartCandlesPlugin, cartTradeConnectorPlugin, cartNonOperatingHoursPlugin],
-                    data: {
-                        datasets: [
+                var newCartDatasets = [
                             {
                                 label: pairName + ' (Precio Real)',
                                 data: priceSeries,
@@ -2807,7 +2809,8 @@
                                 segment: {
                                     borderColor: function (ctx) {
                                         var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
-                                        var pt = priceSeries[idx];
+                                        var psRef = (ctx.chart && ctx.chart.$cartPriceSeries) ? ctx.chart.$cartPriceSeries : priceSeries;
+                                        var pt = psRef[idx];
                                         return (pt && pt.volColor) ? pt.volColor : '#0284c7';
                                     }
                                 },
@@ -2953,7 +2956,30 @@
                                 tension: 0,
                                 order: 4
                             }
-                        ] : [])
+                        ] : []);
+
+                if (canUpdateInPlace && window[chartKey] && window[chartKey].data && window[chartKey].data.datasets.length === newCartDatasets.length) {
+                    try {
+                        var exC = window[chartKey];
+                        exC.$cartPriceSeries = priceSeries;
+                        exC.tradeConnectors = tradeConnectors;
+                        for (var di = 0; di < newCartDatasets.length; di++) {
+                            exC.data.datasets[di].data = newCartDatasets[di].data;
+                        }
+                        exC.update('none');
+                        return;
+                    } catch (eUpC) {
+                        try { window[chartKey].destroy(); } catch (eD) { }
+                        window[chartKey] = null;
+                    }
+                }
+
+                var ctx = canvas.getContext('2d');
+                window[chartKey] = new Chart(ctx, {
+                    type: 'line',
+                    plugins: [cartCandlesPlugin, cartTradeConnectorPlugin, cartNonOperatingHoursPlugin],
+                    data: {
+                        datasets: newCartDatasets
                     },
                     options: {
                         animation: false,
@@ -3037,6 +3063,9 @@
                     }
                 });
                 window[chartKey].tradeConnectors = tradeConnectors;
+                window[chartKey].$cartPriceSeries = priceSeries;
+                window[chartKey].$cartPairName = pairName;
+                window[chartKey].$cartActiveBuyFlag = Boolean(activePosIsBuy);
 
                 setTimeout(function () {
                     var ch = window['chart_' + canvasId];
@@ -3182,7 +3211,7 @@
         var _lastCartPollFingerprint = '';
 
         function renderCartChart(isPoll) {
-            if (isPoll && window['cartChart_inst']) {
+            if (isPoll && window['chart_cartChart']) {
                 var hEl = document.querySelector("[id$='cartHistoryJsonData']");
                 var aEl = document.querySelector("[id$='cartActiveTradesJsonData']");
                 var fp = (hEl ? hEl.value : '') + '|' + (aEl ? aEl.value : '');
@@ -3197,7 +3226,7 @@
                 var aEl2 = document.querySelector("[id$='cartActiveTradesJsonData']");
                 _lastCartPollFingerprint = (hEl2 ? hEl2.value : '') + '|' + (aEl2 ? aEl2.value : '');
             }
-            renderSinglePairCartCanvas('cartChart', 'cartHistoryJsonData', 'cartRealTradesJsonData', 'cartActiveTradesJsonData');
+            renderSinglePairCartCanvas('cartChart', 'cartHistoryJsonData', 'cartRealTradesJsonData', 'cartActiveTradesJsonData', isPoll);
             updateCartActiveTradeBanner();
             if (typeof updateCartLiveTimestamp === 'function') {
                 updateCartLiveTimestamp();

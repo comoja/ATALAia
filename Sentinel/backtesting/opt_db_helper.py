@@ -85,11 +85,11 @@ def getDbConnection():
     return pymysql.connect(**DB_CONFIG)
 
 def getActiveSentinelSymbols() -> List[str]:
-    """Obtiene la lista de símbolos activos configurados en SentinelSymbol."""
+    """Obtiene la lista de símbolos activos configurados en symbols (activoSentinel = 1)."""
     try:
         conn = getDbConnection()
         cursor = conn.cursor()
-        cursor.execute("SELECT symbol FROM sentinelsymbol WHERE Activo = 1 ORDER BY symbol")
+        cursor.execute("SELECT symbol FROM symbols WHERE activoSentinel = 1 ORDER BY symbol")
         rows = cursor.fetchall()
         cursor.close()
         conn.close()

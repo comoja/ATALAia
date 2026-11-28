@@ -289,47 +289,8 @@ def main():
             "tv": f"BMV:{sym}"
         })
 
-        # 2. Tabla sentinelsymbol
-        db.execute(text("""
-            INSERT INTO sentinelsymbol (
-                symbol, tipo, Activo, startDate, margen, min_lots,
-                pip, quote_currency, FOREX, MT5, TradingView, multiplo, priceOffset, idForex, broker
-            ) VALUES (
-                :sym, 'ACCION', 1, '2026-10-01', :margen, :min_sz,
-                :pip, :ccy, :forex_name, :sym, :tv, 100, 0.0, :idForex, 0
-            )
-            ON DUPLICATE KEY UPDATE
-                tipo = 'ACCION',
-                Activo = 1,
-                margen = VALUES(margen),
-                min_lots = VALUES(min_lots),
-                pip = VALUES(pip),
-                quote_currency = VALUES(quote_currency),
-                idForex = VALUES(idForex),
-                FOREX = VALUES(FOREX),
-                MT5 = VALUES(MT5)
-        """), {
-            "sym": sym,
-            "margen": margin,
-            "min_sz": min_sz,
-            "pip": pip_val,
-            "ccy": ccy,
-            "idForex": m_id,
-            "forex_name": f_name,
-            "tv": f"BMV:{sym}"
-        })
-
-        # 3. Tabla ratiosymbol
-        db.execute(text("""
-            INSERT INTO ratiosymbol (symbol, Activo, tipo)
-            VALUES (:sym, 1, 'ACCION')
-            ON DUPLICATE KEY UPDATE
-                Activo = 1,
-                tipo = 'ACCION'
-        """), {"sym": sym})
-
     db.commit()
-    print(" Símbolos insertados/actualizados con éxito en symbols, sentinelsymbol y ratiosymbol.\n")
+    print(" Símbolos insertados/actualizados con éxito en symbols.\n")
 
     # 2. Descargar velas históricas desde el 1 de octubre de 2026
     # Timeframes a sincronizar:

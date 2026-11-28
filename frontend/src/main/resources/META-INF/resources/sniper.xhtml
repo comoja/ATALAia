@@ -1972,7 +1972,8 @@
                     return {
                         id: 'sniperCandlesPlugin',
                         beforeDatasetsDraw: function (chart) {
-                            if (!pts || pts.length === 0) return;
+                            var drawPts = (chart && chart.$sniperPricePoints) ? chart.$sniperPricePoints : pts;
+                            if (!drawPts || drawPts.length === 0) return;
                             var xScale = chart.scales.x;
                             var yScale = chart.scales.y;
                             var chartArea = chart.chartArea;
@@ -1986,14 +1987,14 @@
                                 ctx.clip();
 
                                 var visCount = 0;
-                                for (var vc = 0; vc < pts.length; vc++) {
-                                    var vcx = xScale.getPixelForValue(pts[vc].x);
+                                for (var vc = 0; vc < drawPts.length; vc++) {
+                                    var vcx = xScale.getPixelForValue(drawPts[vc].x);
                                     if (!isNaN(vcx) && vcx >= chartArea.left && vcx <= chartArea.right) visCount++;
                                 }
                                 var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
 
-                                for (var cIdx = 0; cIdx < pts.length; cIdx++) {
-                                    var cpt = pts[cIdx];
+                                for (var cIdx = 0; cIdx < drawPts.length; cIdx++) {
+                                    var cpt = drawPts[cIdx];
                                     if (cpt.open === undefined || cpt.high === undefined || cpt.low === undefined || cpt.close === undefined) continue;
                                     if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                     var cx = xScale.getPixelForValue(cpt.x);
@@ -2381,6 +2382,21 @@
                     }
                 }
 
+                var curActiveTradeKey = activeTrade ? String(activeTrade.idTrade || '') + '|' + String(activeTrade.stopLoss || '') + '|' + String(activeTrade.takeProfit || '') + '|' + String(activeTrade.tslPrice || '') : '';
+                if (isPoll === true && sniperChartInstance && sniperChartInstance.ctx && sniperChartInstance.canvas === canvas
+                    && sniperChartInstance.$sniperPairKey === cleanCurPair
+                    && sniperChartInstance.$sniperActiveTradeKey === curActiveTradeKey
+                    && sniperChartInstance.data && sniperChartInstance.data.datasets.length === datasets.length) {
+                    try {
+                        sniperChartInstance.$sniperPricePoints = pricePoints;
+                        sniperChartInstance.data.datasets = datasets;
+                        sniperChartInstance.update('none');
+                        return;
+                    } catch (eUpSn) {
+                        // Fallback a recreación limpia si falla actualización en sitio
+                    }
+                }
+
                 if (sniperChartInstance) {
                     sniperChartInstance.destroy();
                 }
@@ -2452,6 +2468,9 @@
                         }
                     }
                 });
+                sniperChartInstance.$sniperPricePoints = pricePoints;
+                sniperChartInstance.$sniperPairKey = cleanCurPair;
+                sniperChartInstance.$sniperActiveTradeKey = curActiveTradeKey;
                 window['chart_sniperChart'] = sniperChartInstance;
                 updateSniperLiveTimestamp();
             } catch (err) {

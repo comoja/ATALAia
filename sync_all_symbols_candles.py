@@ -79,11 +79,10 @@ def main():
 
     db = SessionLocal()
 
-    # 1. Actualizar los 20 idForex pendientes en symbols y sentinelsymbol
-    print("2. Actualizando idForex pendientes en symbols y sentinelsymbol...")
+    # 1. Actualizar los 20 idForex pendientes en symbols
+    print("2. Actualizando idForex pendientes en symbols...")
     for sym, m_id in MISSING_FOREX_IDS.items():
         db.execute(text("UPDATE symbols SET idForex = :id WHERE symbol = :s AND (idForex IS NULL OR idForex = 0)"), {"id": m_id, "s": sym})
-        db.execute(text("UPDATE sentinelsymbol SET idForex = :id WHERE symbol = :s AND (idForex IS NULL OR idForex = 0)"), {"id": m_id, "s": sym})
     db.commit()
     print(" idForex actualizados con éxito.\n")
 

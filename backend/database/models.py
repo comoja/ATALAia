@@ -25,17 +25,6 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
-class User(Base):
-    """
-    Tabla de administración de usuarios.
-    """
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(50), unique=True, index=True)
-    hashed_password = Column(String(100))
-    is_active = Column(Boolean, default=True)
-
 class Role(Base):
     """
     Roles institucionales para control de acceso.
@@ -106,12 +95,14 @@ class Symbol(Base):
 
 class RatioSymbol(Base):
     """
-    Vista/Tabla de administración del catálogo de pares de correlación.
+    Alias ORM de compatibilidad que apunta directamente a la tabla maestra 'symbols'
+    (mapeando Activo -> activoRatio).
     """
-    __tablename__ = "ratiosymbol"
+    __tablename__ = "symbols"
+    __table_args__ = {"extend_existing": True}
 
     symbol = Column(String(10), primary_key=True, index=True)
-    Activo = Column(Integer, default=1)
+    Activo = Column("activoRatio", Integer, default=1)
     tipo = Column(String(10))
 
 class Cuenta(Base):
@@ -138,12 +129,14 @@ class Cuenta(Base):
 
 class SentinelSymbol(Base):
     """
-    Vista/Tabla de configuración de símbolos de Sentinel.
+    Alias ORM de compatibilidad que apunta directamente a la tabla maestra 'symbols'
+    (mapeando Activo -> activoSentinel).
     """
-    __tablename__ = "sentinelsymbol"
+    __tablename__ = "symbols"
+    __table_args__ = {"extend_existing": True}
 
     symbol = Column(String(20), primary_key=True, index=True)
-    Activo = Column(Integer, default=1)
+    Activo = Column("activoSentinel", Integer, default=1)
     min_lots = Column(Float, default=1000.0)
     broker = Column(Integer, default=0)
     precioMaximo = Column(Float, nullable=True)
