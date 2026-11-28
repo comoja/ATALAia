@@ -31,9 +31,12 @@ if rootDir not in sys.path:
 
 from sqlalchemy import text
 from backend.database.models import SessionLocal
-from backend.services.microRatioOptimizer import optimizeAllUserRatios
-from backend.services.microCartOptimizer import runOptimizationCycle as runCartOptimization
-from backend.services.microSniperOptimizer import optimizeAllSniperSymbols
+from backend.services.strategyRegistry import (
+    discoverStrategies,
+    getStrategyMap,
+    runStrategyOptimizer,
+    BADGE_PALETTE,
+)
 from backend.services.universePortfolioScanner import runFullUniverseScan
 from backend.services.accountPortfolioOptimizer import optimizeAllAccounts, loadGlobalPortfolio
 from middleware.utils.communications import alertaInmediata
@@ -99,16 +102,37 @@ def encryptPdf(srcPath: str, destPath: str = None, password: str = INSTITUTIONAL
 
 
 
+def _resolveStrategyUi(stratKey: str, alloc: Dict[str, Any], stratMap: Dict[str, Any], fallbackIdx: int = 0) -> Dict[str, str]:
+    """Resuelve dinámicamente etiqueta, color de badge y objetivo estratégico sin hardcode."""
+    stDef = stratMap.get(stratKey)
+    label = alloc.get("strategyLabel") or (stDef.displayName if stDef else stratKey.replace("micro", ""))
+    badge = alloc.get("badgeClass") or (stDef.badgeClass if stDef else BADGE_PALETTE[fallbackIdx % len(BADGE_PALETTE)])
+    objective = alloc.get("objective") or (stDef.objective if stDef else f"Estrategia {label}")
+    return {"label": str(label), "badgeClass": str(badge), "objective": str(objective)}
+
+
+def _formatWeightsSummary(weights: Dict[str, Any], stratMap: Dict[str, Any], sep: str = " · ") -> str:
+    if not weights:
+        return ""
+    parts = []
+    for k, v in weights.items():
+        stDef = stratMap.get(k)
+        lbl = stDef.displayName if stDef else k.replace("micro", "")
+        parts.append(f"{lbl}: {int(round(float(v) * 100))}%")
+    return sep.join(parts)
+
+
 def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_file: str, html_file: str) -> str:
     """
     Genera un informe PDF ejecutivo personalizado e independiente para un usuario/titular específico,
     conteniendo ÚNICAMENTE las cuentas que le pertenecen (independencia, privacidad y confidencialidad).
-    Maneja tanto titulares con una sola cuenta como titulares con múltiples cuentas.
+    Maneja dinámicamente todas las estrategias existentes en ATALA.ia sin hardcode.
     """
     if not plans:
         logger.warning(f"No hay cuentas para generar PDF de {ownerName}")
         return ""
 
+    stratMap = getStrategyMap()
     now_str = datetime.now().strftime("%d de %B de %Y - %H:%M")
     totalCapital = sum(float(p.get("capital", 0.0) or 0.0) for p in plans)
     totalEstMargin = sum(float(p.get("totalEstMargin", 0.0) or 0.0) for p in plans)
@@ -125,29 +149,29 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
         capital = float(p.get("capital", 0.0) or 0.0)
         riskPct = float(p.get("riesgoPorOperacion", 1.0) or 1.0)
         weights = p.get("normalizedWeights", {})
-        weights_str = " · ".join([f"{k.replace('micro', '')}: {int(v*100)}%" for k, v in weights.items()]) or "Estrategias Asignadas"
+        weights_str = _formatWeightsSummary(weights, stratMap, sep=" · ") or "Estrategias Asignadas"
         allocations = p.get("allocations", [])
 
         alloc_rows = ""
-        for a in allocations:
+        for idxA, a in enumerate(allocations):
             strat = a.get("strategy", "")
+            ui = _resolveStrategyUi(strat, a, stratMap, fallbackIdx=idxA)
             sym = a.get("symbol", "")
             tf = a.get("timeframe", "")
             lots = a.get("lots", 0.0)
             lots_display = f"{lots:,.2f} lotes" if lots < 100 else f"{int(lots):,} unidades"
             alloc_cap = a.get("allocatedCapital", 0.0)
             est_m = a.get("estMargin", 0.0)
-            badge_class = "badge-blue" if "Ratio" in strat else ("badge-green" if "Rider" in strat else "badge-amber")
 
             alloc_rows += f"""
             <tr>
-                <td><span class="badge {badge_class}">{strat}</span></td>
+                <td><span class="badge {ui['badgeClass']}">{strat}</span></td>
                 <td><strong><code>{sym}</code></strong></td>
                 <td style="text-align: center;"><strong>{tf}</strong></td>
                 <td style="text-align: center; color: #0284c7; font-weight: bold;">{lots_display}</td>
                 <td style="text-align: right;">${alloc_cap:,.2f}</td>
                 <td style="text-align: right;">${est_m:,.2f}</td>
-                <td><small style="color: #64748b;">{'Cobertura Estadística' if 'Ratio' in strat else ('Expansión Tendencial' if 'Rider' in strat else 'Alfa Asimétrico Intradía')}</small></td>
+                <td><small style="color: #64748b;">{ui['objective']}</small></td>
             </tr>
             """
         if not alloc_rows:
@@ -224,8 +248,8 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
         account_summary_rows = ""
         for p in plans:
             is_op = p.get("isOperational", True) and float(p.get("capital", 0.0) or 0.0) > 0
-            w_str = ", ".join([f"{k.replace('micro', '')}: {int(v*100)}%" for k, v in p.get("normalizedWeights", {}).items()])
-            alloc_symbols = ", ".join([al.get("symbol") for al in p.get("allocations", [])[:4]])
+            w_str = _formatWeightsSummary(p.get("normalizedWeights", {}), stratMap, sep=", ")
+            alloc_symbols = ", ".join([al.get("symbol") for al in p.get("allocations", [])[:8]])
             if is_op:
                 account_summary_rows += f"""
                 <tr>
@@ -251,30 +275,30 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
         detailed_acc_blocks = ""
         for p in [p for p in plans if p.get("isOperational", True) and float(p.get("capital", 0.0) or 0.0) > 0]:
             p_alloc_rows = ""
-            for a in p.get("allocations", []):
+            for idxA, a in enumerate(p.get("allocations", [])):
                 strat = a.get("strategy", "")
+                ui = _resolveStrategyUi(strat, a, stratMap, fallbackIdx=idxA)
                 sym = a.get("symbol", "")
                 tf = a.get("timeframe", "")
                 lots = a.get("lots", 0.0)
                 lots_display = f"{lots:,.2f} lotes" if lots < 100 else f"{int(lots):,} unidades"
                 alloc_cap = a.get("allocatedCapital", 0.0)
                 est_m = a.get("estMargin", 0.0)
-                strat_badge = "badge-blue" if "Ratio" in strat else ("badge-green" if "Rider" in strat else "badge-amber")
                 p_alloc_rows += f"""
                 <tr>
-                    <td><span class="badge {strat_badge}">{strat}</span></td>
+                    <td><span class="badge {ui['badgeClass']}">{strat}</span></td>
                     <td><strong><code>{sym}</code></strong></td>
                     <td style="text-align: center;"><strong>{tf}</strong></td>
                     <td style="text-align: center; color: #0284c7; font-weight: bold;">{lots_display}</td>
                     <td style="text-align: right;">${alloc_cap:,.2f}</td>
                     <td style="text-align: right;">${est_m:,.2f}</td>
-                    <td><small style="color: #64748b;">{'Cobertura Estadística' if 'Ratio' in strat else ('Expansión Tendencial' if 'Rider' in strat else 'Alfa Asimétrico')}</small></td>
+                    <td><small style="color: #64748b;">{ui['objective']}</small></td>
                 </tr>
                 """
             if not p_alloc_rows:
                 p_alloc_rows = '<tr><td colspan="7" style="text-align: center; padding: 10px; color: #64748b;">Sin instrumentos asignados.</td></tr>'
 
-            w_str = ", ".join([f"{k.replace('micro', '')}: {int(v*100)}%" for k, v in p.get("normalizedWeights", {}).items()])
+            w_str = _formatWeightsSummary(p.get("normalizedWeights", {}), stratMap, sep=", ")
             detailed_acc_blocks += f"""
             <div style="margin-top: 14px; margin-bottom: 16px; page-break-inside: avoid;">
                 <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; padding: 6px 12px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;">
@@ -305,12 +329,15 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
             </div>
             """
 
+        op_risks = sorted({float(p.get("riesgoPorOperacion") or 1.0) for p in plans if p.get("isOperational", True) and float(p.get("capital", 0.0) or 0.0) > 0})
+        risk_summary_str = ", ".join(f"{r:g}%" for r in op_risks) + " por operación" if op_risks else "1.0% por operación"
+
         body_content = f"""
         <div class="meta-grid">
             <div><span class="meta-label">Titular de Cuentas</span><span class="meta-val">{ownerName}</span></div>
             <div><span class="meta-label">Cuentas Gestionadas</span><span class="meta-val">{len(plans)} Cuentas Activas</span></div>
             <div><span class="meta-label">Capital Consolidado</span><span class="meta-val">${totalCapital:,.2f} USD</span></div>
-            <div><span class="meta-label">Riesgo / Trade</span><span class="meta-val">1.0% por operación</span></div>
+            <div><span class="meta-label">Riesgo / Trade</span><span class="meta-val">{risk_summary_str}</span></div>
         </div>
 
         <div class="metric-cards">
@@ -498,6 +525,9 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
         .badge-green {{ background: #dcfce7; color: #166534; }}
         .badge-blue {{ background: #e0f2fe; color: #075985; }}
         .badge-amber {{ background: #fef3c7; color: #92400e; }}
+        .badge-orange {{ background: #ffedd5; color: #9a3412; }}
+        .badge-purple {{ background: #f3e8ff; color: #6b21a8; }}
+        .badge-teal {{ background: #ccfbf1; color: #115e59; }}
         
         .callout {{
             background: #f0fdf4;
@@ -586,57 +616,62 @@ def generatePersonalizedAccountPdf(plan: Dict[str, Any]) -> str:
 def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: List[Dict[str, Any]]) -> str:
     """
     Genera el documento ejecutivo institucional consolidado en HTML y lo compila a PDF vía headless Chrome.
+    100% dinámico: recorre todas las estrategias descubiertas por strategyRegistry sin hardcode.
     """
     now_str = datetime.now().strftime("%d de %B de %Y - %H:%M")
-    
-    # Filas de Cartera Óptima
-    ratio_rows = ""
-    for r in optimalPortfolio.get("microRatio", []):
-        ratio_rows += f"""
-        <tr>
-            <td><strong>microRatio</strong></td>
-            <td><code>{r.get('symbol')}</code></td>
-            <td>{r.get('timeframe', '1h')}</td>
-            <td>{r.get('trades', 0)} ops</td>
-            <td><strong>{r.get('winRate', 0)}%</strong></td>
-            <td><strong>{r.get('profitFactor', 0)}</strong></td>
-            <td>{r.get('maxDrawdown', 0)}%</td>
-            <td style="color:#16a34a; font-weight:bold;">+{r.get('returnPct', 0)}%</td>
-            <td style="color:#d97706; font-weight:bold;">{'★' * int(r.get('score', 4))} {r.get('score', 4)}/5</td>
-        </tr>
+    strategies = discoverStrategies()
+    stratMap = {s.key: s for s in strategies}
+
+    # Construir dinámicamente las filas de Cartera Óptima para TODAS las estrategias descubiertas
+    # (más cualquier clave adicional presente en optimalPortfolio)
+    orderedKeys = [s.key for s in strategies]
+    for k, v in optimalPortfolio.items():
+        if isinstance(v, list) and k not in ("strategies",) and k not in orderedKeys:
+            orderedKeys.append(k)
+
+    all_strategy_rows = ""
+    justification_bullets = ""
+    arch_labels = []
+    synced_tables = []
+
+    for idxK, skey in enumerate(orderedKeys):
+        stDef = stratMap.get(skey)
+        lbl = stDef.displayName if stDef else skey.replace("micro", "")
+        defaultTf = stDef.defaultTimeframe if stDef else "1h"
+        justification = stDef.justification if stDef else f"Estrategia cuantitativa {lbl} integrada dinámicamente."
+        arch_labels.append(lbl)
+        if stDef and stDef.table:
+            synced_tables.append(f"<code>{stDef.table}</code>")
+
+        items = optimalPortfolio.get(skey, []) or []
+        for item in items:
+            retVal = item.get("returnPct", 0)
+            retColor = "#16a34a" if float(retVal or 0) >= 0 else "#dc2626"
+            retSign = "+" if float(retVal or 0) >= 0 else ""
+            scVal = item.get("score", 4)
+            stars = "★" * max(1, min(5, int(round(float(scVal or 4)))))
+            all_strategy_rows += f"""
+            <tr>
+                <td><strong>{skey}</strong></td>
+                <td><code>{item.get('symbol')}</code></td>
+                <td>{item.get('timeframe', defaultTf)}</td>
+                <td>{item.get('trades', 0)} ops</td>
+                <td><strong>{item.get('winRate', 0)}%</strong></td>
+                <td><strong>{item.get('profitFactor', 0)}</strong></td>
+                <td>{item.get('maxDrawdown', 0)}%</td>
+                <td style="color:{retColor}; font-weight:bold;">{retSign}{retVal}%</td>
+                <td style="color:#d97706; font-weight:bold;">{stars} {scVal}/5</td>
+            </tr>
+            """
+
+        justification_bullets += f"""
+        <p style="margin-bottom: 4px;">
+            <strong>• {skey} ({lbl}):</strong> {justification}
+        </p>
         """
 
-    cart_rows = ""
-    for c in optimalPortfolio.get("microRider", []):
-        cart_rows += f"""
-        <tr>
-            <td><strong>microRider</strong></td>
-            <td><code>{c.get('symbol')}</code></td>
-            <td>{c.get('timeframe', '1h')}</td>
-            <td>{c.get('trades', 0)} ops</td>
-            <td><strong>{c.get('winRate', 0)}%</strong></td>
-            <td><strong>{c.get('profitFactor', 0)}</strong></td>
-            <td>{c.get('maxDrawdown', 0)}%</td>
-            <td style="color:#16a34a; font-weight:bold;">+{c.get('returnPct', 0)}%</td>
-            <td style="color:#d97706; font-weight:bold;">{'★' * int(c.get('score', 4))} {c.get('score', 4)}/5</td>
-        </tr>
-        """
-
-    sniper_rows = ""
-    for s in optimalPortfolio.get("microSniper", []):
-        sniper_rows += f"""
-        <tr>
-            <td><strong>microSniper</strong></td>
-            <td><code>{s.get('symbol')}</code></td>
-            <td>{s.get('timeframe', '5m')}</td>
-            <td>{s.get('trades', 0)} ops</td>
-            <td><strong>{s.get('winRate', 0)}%</strong></td>
-            <td><strong>{s.get('profitFactor', 0)}</strong></td>
-            <td>{s.get('maxDrawdown', 0)}%</td>
-            <td style="color:#16a34a; font-weight:bold;">+{s.get('returnPct', 0)}%</td>
-            <td style="color:#d97706; font-weight:bold;">{'★' * int(s.get('score', 4))} {s.get('score', 4)}/5</td>
-        </tr>
-        """
+    arch_summary_str = " · ".join(arch_labels) if arch_labels else "Multi-Estrategia Dinámica"
+    synced_tables_str = ", ".join(synced_tables) if synced_tables else "tablas operativas <code>user*</code>"
 
     # Filas de Cuentas: separar Cuentas Operativas de No Operativas / Concentradoras
     operational_accounts = [a for a in accountPlans if a.get("isOperational", True) and float(a.get("capital", 0.0) or 0.0) > 0 and a.get("idCuenta") != 1]
@@ -644,8 +679,8 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
 
     account_rows = ""
     for a in operational_accounts:
-        w_str = ", ".join([f"{k.replace('micro', '')}: {int(v*100)}%" for k, v in a.get("normalizedWeights", {}).items()])
-        alloc_symbols = ", ".join([al.get("symbol") for al in a.get("allocations", [])[:4]])
+        w_str = _formatWeightsSummary(a.get("normalizedWeights", {}), stratMap, sep=", ")
+        alloc_symbols = ", ".join([al.get("symbol") for al in a.get("allocations", [])[:8]])
         account_rows += f"""
         <tr>
             <td><strong>#{a.get('idCuenta')}</strong> - {a.get('nombre')}</td>
@@ -793,7 +828,7 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
         <div class="meta-grid">
             <div><span class="meta-label">Fecha de Calibración</span><span class="meta-val">{now_str}</span></div>
             <div><span class="meta-label">Universo Analizado</span><span class="meta-val">{optimalPortfolio.get('totalSymbolsEvaluated', 79)} Símbolos</span></div>
-            <div><span class="meta-label">Arquitectura</span><span class="meta-val">50% Ratio · 30% CART · 20% Sniper</span></div>
+            <div><span class="meta-label">Estrategias Activas ({len(orderedKeys)})</span><span class="meta-val">{arch_summary_str}</span></div>
             <div><span class="meta-label">Cortafuegos de Margen</span><span class="meta-val">Max 30% Simultáneo</span></div>
         </div>
 
@@ -817,28 +852,18 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
                 </tr>
             </thead>
             <tbody>
-                {ratio_rows}
-                {cart_rows}
-                {sniper_rows}
+                {all_strategy_rows}
             </tbody>
         </table>
 
         <h2>2. Justificación Cuantitativa de la Cartera</h2>
         <div style="font-size: 8.2pt; color: #334155; line-height: 1.45;">
-            <p style="margin-bottom: 4px;">
-                <strong>• microRatio:</strong> Los cruces con base común (GBP/SGD vs GBP/CHF) neutralizan la dirección macroeconómica y acumulan ciclos con 100% de efectividad y DD acotado al 1.5%.
-            </p>
-            <p style="margin-bottom: 4px;">
-                <strong>• microRider (CART):</strong> Liderado por XAU/USD (Oro) y US30/EURUSD, maximizando captura tendencial con canales CAR y salidas dinámicas.
-            </p>
-            <p style="margin-bottom: 4px;">
-                <strong>• microSniper:</strong> Liderado por índices intradía de alta liquidez (NAS100 y US30 en 5m) y Oro en 15m con asimetría 1:3 en Order Blocks institucionales.
-            </p>
+            {justification_bullets}
         </div>
 
         <div class="callout">
-            <div class="callout-title">✓ Principio de Antifragilidad Activa</div>
-            Al distribuir el 50% en Ratio (reversión a la media), 30% en CART (tendencias macro) y 20% en Sniper (alfa intradía asimétrico), la cartera opera descorrelacionada y se beneficia de cualquier régimen de mercado.
+            <div class="callout-title">✓ Principio de Antifragilidad Activa ({len(orderedKeys)} Motores Integrados)</div>
+            Al diversificar dinámicamente el capital entre <strong>{arch_summary_str}</strong> conforme al perfil de riesgo de cada cuenta (Conservador / Moderado / Agresivo), la cartera opera descorrelacionada y se adapta a cualquier régimen de mercado.
         </div>
 
         <div class="footer">
@@ -884,7 +909,7 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
                 <strong>2. Dimensionamiento de Posición (Risk Sizing):</strong> Cada operación se calcula con base en el 1.0% de riesgo sobre el equity real, recalculándose automáticamente cada fin de semana.
             </p>
             <p style="margin-bottom: 4px;">
-                <strong>3. Sincronización Automática:</strong> Los parámetros óptimos fueron transferidos directamente a las tablas <code>user_ratios</code>, <code>userCART</code> y <code>userSNIPER</code>.
+                <strong>3. Sincronización Automática:</strong> Los parámetros óptimos fueron transferidos dinámicamente a las tablas operativas {synced_tables_str}.
             </p>
         </div>
 
@@ -1053,64 +1078,56 @@ async def dispatchPersonalizedPdfsViaTelegram(accountPlans: List[Dict[str, Any]]
 
 def runFullWeekendPipeline(force: bool = False) -> None:
     """
-    Ejecuta en secuencia estricta el pipeline sabatino completo.
+    Ejecuta en secuencia estricta el pipeline sabatino completo recorriendo dinámicamente
+    TODAS las estrategias descubiertas por strategyRegistry (sin hardcode).
     """
     startTs = time.time()
+    strategies = discoverStrategies()
+    totalSteps = len(strategies) + 4
+
     logger.info("==========================================================================")
-    logger.info("🚀 [weekendOrchestrator] INICIANDO PIPELINE MAESTRO DE FIN DE SEMANA")
+    logger.info("🚀 [weekendOrchestrator] INICIANDO PIPELINE MAESTRO DE FIN DE SEMANA (DINÁMICO)")
+    logger.info(f"🧩 Estrategias detectadas ({len(strategies)}): {[s.key for s in strategies]}")
     logger.info("==========================================================================")
 
-    # Paso 1: Optimización de RATIO
-    logger.info("\n▶ PASO 1/6: Calibración y Optimización de microRatio...")
-    try:
-        asyncio.run(optimizeAllUserRatios(applyToDb=True))
-    except Exception as e:
-        logger.error(f"Error en paso 1 (microRatio): {e}")
+    # Pasos 1..N: Optimización dinámica de cada estrategia registrada en ATALA.ia
+    for stepIdx, st in enumerate(strategies, start=1):
+        logger.info(f"\n▶ PASO {stepIdx}/{totalSteps}: Calibración y Optimización de {st.key} ({st.displayName})...")
+        try:
+            runStrategyOptimizer(st)
+        except Exception as e:
+            logger.error(f"Error en paso {stepIdx} ({st.key}): {e}")
 
-    # Paso 2: Optimización de CART / RIDER
-    logger.info("\n▶ PASO 2/6: Calibración de Canales CAR y EMA de RIDE...")
-    try:
-        runCartOptimization()
-    except Exception as e:
-        logger.error(f"Error en paso 2 (microCart): {e}")
-
-    # Paso 3: Optimización de microSniper
-    logger.info("\n▶ PASO 3/6: Optimización Adaptativa de microSniper...")
-    try:
-        optimizeAllSniperSymbols()
-    except Exception as e:
-        logger.error(f"Error en paso 3 (microSniper): {e}")
-
-    # Paso 4: Escaneo Global del Universo Multiactivo
-    logger.info("\n▶ PASO 4/6: Escaneo Multiactivo y Cartera Óptima Global...")
+    stepScan = len(strategies) + 1
+    logger.info(f"\n▶ PASO {stepScan}/{totalSteps}: Escaneo Multiactivo y Cartera Óptima Global...")
     optimalPortfolio = {}
     try:
         optimalPortfolio = asyncio.run(runFullUniverseScan())
     except Exception as e:
-        logger.error(f"Error en paso 4 (universePortfolioScanner): {e}")
+        logger.error(f"Error en paso {stepScan} (universePortfolioScanner): {e}")
 
-    # Paso 5: Rebalanceo y Sizing por Cuenta
-    logger.info("\n▶ PASO 5/6: Asignación y Blindaje de Margen por Cuenta...")
+    stepAcc = len(strategies) + 2
+    logger.info(f"\n▶ PASO {stepAcc}/{totalSteps}: Asignación y Blindaje de Margen por Cuenta...")
     accountPlans = []
     try:
         accountPlans = optimizeAllAccounts(applyToDb=True)
     except Exception as e:
-        logger.error(f"Error en paso 5 (accountPortfolioOptimizer): {e}")
+        logger.error(f"Error en paso {stepAcc} (accountPortfolioOptimizer): {e}")
 
-    # Paso 6: Compilación del Reporte Ejecutivo Maestro en PDF
-    logger.info("\n▶ PASO 6/6: GENERANDO REPORTES INSTITUCIONALES EN PDF...")
+    stepPdf = len(strategies) + 3
+    logger.info(f"\n▶ PASO {stepPdf}/{totalSteps}: GENERANDO REPORTES INSTITUCIONALES EN PDF...")
     pdfPath = generateWeeklyPortfolioPdf(optimalPortfolio, accountPlans)
 
-    # Paso 7: Despacho a usuarios vía Telegram usando alertaInmediata() (PERSONALIZADO POR USUARIO)
-    logger.info("\n▶ PASO 7/7: Despacho de Reportes Personalizados e Independientes a Telegram...")
+    stepTg = len(strategies) + 4
+    logger.info(f"\n▶ PASO {stepTg}/{totalSteps}: Despacho de Reportes Personalizados e Independientes a Telegram...")
     try:
         asyncio.run(dispatchPersonalizedPdfsViaTelegram(accountPlans))
     except Exception as e:
-        logger.error(f"Error en paso 7 (Telegram personalizado alertaInmediata): {e}")
+        logger.error(f"Error en paso {stepTg} (Telegram personalizado alertaInmediata): {e}")
 
     elapsed = time.time() - startTs
     logger.info("==========================================================================")
-    logger.info(f"🏆 PIPELINE SABATINO COMPLETADO EXITOSAMENTE en {elapsed:.1f}s.")
+    logger.info(f"🏆 PIPELINE SABATINO COMPLETADO EXITOSAMENTE en {elapsed:.1f}s ({len(strategies)} estrategias).")
     logger.info(f"📄 Reporte Maestro disponible en: {pdfPath}")
     logger.info("==========================================================================")
 

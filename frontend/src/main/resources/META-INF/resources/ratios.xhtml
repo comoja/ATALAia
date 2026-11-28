@@ -1185,17 +1185,21 @@
                                     styleClass="strategy-active-banner"
                                     style="background: #{dashboardBean.activeCycleSummary.totalPnl >= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)'}; border: 1.5px solid #{dashboardBean.activeCycleSummary.totalPnl >= 0 ? '#10b981' : '#ef4444'};">
                                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.15rem;">
-                                        <span style="font-weight: 900; font-size: 1.12rem; padding: 2px 10px; border-radius: 6px; color: #ffffff; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.2; background: #{dashboardBean.activeCycleSummary.totalPnl >= 0 ? '#16a34a' : '#dc2626'};">
+                                        <span class="mobile-hide-banner-detail" style="font-weight: 900; font-size: 1.12rem; padding: 2px 10px; border-radius: 6px; color: #ffffff; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.2; background: #{dashboardBean.activeCycleSummary.totalPnl >= 0 ? '#16a34a' : '#dc2626'};">
                                             CICLO ACTIVO
+                                        </span>
+                                        <span class="mobile-only-banner-dir" style="font-weight: 900; font-size: 1.05rem; padding: 2px 8px; border-radius: 6px; color: #ffffff; letter-spacing: 0.4px; white-space: nowrap; line-height: 1.2; background: #{(dashboardBean.activeCycleSummary.dirA eq 'BUY' or dashboardBean.activeCycleSummary.dirA eq 'LARGO' or dashboardBean.activeCycleSummary.dirA eq 'COMPRA') ? '#16a34a' : '#dc2626'};">
+                                            #{(dashboardBean.activeCycleSummary.dirA eq 'BUY' or dashboardBean.activeCycleSummary.dirA eq 'LARGO' or dashboardBean.activeCycleSummary.dirA eq 'COMPRA') ? 'COMPRA / VENTA' : 'VENTA / COMPRA'}
                                         </span>
 
                                         <h:panelGroup rendered="#{not empty dashboardBean.activeCycleSummary.firstEntryDate}"
+                                            styleClass="mobile-hide-banner-detail"
                                             style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                             <span style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Entrada:</span>
                                             <b style="color: #0f172a; font-size: 1.15rem; font-weight: 900; line-height: 1;">#{dashboardBean.activeCycleSummary.firstEntryDate}</b>
                                         </h:panelGroup>
 
-                                        <div style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <div class="mobile-hide-banner-detail" style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                             <span style="font-size: 1.15rem; font-weight: 800; color: #007bff; text-transform: uppercase;">#{dashboardBean.activeCycleSummary.pairA} (#{dashboardBean.activeCycleSummary.dirA}):</span>
                                             <b style="color: #{dashboardBean.activeCycleSummary.pnlColorA}; font-size: 1.15rem; font-weight: 900; line-height: 1;">
                                                 #{dashboardBean.activeCycleSummary.pnlSignA}$#{dashboardBean.activeCycleSummary.formattedPnlA}
@@ -1203,7 +1207,7 @@
                                             </b>
                                         </div>
 
-                                        <div style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <div class="mobile-hide-banner-detail" style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                             <span style="font-size: 1.15rem; font-weight: 800; color: #ea580c; text-transform: uppercase;">#{dashboardBean.activeCycleSummary.pairB} (#{dashboardBean.activeCycleSummary.dirB}):</span>
                                             <b style="color: #{dashboardBean.activeCycleSummary.pnlColorB}; font-size: 1.15rem; font-weight: 900; line-height: 1;">
                                                 #{dashboardBean.activeCycleSummary.pnlSignB}$#{dashboardBean.activeCycleSummary.formattedPnlB}
@@ -1212,10 +1216,10 @@
                                         </div>
 
                                         <div style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
-                                            <span style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL Total:</span>
+                                            <span style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
                                             <b style="color: #{dashboardBean.activeCycleSummary.pnlColor}; font-size: 1.15rem; font-weight: 900; line-height: 1;">
-                                                #{dashboardBean.activeCycleSummary.pnlSign}$#{dashboardBean.activeCycleSummary.formattedTotalPnl} USD
-                                                <small style="font-size: 0.95rem; font-weight: 800; margin-left: 2px;">(#{dashboardBean.activeCycleSummary.retSign}#{dashboardBean.activeCycleSummary.formattedReturnPct}%)</small>
+                                                #{dashboardBean.activeCycleSummary.pnlSign}$#{dashboardBean.activeCycleSummary.formattedTotalPnl} <span class="mobile-hide-banner-detail">USD</span>
+                                                <small class="mobile-hide-banner-detail" style="font-size: 0.95rem; font-weight: 800; margin-left: 2px;">(#{dashboardBean.activeCycleSummary.retSign}#{dashboardBean.activeCycleSummary.formattedReturnPct}%)</small>
                                             </b>
                                         </div>
                                     </div>

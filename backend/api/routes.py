@@ -4802,6 +4802,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
 
         is_cart_strategy = bool(strategy and ("CART" in str(strategy).upper() or "RIDER" in str(strategy).upper()))
         is_sniper_strategy = bool(strategy and "SNIPER" in str(strategy).upper())
+        is_breakout_strategy = bool(strategy and "BREAKOUT" in str(strategy).upper())
         clean_pA = pairA.replace("/", "").replace("_", "").upper()
         if is_cart_strategy:
             query = """
@@ -4827,6 +4828,21 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                     commission, margin_used, ticketId
                 FROM trades
                 WHERE strategy LIKE '%%SNIPER%%'
+                  AND (
+                      symbol = :pA OR setup = :pA
+                      OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
+                  )
+            """
+            params = {"pA": pairA, "clean_pA": clean_pA}
+        elif is_breakout_strategy:
+            query = """
+                SELECT 
+                    idTrade, idCuenta, strategy, setup, symbol, status, direction,
+                    intervalo, pnl, candleTime, openTime, closeTime, size,
+                    entryPrice, exitPrice, stopLoss, takeProfit, isBreakEven,
+                    commission, margin_used, ticketId
+                FROM trades
+                WHERE strategy LIKE '%%BREAKOUT%%'
                   AND (
                       symbol = :pA OR setup = :pA
                       OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
@@ -5070,6 +5086,42 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                 ratio_cfg = db_session.execute(text("""
                     SELECT Temporalidad, periodo, EMARapida, EMALenta, operar 
                     FROM userCART
+                    WHERE REPLACE(symbol, '/', '') = :cleanA
+                      AND (borrado = 0 OR borrado IS NULL)
+                    ORDER BY id DESC LIMIT 1
+                """), {"cleanA": cleanA}).fetchone()
+        elif is_breakout_strategy:
+            if idCuenta:
+                ratio_cfg = db_session.execute(text("""
+                    SELECT Temporalidad, periodo, 0 AS EMARapida, 0 AS EMALenta, operar 
+                    FROM userBREAKOUT
+                    WHERE REPLACE(symbol, '/', '') = :cleanA
+                      AND idCuenta = :idc
+                      AND (borrado = 0 OR borrado IS NULL)
+                    ORDER BY id DESC LIMIT 1
+                """), {"cleanA": cleanA, "idc": idCuenta}).fetchone()
+            if not ratio_cfg:
+                ratio_cfg = db_session.execute(text("""
+                    SELECT Temporalidad, periodo, 0 AS EMARapida, 0 AS EMALenta, operar 
+                    FROM userBREAKOUT
+                    WHERE REPLACE(symbol, '/', '') = :cleanA
+                      AND (borrado = 0 OR borrado IS NULL)
+                    ORDER BY id DESC LIMIT 1
+                """), {"cleanA": cleanA}).fetchone()
+        elif is_sniper_strategy:
+            if idCuenta:
+                ratio_cfg = db_session.execute(text("""
+                    SELECT Temporalidad, periodo, 0 AS EMARapida, 0 AS EMALenta, operar 
+                    FROM userSNIPER
+                    WHERE REPLACE(symbol, '/', '') = :cleanA
+                      AND idCuenta = :idc
+                      AND (borrado = 0 OR borrado IS NULL)
+                    ORDER BY id DESC LIMIT 1
+                """), {"cleanA": cleanA, "idc": idCuenta}).fetchone()
+            if not ratio_cfg:
+                ratio_cfg = db_session.execute(text("""
+                    SELECT Temporalidad, periodo, 0 AS EMARapida, 0 AS EMALenta, operar 
+                    FROM userSNIPER
                     WHERE REPLACE(symbol, '/', '') = :cleanA
                       AND (borrado = 0 OR borrado IS NULL)
                     ORDER BY id DESC LIMIT 1
@@ -9629,8 +9681,10 @@ def updateUserBreakoutOperar(payload: UserBreakoutOperarUpdate, db: Session = De
             target = db.query(UserBreakout).filter(UserBreakout.id == payload.id).first()
             if target:
                 target.operar = bool(payload.operar)
+                if getattr(target, "estadoRecomendacion", None) == "NUEVA":
+                    target.estadoRecomendacion = "REVISADA"
                 db.commit()
-                return {"status": "success", "message": f"Estado de operación actualizado para {target.symbol}"}
+                return {"status": "success", "message": f"Estado de operación actualizado para {target.symbol}", "estadoRecomendacion": getattr(target, "estadoRecomendacion", "MANUAL")}
 
         clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
         query = db.query(UserBreakout).filter(
@@ -9648,8 +9702,10 @@ def updateUserBreakoutOperar(payload: UserBreakoutOperarUpdate, db: Session = De
 
         for r in matched:
             r.operar = bool(payload.operar)
+            if getattr(r, "estadoRecomendacion", None) == "NUEVA":
+                r.estadoRecomendacion = "REVISADA"
         db.commit()
-        return {"status": "success", "message": f"Estado de operación actualizado para {payload.symbol}"}
+        return {"status": "success", "message": f"Estado de operación actualizado para {payload.symbol}", "estadoRecomendacion": getattr(matched[0], "estadoRecomendacion", "MANUAL")}
     except HTTPException:
         raise
     except Exception as e:

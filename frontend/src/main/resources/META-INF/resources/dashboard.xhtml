@@ -929,20 +929,38 @@
 
                 .pairs-trading-header-box,
                 .strategy-chart-header {
-                    flex-direction: column !important;
-                    align-items: stretch !important;
-                    text-align: center;
-                    padding: 10px 12px !important;
-                    gap: 8px !important;
+                    flex-direction: row !important;
+                    flex-wrap: wrap !important;
+                    align-items: center !important;
+                    justify-content: space-between !important;
+                    text-align: left;
+                    padding: 6px 8px !important;
+                    gap: 6px !important;
+                    min-height: 36px !important;
                 }
 
+                /* En celular ocultar indicadores del encabezado y barra táctica de indicadores sobre la gráfica (todas las estrategias) */
                 #chartHeaderAccountInfo,
                 #cartHeaderAccountInfo,
                 #sniperHeaderAccountInfo,
-                .strategy-header-account-info {
-                    flex-direction: column !important;
-                    gap: 6px !important;
-                    width: 100% !important;
+                .strategy-header-account-info,
+                .strategy-tactical-legend,
+                #ratioLegendBar,
+                #cartLegendBar,
+                #sniperLegendBar,
+                #breakoutLegendBar,
+                .mobile-hide-chart-indicator,
+                .strategy-active-banner .mobile-hide-banner-detail {
+                    display: none !important;
+                }
+
+                .strategy-active-banner {
+                    padding: 4px 8px !important;
+                    gap: 8px !important;
+                }
+
+                .strategy-active-banner .mobile-only-banner-dir {
+                    display: inline-block !important;
                 }
 
                 #chart-container,
@@ -1060,10 +1078,15 @@
                     box-sizing: border-box !important;
                 }
 
-                /* Picklist de Copiar Estrategia en celular */
+                /* Picklist de Copiar Estrategia en celular (compacto y sin buscador) */
                 .ui-dialog:not(.aether-loading-dialog) .ui-picklist .ui-picklist-list {
                     width: 100% !important;
-                    height: 150px !important;
+                    height: 115px !important;
+                    min-height: 110px !important;
+                }
+
+                .ui-dialog:not(.aether-loading-dialog) .ui-picklist .ui-picklist-filter-container {
+                    display: none !important;
                 }
 
                 .ui-dialog:not(.aether-loading-dialog) .ui-picklist table {
@@ -2386,6 +2409,93 @@
                 font-size: 1.22rem;
             }
 
+            .strategy-active-banner .mobile-only-banner-dir {
+                display: none !important;
+            }
+
+            /* También ocultar en celular por data-device="mobile" (incluyendo orientación horizontal) */
+            html[data-device="mobile"] .strategy-header-account-info,
+            html[data-device="mobile"] #chartHeaderAccountInfo,
+            html[data-device="mobile"] #cartHeaderAccountInfo,
+            html[data-device="mobile"] #sniperHeaderAccountInfo,
+            html[data-device="mobile"] .strategy-tactical-legend,
+            html[data-device="mobile"] #ratioLegendBar,
+            html[data-device="mobile"] #cartLegendBar,
+            html[data-device="mobile"] #sniperLegendBar,
+            html[data-device="mobile"] #breakoutLegendBar,
+            html[data-device="mobile"] .mobile-hide-chart-indicator,
+            html[data-device="mobile"] .strategy-active-banner .mobile-hide-banner-detail {
+                display: none !important;
+            }
+
+            html[data-device="mobile"] .strategy-active-banner {
+                padding: 4px 8px !important;
+                gap: 8px !important;
+            }
+
+            html[data-device="mobile"] .strategy-active-banner .mobile-only-banner-dir {
+                display: inline-block !important;
+            }
+
+            /* Estilos compactos para ventana modal de Copiar Parametrizaciones (sin buscador y menor altura) */
+            .copiar-estrategia-dialog .ui-dialog-titlebar {
+                padding: 8px 14px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-dialog-content {
+                padding: 8px 14px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-selectonemenu {
+                height: 30px !important;
+                min-height: 30px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-selectonemenu .ui-selectonemenu-label {
+                padding: 3px 8px !important;
+                line-height: 22px !important;
+                font-size: 0.88rem !important;
+            }
+
+            .copiar-estrategia-dialog .ui-selectonemenu .ui-selectonemenu-trigger {
+                height: 28px !important;
+                padding: 0 6px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-picklist .ui-picklist-filter-container {
+                display: none !important;
+            }
+
+            .copiar-estrategia-dialog .ui-picklist .ui-picklist-caption {
+                padding: 4px 10px !important;
+                font-size: 0.85rem !important;
+                line-height: 1.2 !important;
+            }
+
+            .copiar-estrategia-dialog .ui-picklist .ui-picklist-list {
+                height: 150px !important;
+                min-height: 135px !important;
+                padding: 2px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-picklist .ui-picklist-item {
+                padding: 3px 8px !important;
+                font-size: 0.85rem !important;
+                min-height: 22px !important;
+                line-height: 1.2 !important;
+            }
+
+            .copiar-estrategia-dialog .ui-picklist .ui-picklist-buttons .ui-button {
+                height: 26px !important;
+                min-height: 26px !important;
+                padding: 2px 6px !important;
+                margin-bottom: 4px !important;
+            }
+
+            .copiar-estrategia-dialog .ui-button {
+                min-height: 30px !important;
+            }
+
             .strategy-header-actions {
                 display: inline-flex;
                 align-items: center;
@@ -3033,16 +3143,16 @@
         <h:form id="copiarEstrategiaForm">
             <p:dialog id="dlgCopiarEstrategia" widgetVar="dlgCopiarEstrategia" modal="true" responsive="true"
                 width="740" minWidth="600" maxWidth="880" showEffect="fade" hideEffect="fade" closable="true"
-                closeOnEscape="true" resizable="false" styleClass="aether-dialog">
+                closeOnEscape="true" resizable="false" styleClass="aether-dialog copiar-estrategia-dialog">
                 <f:facet name="header">
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <i class="pi pi-copy" style="font-size: 1.55rem; color: #0284c7;"></i>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <i class="pi pi-copy" style="font-size: 1.35rem; color: #0284c7;"></i>
                         <div>
-                            <div style="font-size: 1.25rem; font-weight: 900; color: #0f172a;">
+                            <div style="font-size: 1.12rem; font-weight: 900; color: #0f172a; line-height: 1.15;">
                                 Copiar Parametrizaciones — <span
                                     style="color: #0284c7;">#{dashboardBean.estrategiaACopiar}</span>
                             </div>
-                            <div style="font-size: 0.92rem; color: #475569; font-weight: 700; margin-top: 2px;">
+                            <div style="font-size: 0.84rem; color: #475569; font-weight: 700; margin-top: 1px;">
                                 Cuenta Destino: <b style="color: #0f172a;">#{dashboardBean.selectedAccountName}</b> (ID:
                                 #{dashboardBean.selectedAccountId})
                             </div>
@@ -3050,13 +3160,13 @@
                     </div>
                 </f:facet>
 
-                <div style="padding: 10px 4px; display: flex; flex-direction: column; gap: 14px;">
+                <div style="padding: 4px 2px; display: flex; flex-direction: column; gap: 8px;">
                     <!-- CABECERA DE LA VENTANA: COMBOS DE USUARIO Y CUENTA ORIGEN -->
                     <div
-                        style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
-                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 240px;">
+                        style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 240px;">
                             <label
-                                style="font-weight: 700; font-size: 0.88rem; color: #334155; display: flex; align-items: center; gap: 6px;">
+                                style="font-weight: 700; font-size: 0.84rem; color: #334155; display: flex; align-items: center; gap: 5px;">
                                 <i class="pi pi-user" style="color: #0284c7;"></i>
                                 <span>Usuario Origen:</span>
                             </label>
@@ -3068,9 +3178,9 @@
                                     update="comboCuentaOrigen pickListWrapper" />
                             </p:selectOneMenu>
                         </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 240px;">
+                        <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 240px;">
                             <label
-                                style="font-weight: 700; font-size: 0.88rem; color: #334155; display: flex; align-items: center; gap: 6px;">
+                                style="font-weight: 700; font-size: 0.84rem; color: #334155; display: flex; align-items: center; gap: 5px;">
                                 <i class="pi pi-database" style="color: #0284c7;"></i>
                                 <span>Cuenta Origen:</span>
                             </label>
@@ -3087,14 +3197,14 @@
 
                     <!-- INSTANT CHECKBOX PICKLIST -->
                     <h:panelGroup id="pickListWrapper" layout="block" style="width: 100%;">
-                        <div style="margin-bottom: 6px; font-size: 0.85rem; color: #64748b; font-weight: 600;">
+                        <div style="margin-bottom: 4px; font-size: 0.82rem; color: #64748b; font-weight: 600;">
                             Selecciona los pares con la casilla de verificación en Origen y trasládalos a la derecha
                             para copiarlos a tu cuenta:
                         </div>
                         <p:pickList id="pickListEstrategia" value="#{dashboardBean.pickListEstrategia}" var="item"
                             itemLabel="#{item}" itemValue="#{item}" showCheckbox="true" responsive="true"
-                            showSourceControls="false" showTargetControls="false" showSourceFilter="true"
-                            showTargetFilter="true" filterMatchMode="contains" style="width: 100%;">
+                            showSourceControls="false" showTargetControls="false" showSourceFilter="false"
+                            showTargetFilter="false" style="width: 100%;">
                             <f:facet name="sourceCaption">
                                 <span style="font-weight: 800; color: #475569;">Pares en Cuenta Origen</span>
                             </f:facet>
@@ -3107,8 +3217,8 @@
 
                     <!-- AVISO INFORMATIVO -->
                     <div
-                        style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #1e40af;">
-                        <i class="pi pi-info-circle" style="font-size: 1.1rem; color: #3b82f6;"></i>
+                        style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 6px 10px; display: flex; align-items: center; gap: 6px; font-size: 0.80rem; color: #1e40af; line-height: 1.25;">
+                        <i class="pi pi-info-circle" style="font-size: 1.0rem; color: #3b82f6;"></i>
                         <span>
                             Solo se copiarán las parametrizaciones. Si el par ya existe en tu lista, se sobreescribirá
                             conservando su ID; si no existe, se insertará como nuevo.
@@ -3117,14 +3227,14 @@
 
                     <!-- BOTONES DE ACCIÓN -->
                     <div
-                        style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0;">
+                        style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid #e2e8f0;">
                         <p:commandButton value="Cancelar" type="button" styleClass="ui-button-flat ui-button-secondary"
                             onclick="PF('dlgCopiarEstrategia').hide();"
-                            style="color: #64748b; font-weight: 600; padding: 6px 14px;" />
+                            style="color: #64748b; font-weight: 600; padding: 4px 12px;" />
                         <p:commandButton id="btnEjecutarCopia" value="Copiar Parametrizaciones"
                             action="#{dashboardBean.ejecutarCopiaParametrizaciones}" process="@form"
                             update=":aetherForm :aetherForm:growl" styleClass="ui-button-primary" icon="pi pi-check"
-                            style="background-color: #0284c7; border-color: #0284c7; color: white; font-weight: bold; border-radius: 6px; padding: 6px 16px;"
+                            style="background-color: #0284c7; border-color: #0284c7; color: white; font-weight: bold; border-radius: 6px; padding: 4px 14px;"
                             title="Copiar parametrizaciones seleccionadas a la cuenta actual" />
                     </div>
                 </div>
@@ -4250,6 +4360,29 @@
                         sortDataTable(th);
                     }
                 }, true);
+            })();
+
+            // Plugin global de Chart.js: en dispositivo celular oculta los selectores de leyenda del encabezado en todas las estrategias
+            (function () {
+                function applyMobileLegendRule(chart) {
+                    if (!chart) return;
+                    var isMob = (window.ATALAIA_DEVICE === 'mobile' || window.innerWidth <= 768);
+                    if (!chart.options) chart.options = {};
+                    if (!chart.options.plugins) chart.options.plugins = {};
+                    if (!chart.options.plugins.legend) chart.options.plugins.legend = { display: true };
+                    if (chart.$origLegendDisplay === undefined) {
+                        chart.$origLegendDisplay = (chart.options.plugins.legend.display !== false);
+                    }
+                    chart.options.plugins.legend.display = isMob ? false : chart.$origLegendDisplay;
+                }
+                if (typeof Chart !== 'undefined' && typeof Chart.register === 'function' && !window._atalaiaMobileLegendPluginRegistered) {
+                    window._atalaiaMobileLegendPluginRegistered = true;
+                    Chart.register({
+                        id: 'atalaiaMobileHideLegend',
+                        beforeInit: applyMobileLegendRule,
+                        beforeUpdate: applyMobileLegendRule
+                    });
+                }
             })();
 
             window.attachBalanceButtonsToTabs = function () {

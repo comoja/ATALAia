@@ -764,7 +764,7 @@
                                     <span id="sniperBannerDirBadge"
                                         style="font-weight: 900; font-size: 1.15rem; padding: 2px 10px; border-radius: 6px; color: #ffffff; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.2;"></span>
 
-                                    <div
+                                    <div class="mobile-hide-banner-detail"
                                         style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
                                             style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Entrada:</span>
@@ -772,7 +772,7 @@
                                             style="color: #0f172a; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
 
-                                    <div id="sniperBannerSlContainer"
+                                    <div id="sniperBannerSlContainer" class="mobile-hide-banner-detail"
                                         style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
                                             style="font-size: 1.15rem; font-weight: 800; color: #ef4444; text-transform: uppercase;">SL:</span>
@@ -780,7 +780,7 @@
                                             style="color: #dc2626; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
 
-                                    <div id="sniperBannerTpContainer"
+                                    <div id="sniperBannerTpContainer" class="mobile-hide-banner-detail"
                                         style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
                                             style="font-size: 1.15rem; font-weight: 800; color: #10b981; text-transform: uppercase;">TP:</span>
@@ -788,7 +788,7 @@
                                             style="color: #16a34a; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
 
-                                    <div id="sniperBannerBeContainer"
+                                    <div id="sniperBannerBeContainer" class="mobile-hide-banner-detail"
                                         style="display: none; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
                                             style="font-size: 1.15rem; font-weight: 800; color: #0284c7; text-transform: uppercase;">BE:</span>
@@ -796,7 +796,7 @@
                                             style="color: #0284c7; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
 
-                                    <div id="sniperBannerTslContainer"
+                                    <div id="sniperBannerTslContainer" class="mobile-hide-banner-detail"
                                         style="display: none; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
                                             style="font-size: 1.15rem; font-weight: 800; color: #d97706; text-transform: uppercase;">TSL:</span>
@@ -1956,8 +1956,68 @@
                     });
                 }
 
+                // Plugin de velas intradiarias (Candlesticks con transparencia al 30%, igual que BREAKOUT)
+                function createSniperCandlesPlugin(pts, alpha) {
+                    var a = (alpha !== undefined) ? alpha : 0.30;
+                    return {
+                        id: 'sniperCandlesPlugin',
+                        beforeDatasetsDraw: function (chart) {
+                            if (!pts || pts.length === 0) return;
+                            var xScale = chart.scales.x;
+                            var yScale = chart.scales.y;
+                            var chartArea = chart.chartArea;
+                            if (!xScale || !yScale || !chartArea) return;
+
+                            var ctx = chart.ctx;
+                            ctx.save();
+                            try {
+                                ctx.beginPath();
+                                ctx.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+                                ctx.clip();
+
+                                var visCount = 0;
+                                for (var vc = 0; vc < pts.length; vc++) {
+                                    var vcx = xScale.getPixelForValue(pts[vc].x);
+                                    if (!isNaN(vcx) && vcx >= chartArea.left && vcx <= chartArea.right) visCount++;
+                                }
+                                var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
+
+                                for (var cIdx = 0; cIdx < pts.length; cIdx++) {
+                                    var cpt = pts[cIdx];
+                                    if (cpt.open === undefined || cpt.high === undefined || cpt.low === undefined || cpt.close === undefined) continue;
+                                    if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
+                                    var cx = xScale.getPixelForValue(cpt.x);
+                                    if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
+
+                                    var cyH = yScale.getPixelForValue(cpt.high);
+                                    var cyL = yScale.getPixelForValue(cpt.low);
+                                    var cyO = yScale.getPixelForValue(cpt.open);
+                                    var cyC = yScale.getPixelForValue(cpt.close);
+
+                                    var isBull = cpt.close >= cpt.open;
+                                    var col = isBull ? ('rgba(22, 163, 74, ' + a + ')') : ('rgba(220, 38, 38, ' + a + ')');
+
+                                    ctx.strokeStyle = col;
+                                    ctx.lineWidth = 1.3;
+                                    ctx.beginPath();
+                                    ctx.moveTo(cx, cyH);
+                                    ctx.lineTo(cx, cyL);
+                                    ctx.stroke();
+
+                                    var bodyTop = Math.min(cyO, cyC);
+                                    var bodyH = Math.max(2, Math.abs(cyC - cyO));
+                                    ctx.fillStyle = col;
+                                    ctx.fillRect(cx - (bodyW / 2), bodyTop, bodyW, bodyH);
+                                }
+                            } finally {
+                                ctx.restore();
+                            }
+                        }
+                    };
+                }
+
                 // Si hay trade activo, graficar líneas horizontales y recuadro dinámico (TP verde, SL roja o TSL ámbar)
-                var pluginsList = [];
+                var pluginsList = [createSniperCandlesPlugin(pricePoints, 0.30)];
                 if (realTradeConnectors.length > 0) {
                     var sniperTradeConnectorPlugin = {
                         id: 'sniperTradeConnectorPlugin',
@@ -2477,9 +2537,51 @@
                     try { sniperBtPriceChartInstance.destroy(); } catch (e) { }
                 }
 
+                var sniperBtCandlesPlugin = {
+                    id: 'sniperBtCandlesPlugin',
+                    beforeDatasetsDraw: function (chart) {
+                        if (!pricePoints || pricePoints.length === 0) return;
+                        var xScale = chart.scales.x, yScale = chart.scales.y, chartArea = chart.chartArea;
+                        if (!xScale || !yScale || !chartArea) return;
+                        var c2d = chart.ctx;
+                        c2d.save();
+                        try {
+                            c2d.beginPath();
+                            c2d.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+                            c2d.clip();
+                            var visCount = 0;
+                            for (var vc = 0; vc < pricePoints.length; vc++) {
+                                var vcx = xScale.getPixelForValue(pricePoints[vc].x);
+                                if (!isNaN(vcx) && vcx >= chartArea.left && vcx <= chartArea.right) visCount++;
+                            }
+                            var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
+                            for (var cIdx = 0; cIdx < pricePoints.length; cIdx++) {
+                                var cpt = pricePoints[cIdx];
+                                if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
+                                var cx = xScale.getPixelForValue(cpt.x);
+                                if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
+                                var cyH = yScale.getPixelForValue(cpt.high), cyL = yScale.getPixelForValue(cpt.low);
+                                var cyO = yScale.getPixelForValue(cpt.open), cyC = yScale.getPixelForValue(cpt.close);
+                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                c2d.strokeStyle = col;
+                                c2d.lineWidth = 1.3;
+                                c2d.beginPath();
+                                c2d.moveTo(cx, cyH);
+                                c2d.lineTo(cx, cyL);
+                                c2d.stroke();
+                                c2d.fillStyle = col;
+                                c2d.fillRect(cx - (bodyW / 2), Math.min(cyO, cyC), bodyW, Math.max(2, Math.abs(cyC - cyO)));
+                            }
+                        } finally {
+                            c2d.restore();
+                        }
+                    }
+                };
+
                 var ctx = canvas.getContext('2d');
                 sniperBtPriceChartInstance = new Chart(ctx, {
                     type: 'line',
+                    plugins: [sniperBtCandlesPlugin],
                     data: {
                         datasets: [
                             {
@@ -2776,7 +2878,46 @@
                     try { sniperHechosChartInstance.destroy(); } catch (e) { }
                 }
 
-                var pluginsList = [];
+                var pluginsList = [{
+                    id: 'sniperHechosCandlesPlugin',
+                    beforeDatasetsDraw: function (chart) {
+                        if (!pricePoints || pricePoints.length === 0) return;
+                        var xScale = chart.scales.x, yScale = chart.scales.y, chartArea = chart.chartArea;
+                        if (!xScale || !yScale || !chartArea) return;
+                        var c2d = chart.ctx;
+                        c2d.save();
+                        try {
+                            c2d.beginPath();
+                            c2d.rect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, chartArea.bottom - chartArea.top);
+                            c2d.clip();
+                            var visCount = 0;
+                            for (var vc = 0; vc < pricePoints.length; vc++) {
+                                var vcx = xScale.getPixelForValue(pricePoints[vc].x);
+                                if (!isNaN(vcx) && vcx >= chartArea.left && vcx <= chartArea.right) visCount++;
+                            }
+                            var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
+                            for (var cIdx = 0; cIdx < pricePoints.length; cIdx++) {
+                                var cpt = pricePoints[cIdx];
+                                if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
+                                var cx = xScale.getPixelForValue(cpt.x);
+                                if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
+                                var cyH = yScale.getPixelForValue(cpt.high), cyL = yScale.getPixelForValue(cpt.low);
+                                var cyO = yScale.getPixelForValue(cpt.open), cyC = yScale.getPixelForValue(cpt.close);
+                                var col = (cpt.close >= cpt.open) ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                c2d.strokeStyle = col;
+                                c2d.lineWidth = 1.3;
+                                c2d.beginPath();
+                                c2d.moveTo(cx, cyH);
+                                c2d.lineTo(cx, cyL);
+                                c2d.stroke();
+                                c2d.fillStyle = col;
+                                c2d.fillRect(cx - (bodyW / 2), Math.min(cyO, cyC), bodyW, Math.max(2, Math.abs(cyC - cyO)));
+                            }
+                        } finally {
+                            c2d.restore();
+                        }
+                    }
+                }];
                 if (tradeConnectors.length > 0) {
                     pluginsList.push({
                         id: 'sniperHechosConnectorPlugin',

@@ -115,6 +115,8 @@ def getAdaptiveConfigForBreakout(db, symbol: str) -> Dict[str, Any]:
         row = db.execute(sql, {"sym": cleanSym}).fetchone()
         if row and row[0]:
             params = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+            if "sesion" in params and params["sesion"]:
+                defaultCfg["sesion"] = str(params["sesion"]).strip().upper()
             if "range_duration" in params:
                 defaultCfg["duracionRangoMin"] = int(params["range_duration"])
             if "min_rr" in params:
@@ -123,7 +125,9 @@ def getAdaptiveConfigForBreakout(db, symbol: str) -> Dict[str, Any]:
                 h = int(params["start_hour"])
                 m = int(params.get("start_minute", 30))
                 defaultCfg["horaInicio"] = f"{h:02d}:{m:02d}"
-            if "trading_window" in params:
+            if "cutoff_hour" in params and params["cutoff_hour"]:
+                defaultCfg["horaFin"] = str(params["cutoff_hour"]).strip()
+            elif "trading_window" in params:
                 # Si trading_window está en minutos desde rangeEnd
                 twMin = int(params["trading_window"])
                 hIni, mIni = map(int, defaultCfg["horaInicio"].split(":"))
@@ -217,11 +221,21 @@ def calculateBreakoutRangeAndSignals(
 
     durRange = max(5, int(duracionRangoMin or 15))
 
-    # Multiplicador de pip
+    # Multiplicador de pip / punto por clase de activo
     cleanSym = (symbol or "").replace("/", "").strip().upper()
     isJpy = "JPY" in cleanSym
     isCrypto = any(k in cleanSym for k in ["BTC", "ETH", "SOL", "LTC", "XRP"])
-    pipMult = 100.0 if isJpy else (1.0 if isCrypto else 10000.0)
+    isIndex = any(k in cleanSym for k in ["NAS100", "US30", "SPX500", "GER40"])
+    isGold = "XAU" in cleanSym
+    isOilSilverStock = any(k in cleanSym for k in ["XAG", "XTI", "XBR", "SPY", "APPLE", "QCOMM", "EWW", "NVIDIA", "GOOGLE", "AMAZON", "TESLA", "MSFT", "AMD"])
+    if isCrypto or isIndex:
+        pipMult = 1.0
+    elif isGold:
+        pipMult = 10.0
+    elif isJpy or isOilSilverStock:
+        pipMult = 100.0
+    else:
+        pipMult = 10000.0
 
     # Agrupar por días en la zona de referencia
     df_tz["session_date"] = df_tz.index.date
@@ -420,7 +434,8 @@ def calculateBreakoutRangeAndSignals(
         tpPx = 0.0
         entryTs = None
 
-        slBuffer = max(rangeSize * 0.05, 0.0003 if isJpy else (0.00005 if not isCrypto else 10.0))
+        minSlBuf = 10.0 if isCrypto else (1.0 if isIndex else (0.20 if isGold else (0.02 if isOilSilverStock else (0.003 if isJpy else 0.00005))))
+        slBuffer = max(rangeSize * 0.05, minSlBuf)
 
         for rIdx, rRow in df_retest_window.iterrows():
             rH = float(rRow["high"])

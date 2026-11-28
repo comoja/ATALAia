@@ -227,7 +227,7 @@ def runOptimizationCycle() -> None:
                 carMultiplier=cm
             )
 
-            # Actualización AUTOMÁTICA de RIDE: Aplica la ventana óptima directamente a carWindow, EMALenta y emaSugerida
+            # Actualización AUTOMÁTICA de RIDE: Aplica la ventana óptima solo a filas SIN posición abierta
             sqlUpd = text("""
                 UPDATE userCART
                 SET carWindow = :ema,
@@ -236,6 +236,13 @@ def runOptimizationCycle() -> None:
                 WHERE symbol = :sym
                   AND Temporalidad = :tf
                   AND (borrado = 0 OR borrado IS NULL)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM trades t
+                      WHERE t.idCuenta = userCART.idCuenta
+                        AND t.status = 'OPEN'
+                        AND (UPPER(t.strategy) = 'RIDER' OR UPPER(t.strategy) LIKE '%CART%' OR UPPER(t.strategy) LIKE '%RIDER%')
+                        AND UPPER(REPLACE(t.symbol, '/', '')) = UPPER(REPLACE(userCART.symbol, '/', ''))
+                  )
             """)
             res = dbSession.execute(sqlUpd, {"ema": sugEma, "sym": sym, "tf": tf})
             dbSession.commit()

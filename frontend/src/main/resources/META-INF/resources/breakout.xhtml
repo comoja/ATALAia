@@ -39,7 +39,8 @@
 
         <p:tabView id="breakoutTabView" widgetVar="breakoutTabViewWidget"
             activeIndex="#{dashboardBean.activeBreakoutTabIndex}" onTabShow="handleBreakoutTabShow(index);">
-            <p:ajax event="tabChange" listener="#{dashboardBean.onBreakoutTabChange}" />
+            <p:ajax event="tabChange" listener="#{dashboardBean.onBreakoutTabChange}"
+                update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO BREAKOUT                   -->
@@ -188,8 +189,7 @@
                                         style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
                                             style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(234, 88, 12, 0.12); color: #ea580c; border: 1px solid #fed7aa; display: inline-block; line-height: 1.1;">
-                                            #{ub.sesion eq 'NY' ? 'NY (9:30)' : (ub.sesion eq 'LONDRES' ? 'LDN (8:00)' :
-                                            ub.sesion.concat(' (').concat(ub.horaInicio).concat(')'))}
+                                            #{ub.sesion eq 'LONDRES' ? 'LDN' : ub.sesion} (#{ub.horaInicio})
                                         </span>
                                     </p:column>
                                     <p:column headerText="Límite"
@@ -479,12 +479,12 @@
                                         style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);"></span>
                                     <span id="breakoutLiveText" style="font-size: 0.85rem;">En Vivo (10s)</span>
                                 </button>
-                                <span
+                                <span class="mobile-hide-chart-indicator"
                                     style="font-size: 0.82rem; font-weight: 800; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px;"
                                     title="El eje horizontal inferior muestra simultáneamente el horario local de velas y el de la sesión activa">
                                     🕒 Horario Local | Horario Sesión
                                 </span>
-                                <h:panelGroup id="breakoutHeaderSessionBadge" layout="inline">
+                                <h:panelGroup id="breakoutHeaderSessionBadge" layout="inline" styleClass="mobile-hide-chart-indicator">
                                     <span
                                         style="font-size: 0.85rem; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; padding: 2px 8px; border-radius: 6px;">
                                         Sesión #{dashboardBean.breakoutSesion}
@@ -500,8 +500,7 @@
                                     title="Ver todo el historial">
                                     <i class="pi pi-globe" style="font-size: 0.85rem;"></i>Todo
                                 </button>
-                                <p:commandButton icon="pi pi-refresh" onclick="rcRefreshBreakoutChart();"
-                                    <p:commandButton type="button" icon="pi pi-refresh"
+                                <p:commandButton type="button" icon="pi pi-refresh"
                                     onclick="rcRefreshBreakoutChart();" styleClass="aether-btn-secondary"
                                     style="width: 30px !important; height: 30px !important; min-width: 30px !important; padding: 0 !important; color: #ea580c !important; border-color: #fdba74 !important; border-radius: 6px !important;"
                                     title="Refrescar gráfica" />
@@ -511,6 +510,70 @@
                         <!-- CONTENEDOR DE LA GRÁFICA INTERACTIVA BREAKOUT -->
                         <div id="breakout-chart-container" class="strategy-chart-container"
                             style="border: 1.5px solid #fed7aa; overflow: hidden; display: flex; flex-direction: column;">
+
+                            <!-- BANNER DE POSICIÓN ACTIVA EN CURSO (SI EXISTE TRADE OPEN EN BREAKOUT) -->
+                            <div id="breakoutActiveTradeBanner" class="strategy-active-banner"
+                                style="display: none; background: rgba(234, 88, 12, 0.08); border: 1.5px solid #ea580c;">
+                                <div
+                                    style="display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.15rem;">
+                                    <span id="breakoutBannerDirBadge"
+                                        style="font-weight: 900; font-size: 1.15rem; padding: 2px 10px; border-radius: 6px; color: #ffffff; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.2;"></span>
+
+                                    <div class="mobile-hide-banner-detail"
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Entrada:</span>
+                                        <b id="breakoutBannerEntry"
+                                            style="color: #0f172a; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
+                                    <div id="breakoutBannerSlContainer" class="mobile-hide-banner-detail"
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #ef4444; text-transform: uppercase;">SL:</span>
+                                        <b id="breakoutBannerSl"
+                                            style="color: #dc2626; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
+                                    <div id="breakoutBannerTpContainer" class="mobile-hide-banner-detail"
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #10b981; text-transform: uppercase;">TP:</span>
+                                        <b id="breakoutBannerTp"
+                                            style="color: #16a34a; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
+                                    <div id="breakoutBannerBeContainer" class="mobile-hide-banner-detail"
+                                        style="display: none; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #0284c7; text-transform: uppercase;">BE:</span>
+                                        <b id="breakoutBannerBe"
+                                            style="color: #0284c7; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
+                                    <div id="breakoutBannerTslContainer" class="mobile-hide-banner-detail"
+                                        style="display: none; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #d97706; text-transform: uppercase;">TSL:</span>
+                                        <b id="breakoutBannerTsl"
+                                            style="color: #d97706; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
+                                    <div
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
+                                        <b id="breakoutBannerPnl"
+                                            style="font-size: 1.15rem; font-weight: 900; line-height: 1;">$0.00</b>
+                                    </div>
+                                </div>
+                                <p:commandButton icon="pi pi-times"
+                                    title="Cerrar Posición Activa de #{dashboardBean.selectedBreakoutPair}"
+                                    action="#{dashboardBean.cerrarPosicionBreakout(dashboardBean.selectedBreakoutPair)}"
+                                    disabled="#{dashboardBean.readOnly}" process="@this" update=":aetherForm"
+                                    oncomplete="handleUserBreakoutSelected();" styleClass="aether-btn-secondary"
+                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important; font-size: 0.95rem !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px !important;" />
+                            </div>
 
                             <!-- LEYENDA TÁCTICA Y DE TEMPERATURA -->
                             <div id="breakoutLegendBar" class="strategy-tactical-legend"
@@ -666,9 +729,7 @@
                                 </span>
                             </p:column>
                             <p:column headerText="Sesión Óptima" style="width: 14%; text-align: center;">
-                                <span style="font-weight: 700; color: #475569;">#{bo.sesion eq 'NY' ? 'NY (9:30)' :
-                                    (bo.sesion eq 'LONDRES' ? 'LDN (8:00)' : bo.sesion.concat('
-                                    (').concat(bo.horaInicio).concat(')'))}</span>
+                                <span style="font-weight: 700; color: #475569;">#{bo.sesion eq 'LONDRES' ? 'LDN' : bo.sesion} (#{bo.horaInicio})</span>
                             </p:column>
                             <p:column headerText="Hora Límite" style="width: 12%; text-align: center;">
                                 <span style="font-weight: 800; color: #b91c1c;">≤ #{bo.horaFin}</span>
@@ -756,13 +817,14 @@
                                 (BREAKOUT)
                             </span>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <p:datePicker value="#{dashboardBean.breakoutRealTradesStartDate}" pattern="yyyy-MM-dd"
+                                <p:datePicker id="breakoutRealStartDate" value="#{dashboardBean.breakoutRealTradesStartDate}" pattern="yyyy-MM-dd"
                                     showIcon="true" style="width: 150px;" />
-                                <p:datePicker value="#{dashboardBean.breakoutRealTradesEndDate}" pattern="yyyy-MM-dd"
+                                <p:datePicker id="breakoutRealEndDate" value="#{dashboardBean.breakoutRealTradesEndDate}" pattern="yyyy-MM-dd"
                                     showIcon="true" style="width: 150px;" />
                                 <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                    actionListener="#{dashboardBean.loadBreakoutRealTradesMovimientos}" process="@this"
-                                    update=":aetherForm:breakoutTabView:breakoutRealTradesTable"
+                                    actionListener="#{dashboardBean.loadBreakoutRealTradesMovimientos}"
+                                    process="@this breakoutRealStartDate breakoutRealEndDate"
+                                    update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData"
                                     style="background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                             </div>
                         </div>
@@ -1150,6 +1212,67 @@
                     if (Array.isArray(atList) && atList.length > 0) activeTrade = atList[0];
                 } catch (e) { }
 
+                var bBanner = document.getElementById('breakoutActiveTradeBanner');
+                if (bBanner) {
+                    if (activeTrade && activeTrade.idTrade) {
+                        bBanner.style.display = 'flex';
+                        var bDirBadge = document.getElementById('breakoutBannerDirBadge');
+                        if (bDirBadge) {
+                            var bIsBuy = activeTrade.isLong || (activeTrade.direction && (String(activeTrade.direction).toUpperCase().indexOf('LARG') !== -1 || String(activeTrade.direction).toUpperCase().indexOf('BUY') !== -1));
+                            bDirBadge.textContent = bIsBuy ? 'COMPRA' : 'VENTA';
+                            bDirBadge.style.background = bIsBuy ? '#16a34a' : '#dc2626';
+                        }
+                        var bSetTxt = function (id, val) {
+                            var el = document.getElementById(id);
+                            if (el) {
+                                if (val !== null && val !== undefined && !isNaN(Number(val))) {
+                                    var num = Number(val);
+                                    el.textContent = num > 100 ? num.toFixed(2) : num.toFixed(5);
+                                } else {
+                                    el.textContent = '—';
+                                }
+                            }
+                        };
+                        bSetTxt('breakoutBannerEntry', activeTrade.entryPrice);
+                        var bSlC = document.getElementById('breakoutBannerSlContainer');
+                        if (activeTrade.stopLoss) {
+                            if (bSlC) bSlC.style.display = 'inline-flex';
+                            bSetTxt('breakoutBannerSl', activeTrade.stopLoss);
+                        } else if (bSlC) {
+                            bSlC.style.display = 'none';
+                        }
+                        var bTpC = document.getElementById('breakoutBannerTpContainer');
+                        if (activeTrade.takeProfit) {
+                            if (bTpC) bTpC.style.display = 'inline-flex';
+                            bSetTxt('breakoutBannerTp', activeTrade.takeProfit);
+                        } else if (bTpC) {
+                            bTpC.style.display = 'none';
+                        }
+                        var bBeC = document.getElementById('breakoutBannerBeContainer');
+                        if (activeTrade.hasBe && activeTrade.bePrice) {
+                            if (bBeC) bBeC.style.display = 'inline-flex';
+                            bSetTxt('breakoutBannerBe', activeTrade.bePrice);
+                        } else if (bBeC) {
+                            bBeC.style.display = 'none';
+                        }
+                        var bTslC = document.getElementById('breakoutBannerTslContainer');
+                        if (activeTrade.hasTsl && activeTrade.tslPrice) {
+                            if (bTslC) bTslC.style.display = 'inline-flex';
+                            bSetTxt('breakoutBannerTsl', activeTrade.tslPrice);
+                        } else if (bTslC) {
+                            bTslC.style.display = 'none';
+                        }
+                        var bPnlEl = document.getElementById('breakoutBannerPnl');
+                        if (bPnlEl) {
+                            var bPnl = Number(activeTrade.pnl || 0);
+                            bPnlEl.textContent = (bPnl >= 0 ? '+$' : '-$') + Math.abs(bPnl).toFixed(2);
+                            bPnlEl.style.color = bPnl >= 0 ? '#16a34a' : '#dc2626';
+                        }
+                    } else {
+                        bBanner.style.display = 'none';
+                    }
+                }
+
                 var sigsEl = document.querySelector("[id$='breakoutSignalsJsonData']");
                 var sigsStr = sigsEl ? sigsEl.value : '[]';
                 var curSessionDate = (rangeObj && rangeObj.sessionDate) ? String(rangeObj.sessionDate).trim() : null;
@@ -1204,44 +1327,6 @@
                         exitReason: todaySignal.exitReason || null,
                         label: 'Señal BREAKOUT (' + (isBuySig ? 'COMPRA' : 'VENTA') + ')'
                     };
-                } else if (rangeObj && rangeObj.orderBlock && rangeObj.orderBlock.high && rangeObj.orderBlock.low) {
-                    var obH = Number(rangeObj.orderBlock.high);
-                    var obL = Number(rangeObj.orderBlock.low);
-                    var isBuyOb = rangeObj.orderBlock.direction === 'LARGO';
-                    var obRisk = Math.abs(obH - obL);
-                    if (obRisk <= 0) obRisk = (Number(rangeObj.rangeHigh) - Number(rangeObj.rangeLow)) * 0.25;
-                    var slBuf = obRisk * 0.15;
-                    var obStartTs = (rangeObj.orderBlock.breakoutTimeMs !== undefined && rangeObj.orderBlock.breakoutTimeMs !== null) ? Number(rangeObj.orderBlock.breakoutTimeMs) :
-                        (rangeObj.orderBlock.breakoutTime ? parseBreakoutDateMs(rangeObj.orderBlock.breakoutTime) :
-                            (rangeObj.rangeEndMs || parseBreakoutDateMs(rangeObj.rangeEnd)));
-                    tradeBox = {
-                        isBuy: isBuyOb,
-                        entry: isBuyOb ? obH : obL,
-                        tp: isBuyOb ? (obH + (obRisk * minRrVal)) : (obL - (obRisk * minRrVal)),
-                        sl: isBuyOb ? (obL - slBuf) : (obH + slBuf),
-                        startTs: obStartTs,
-                        endTs: (rangeObj.tradeCloseTimeMs !== undefined && rangeObj.tradeCloseTimeMs !== null) ? Number(rangeObj.tradeCloseTimeMs) : null,
-                        exitReason: rangeObj.exitReason || null,
-                        label: 'Order Block (5m) Retest R:R (1:' + minRrVal + ')'
-                    };
-                } else if (rangeObj && rangeObj.rangeHigh && rangeObj.rangeLow) {
-                    var rH = Number(rangeObj.rangeHigh);
-                    var rL = Number(rangeObj.rangeLow);
-                    var rSize = rH - rL;
-                    if (rSize > 0) {
-                        var lastPx = (rawCandles.length > 0) ? Number(rawCandles[rawCandles.length - 1].close) : rH;
-                        var biasBuy = lastPx >= (rH + rL) / 2;
-                        var rStartTs = (rangeObj.rangeEndMs !== undefined && rangeObj.rangeEndMs !== null) ? Number(rangeObj.rangeEndMs) : parseBreakoutDateMs(rangeObj.rangeEnd);
-                        tradeBox = {
-                            isBuy: biasBuy,
-                            entry: biasBuy ? rH : rL,
-                            tp: biasBuy ? (rH + (rSize * minRrVal)) : (rL - (rSize * minRrVal)),
-                            sl: biasBuy ? rL : rH,
-                            startTs: rStartTs,
-                            endTs: (rangeObj.cutoffTimeMs !== undefined && rangeObj.cutoffTimeMs !== null) ? Number(rangeObj.cutoffTimeMs) : null,
-                            label: 'Proyección R:R (' + minRrVal + ':1)'
-                        };
-                    }
                 }
 
                 // Calibrar percentiles de volumen para la escala de temperatura térmica institucional
@@ -1285,8 +1370,8 @@
                 }
                 var pName = actPair ? String(actPair.value || '').toUpperCase() : '';
                 var dec = 5;
-                if (pName.indexOf('JPY') !== -1) dec = 3;
-                else if (pName.indexOf('BTC') !== -1 || pName.indexOf('ETH') !== -1 || pName.indexOf('XAU') !== -1 || pName.indexOf('SPX') !== -1) dec = 2;
+                if (pName.indexOf('JPY') !== -1 || pName.indexOf('XAG') !== -1) dec = 3;
+                else if (pName.indexOf('BTC') !== -1 || pName.indexOf('ETH') !== -1 || pName.indexOf('XAU') !== -1 || pName.indexOf('SPX') !== -1 || pName.indexOf('NAS') !== -1 || pName.indexOf('US30') !== -1 || pName.indexOf('SPY') !== -1 || pName.indexOf('XTI') !== -1 || pName.indexOf('XBR') !== -1 || pName.indexOf('APPLE') !== -1 || pName.indexOf('QCOMM') !== -1 || pName.indexOf('EWW') !== -1 || pName.indexOf('NVIDIA') !== -1 || pName.indexOf('GOOGLE') !== -1 || pName.indexOf('AMAZON') !== -1 || pName.indexOf('TESLA') !== -1 || pName.indexOf('MSFT') !== -1 || pName.indexOf('AMD') !== -1) dec = 2;
 
                 var datasets = [
                     {
@@ -1384,7 +1469,13 @@
 
                         ctx.save();
                         try {
-                            // 0. Dibujado de mechas y cuerpos de velas intradiarias (Candlesticks de alta precisión)
+                            // 0. Dibujado de mechas y cuerpos de velas intradiarias (Candlesticks con transparencia 30%)
+                            var visC = 0;
+                            for (var vc = 0; vc < pricePoints.length; vc++) {
+                                var vcx = xScale.getPixelForValue(pricePoints[vc].x);
+                                if (!isNaN(vcx) && vcx >= xScale.left && vcx <= xScale.right) visC++;
+                            }
+                            var bodyW = Math.max(2, Math.min(6, Math.floor((xScale.width / Math.max(1, visC)) * 0.62)));
                             for (var cIdx = 0; cIdx < pricePoints.length; cIdx++) {
                                 var cpt = pricePoints[cIdx];
                                 var cx = xScale.getPixelForValue(cpt.x);
@@ -1396,9 +1487,9 @@
                                 var cyC = yScale.getPixelForValue(cpt.close);
 
                                 var isBull = cpt.close >= cpt.open;
-                                // Velas con transparencia al 50% (alpha = 0.50)
-                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.50)' : 'rgba(220, 38, 38, 0.50)';
-                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.50)' : 'rgba(220, 38, 38, 0.50)';
+                                // Velas con transparencia al 30% (alpha = 0.30)
+                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
+                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)';
 
                                 // Mecha vertical (High a Low)
                                 ctx.strokeStyle = wickColor;
@@ -1408,10 +1499,9 @@
                                 ctx.lineTo(cx, cyL);
                                 ctx.stroke();
 
-                                // Cuerpo de la vela (Open a Close) con 50% de opacidad
+                                // Cuerpo de la vela (Open a Close) con 30% de opacidad
                                 var bodyTop = Math.min(cyO, cyC);
                                 var bodyH = Math.max(2, Math.abs(cyC - cyO));
-                                var bodyW = 5;
                                 ctx.fillStyle = candleColor;
                                 ctx.fillRect(cx - (bodyW / 2), bodyTop, bodyW, bodyH);
                             }
@@ -1506,8 +1596,11 @@
                                 var obXStart = obStartTs ? xScale.getPixelForValue(obStartTs) : (xEnd || xScale.left);
                                 if (isNaN(obXStart) || obXStart < xScale.left) obXStart = xScale.left;
 
-                                // Fin del Order Block: Termina cuando se cierra la posible posición, o en la vela actual en vivo
-                                var obEndVal = effEndTs || (rangeObj.cutoffTimeMs ? Number(rangeObj.cutoffTimeMs) : null);
+                                // Fin del Order Block: si hubo trade/señal termina al cierre o vela actual; si no hubo retest, termina en hora límite o vela actual
+                                var lastCandleTs = (pricePoints && pricePoints.length > 0) ? pricePoints[pricePoints.length - 1].x : null;
+                                var cutoffMsVal = rangeObj.cutoffTimeMs ? Number(rangeObj.cutoffTimeMs) : null;
+                                var isPastCutoff = Boolean(cutoffMsVal && lastCandleTs && lastCandleTs > cutoffMsVal);
+                                var obEndVal = tradeBox ? (effEndTs || cutoffMsVal) : (isPastCutoff ? cutoffMsVal : (lastCandleTs || cutoffMsVal));
                                 var obXEnd = obEndVal ? xScale.getPixelForValue(obEndVal) : (xCutoff || xScale.right);
                                 if (isNaN(obXEnd)) obXEnd = xScale.right;
                                 if (obXEnd < obXStart + 20) obXEnd = obXStart + 20;
@@ -1527,7 +1620,9 @@
                                     ctx.font = 'bold 10px sans-serif';
 
                                     var obText = 'ORDER BLOCK 5m (' + rangeObj.orderBlock.direction + ')';
-                                    if (hitReason || (rangeObj.orderBlock && rangeObj.orderBlock.exitReason) || (tradeBox && tradeBox.exitReason)) {
+                                    if (!tradeBox) {
+                                        obText += isPastCutoff ? ' | Sin Retest (Hora Límite)' : ' | Esperando Retest';
+                                    } else if (hitReason || (rangeObj.orderBlock && rangeObj.orderBlock.exitReason) || (tradeBox && tradeBox.exitReason)) {
                                         var rTxt = (hitReason || rangeObj.orderBlock.exitReason || tradeBox.exitReason).toUpperCase();
                                         obText += ' | Fin (' + rTxt + ')';
                                     } else if (closeTs) {
@@ -1752,8 +1847,8 @@
                                     var actPair = document.querySelector("[id$='activeBreakoutPair']");
                                     var pName = actPair ? String(actPair.value || '').toUpperCase() : '';
                                     var dec = 5;
-                                    if (pName.indexOf('JPY') !== -1) dec = 3;
-                                    else if (pName.indexOf('BTC') !== -1 || pName.indexOf('ETH') !== -1 || pName.indexOf('XAU') !== -1 || pName.indexOf('SPX') !== -1) dec = 2;
+                                    if (pName.indexOf('JPY') !== -1 || pName.indexOf('XAG') !== -1) dec = 3;
+                                    else if (pName.indexOf('BTC') !== -1 || pName.indexOf('ETH') !== -1 || pName.indexOf('XAU') !== -1 || pName.indexOf('SPX') !== -1 || pName.indexOf('NAS') !== -1 || pName.indexOf('US30') !== -1 || pName.indexOf('SPY') !== -1 || pName.indexOf('XTI') !== -1 || pName.indexOf('XBR') !== -1 || pName.indexOf('APPLE') !== -1 || pName.indexOf('QCOMM') !== -1 || pName.indexOf('EWW') !== -1 || pName.indexOf('NVIDIA') !== -1 || pName.indexOf('GOOGLE') !== -1 || pName.indexOf('AMAZON') !== -1 || pName.indexOf('TESLA') !== -1 || pName.indexOf('MSFT') !== -1 || pName.indexOf('AMD') !== -1) dec = 2;
                                     return Number(val).toFixed(dec);
                                 }
                             }

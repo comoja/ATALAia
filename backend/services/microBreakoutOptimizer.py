@@ -20,6 +20,7 @@ import sys
 import time
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -40,12 +41,61 @@ from backend.services.microBreakout import (
 
 logger = logging.getLogger("microBreakoutOptimizer")
 
-# Universo de prueba predeterminado para el optimizador
-CANDIDATE_UNIVERSE = [
-    "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
-    "USD/CHF", "NZD/USD", "EUR/GBP", "EUR/JPY", "GBP/JPY",
-    "XAU/USD", "BTC/USD", "NAS100", "US30", "GER40"
+# ==============================================================================
+# UNIVERSO ÓPTIMO PARA BREAKOUT (Opening Range Breakout + Order Block 5m)
+# Enfocado en activos con alta liquidez intradía, apertura institucional marcada
+# y spreads competitivos. Excluye pares exóticos (MXN/SGD), soft commodities
+# (COFFEE/CORN) y acciones BMV ilíquidas en 5min.
+# ==============================================================================
+BREAKOUT_INDICES_USA = ["NAS100", "US30", "SPX500", "SPY"]
+BREAKOUT_METALES_ENERGIA = ["XAU/USD", "XAG/USD", "XTI/USD", "XBR/USD"]
+BREAKOUT_FOREX_MAJORS = [
+    "GBP/USD", "GBP/JPY", "EUR/USD", "EUR/JPY",
+    "USD/JPY", "USD/CAD", "AUD/USD", "EUR/GBP"
 ]
+BREAKOUT_ACCIONES_USA = ["APPLE", "QCOMM", "EWW", "NVIDIA", "GOOGLE", "AMAZON", "TESLA", "MSFT", "AMD"]
+BREAKOUT_CRIPTO = ["BTC/USD", "Ethereum"]
+
+CANDIDATE_UNIVERSE = (
+    BREAKOUT_INDICES_USA
+    + BREAKOUT_METALES_ENERGIA
+    + BREAKOUT_FOREX_MAJORS
+    + BREAKOUT_ACCIONES_USA
+    + BREAKOUT_CRIPTO
+)
+
+EXCLUDED_TOKENS = (
+    "MXN", "SGD", "COFFEE", "CORN", "AUDNZD", "EURCHF",
+    "AC", "ALSEA", "ASUR", "BBAJIO", "BIMBO", "CEMEX", "CUERVO",
+    "FEMSA", "GAP", "GCC", "GFNORTE", "GMEXICO", "GRUMA", "KIMBER",
+    "KOF", "LIVEPOL", "MEGACABLE", "OMA", "ORBIA", "PENOLES", "PINFRA",
+    "TLEVISA", "VESTA", "VOLAR", "WALMEX", "AMX"
+)
+
+
+def classifyBreakoutAsset(symbol: str) -> str:
+    """Clasifica una emisora por clase de activo para asignar horarios de apertura reales."""
+    clean = (symbol or "").replace("/", "").strip().upper()
+    if clean in {"NAS100", "US30", "SPX500", "SPY", "APPLE", "QCOMM", "EWW", "NVIDIA", "GOOGLE", "AMAZON", "TESLA", "MSFT", "AMD"}:
+        return "US_EQUITY_INDEX"
+    if any(k in clean for k in ["XAU", "XAG", "XTI", "XBR"]):
+        return "METAL_ENERGY"
+    if any(k in clean for k in ["BTC", "ETH"]):
+        return "CRYPTO"
+    return "FOREX"
+
+
+def isEligibleForBreakoutUniverse(symbol: str) -> bool:
+    """Filtra emisoras aptas para BREAKOUT intradía en 5m."""
+    clean = (symbol or "").replace("/", "").strip().upper()
+    if not clean:
+        return False
+    if clean in {s.replace("/", "").upper() for s in CANDIDATE_UNIVERSE}:
+        return True
+    for bad in EXCLUDED_TOKENS:
+        if clean == bad or (len(bad) == 3 and bad in clean and bad in ("MXN", "SGD")):
+            return False
+    return False
 
 
 def calculateBreakoutScore(metrics: Dict[str, Any]) -> float:
@@ -103,27 +153,44 @@ def optimizeBreakoutForSymbol(
             "recommendation": "NO RECOMENDADA"
         }
 
-    # Espacio de búsqueda optimizado
-    candidateSessions = ["NY", "LONDRES"]
+    # Espacio de búsqueda optimizado por clase de activo (horarios nativos reales)
+    assetClass = classifyBreakoutAsset(symbol)
     candidateDurations = [15, 30]
     candidateRrs = [1.0, 1.2, 1.5, 2.0]
     candidateEma = [True, False]
 
-    # Horarios límite según sesión (en horarios nativos de cada sesión)
-    # NY: apertura nativa 09:30 -> límites nativos 11:30, 12:00, 13:00
-    # Londres: apertura nativa 08:00 -> límites nativos 10:30, 11:30, 12:30
-    cutoffMap = {
-        "NY": {"horaInicio": "09:30", "cutoffs": ["11:30", "12:00", "13:00"]},
-        "LONDRES": {"horaInicio": "08:00", "cutoffs": ["10:30", "11:30", "12:30"]}
-    }
+    if assetClass == "US_EQUITY_INDEX":
+        # Índices y acciones USA: campana real 09:30 NY
+        sessionSchedules = [
+            ("NY", "09:30", ["11:30", "12:00", "13:00"]),
+        ]
+    elif assetClass == "METAL_ENERGY":
+        # Metales y Petróleo: apertura Londres 08:00 LDN y NY 08:30 / 09:30 NY
+        sessionSchedules = [
+            ("NY", "08:30", ["11:00", "12:00"]),
+            ("NY", "09:30", ["11:30", "12:00"]),
+            ("LONDRES", "08:00", ["10:30", "11:30"]),
+        ]
+    elif assetClass == "CRYPTO":
+        # Cripto: flujo ETF Wall Street 09:30 NY y apertura Londres 08:00 LDN
+        sessionSchedules = [
+            ("NY", "09:30", ["11:30", "12:30"]),
+            ("LONDRES", "08:00", ["10:30", "11:30"]),
+        ]
+    else:
+        # Forex Majors y cruces líquidos: apertura Londres 08:00 LDN y traslape NY 08:00 / 08:30 NY
+        sessionSchedules = [
+            ("LONDRES", "08:00", ["10:30", "11:30", "12:00"]),
+            ("NY", "08:00", ["10:30", "11:30"]),
+            ("NY", "08:30", ["11:00", "12:00"]),
+        ]
 
     bestScore = -999.0
     bestConfig: Optional[Dict[str, Any]] = None
     bestMetrics: Optional[Dict[str, Any]] = None
 
-    for ses in candidateSessions:
-        hIni = cutoffMap[ses]["horaInicio"]
-        for hFin in cutoffMap[ses]["cutoffs"]:
+    for ses, hIni, cutoffs in sessionSchedules:
+        for hFin in cutoffs:
             for dur in candidateDurations:
                 for rr in candidateRrs:
                     for ema in candidateEma:
@@ -160,9 +227,9 @@ def optimizeBreakoutForSymbol(
     if not bestConfig or not bestMetrics:
         bestConfig = {
             "sesion": "NY",
-            "horaInicio": "08:30",
+            "horaInicio": "09:30",
             "duracionRangoMin": 15,
-            "horaFin": "11:00",
+            "horaFin": "12:00",
             "minRr": 1.0,
             "usarEma200": True,
             "usarImpulseMacd": True,
@@ -225,7 +292,7 @@ def optimizeBreakoutForSymbol(
         """)
         db.execute(sqlUpd, {"sym": symbol, "pj": paramJson})
 
-        # Si se especificó idCuenta, actualizar en userBREAKOUT
+        # Si se especificó idCuenta, actualizar en userBREAKOUT solo si NO tiene posición abierta
         if idCuenta:
             sqlUser = text("""
                 UPDATE userBREAKOUT
@@ -238,6 +305,13 @@ def optimizeBreakoutForSymbol(
                     estadoRecomendacion = :rec,
                     fechaRecomendacion = NOW()
                 WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = :clean)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM trades t
+                      WHERE t.idCuenta = userBREAKOUT.idCuenta
+                        AND t.status = 'OPEN'
+                        AND UPPER(t.strategy) LIKE '%BREAKOUT%'
+                        AND UPPER(REPLACE(t.symbol, '/', '')) = UPPER(REPLACE(userBREAKOUT.symbol, '/', ''))
+                  )
             """)
             db.execute(sqlUser, {
                 "ses": bestConfig["sesion"],
@@ -271,34 +345,48 @@ def optimizeBreakoutForSymbol(
 
 def optimizeAllBreakout(days: int = 60, idCuenta: Optional[int] = None) -> List[Dict[str, Any]]:
     """
-    Optimiza todo el universo de emisoras y devuelve una lista clasificada
-    por recomendación y puntaje de rendimiento.
+    Optimiza el universo curado de emisoras aptas para BREAKOUT (Índices USA, Metales,
+    Energía, Forex Majors, Acciones USA líquidas y Cripto) más las emisoras ya configuradas
+    por el usuario en userBREAKOUT, ejecutando en paralelo con 5 hilos.
     """
     db = SessionLocal()
     symbolsToTest = list(CANDIDATE_UNIVERSE)
+    seenClean = {s.replace("/", "").upper() for s in symbolsToTest}
     try:
-        # Obtener símbolos activos de la base de datos
-        sql = text("SELECT DISTINCT symbol FROM symbols WHERE active = 1 LIMIT 30")
-        rows = db.execute(sql).fetchall()
-        for r in rows:
-            sym = r[0]
-            if sym and sym not in symbolsToTest and len(sym) <= 10:
-                symbolsToTest.append(sym)
+        # Incluir emisoras que la cuenta ya tenga configuradas en userBREAKOUT
+        if idCuenta:
+            rows = db.execute(text("""
+                SELECT DISTINCT symbol FROM userBREAKOUT
+                WHERE idCuenta = :idc AND (borrado = 0 OR borrado IS NULL)
+            """), {"idc": idCuenta}).fetchall()
+            for r in rows:
+                sym = str(r[0] or "").strip()
+                clean = sym.replace("/", "").upper()
+                if sym and clean not in seenClean:
+                    symbolsToTest.append(sym)
+                    seenClean.add(clean)
     except Exception as e:
-        logger.warn(f"Error obteniendo símbolos para optimizar: {e}")
+        logger.warning(f"Error obteniendo símbolos de userBREAKOUT para optimizar: {e}")
     finally:
         db.close()
 
     results: List[Dict[str, Any]] = []
-    for sym in symbolsToTest:
-        try:
-            res = optimizeBreakoutForSymbol(sym, days=days, idCuenta=idCuenta)
-            if res.get("status") == "OK" and res.get("optimal"):
-                results.append(res)
-        except Exception as e:
-            logger.error(f"Error optimizando {sym}: {e}")
+    maxWorkers = min(5, max(1, len(symbolsToTest)))
+    with ThreadPoolExecutor(max_workers=maxWorkers, thread_name_prefix="BreakoutOpt") as executor:
+        futureMap = {
+            executor.submit(optimizeBreakoutForSymbol, sym, days, idCuenta): sym
+            for sym in symbolsToTest
+        }
+        for fut in as_completed(futureMap):
+            sym = futureMap[fut]
+            try:
+                res = fut.result()
+                if res.get("status") == "OK" and res.get("optimal"):
+                    results.append(res)
+            except Exception as e:
+                logger.error(f"Error optimizando {sym}: {e}")
 
-    # Ordenar por recomendación (RECOMENDADA primero, luego NEUTRAL) y por Win Rate
+    # Ordenar por recomendación (RECOMENDADA primero, luego NEUTRAL) y por Profit Factor / Win Rate
     orderRank = {"RECOMENDADA": 3, "NEUTRAL": 2, "NO RECOMENDADA": 1}
     results.sort(
         key=lambda x: (

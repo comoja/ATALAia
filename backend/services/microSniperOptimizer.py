@@ -519,7 +519,7 @@ def persistOptimalSniperConfig(dbSession, symbol: str, optimal: Dict[str, Any], 
         hInicio2 = optimal.get("optimalStartHour2")
         hFin2 = optimal.get("optimalEndHour2")
 
-        # 1. Actualizar userSNIPER para la cuenta o todas las cuentas registradas
+        # 1. Actualizar userSNIPER solo para filas SIN posición abierta (protección de posiciones en curso)
         whereAccount = "AND idCuenta = :idc" if idCuenta else ""
         sqlUser = f"""
             UPDATE userSNIPER
@@ -535,6 +535,13 @@ def persistOptimalSniperConfig(dbSession, symbol: str, optimal: Dict[str, Any], 
                 horaInicio2 = :hi2,
                 horaFin2 = :hf2
             WHERE symbol = :sym {whereAccount}
+              AND NOT EXISTS (
+                  SELECT 1 FROM trades t
+                  WHERE t.idCuenta = userSNIPER.idCuenta
+                    AND t.status = 'OPEN'
+                    AND UPPER(t.strategy) LIKE '%SNIPER%'
+                    AND UPPER(REPLACE(t.symbol, '/', '')) = UPPER(REPLACE(userSNIPER.symbol, '/', ''))
+              )
         """
         paramsUser = {
             "tf": tfVal, "conf": confVal, "rr": rrVal, "maxrr": maxRrVal,
