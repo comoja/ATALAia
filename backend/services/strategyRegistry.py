@@ -327,7 +327,7 @@ def _makeDefaultScannerForModule(stratKey: str, mod: Any, defaultTf: str) -> Opt
         return _scanRatio
 
     if stratKey == "microRider":
-        from backend.services.microCart import fetchCartPriceHistory, runCartBacktest
+        from backend.services.microCart import fetchCartPriceHistory, runCartBacktest, computeOptimalCartHours
 
         def _scanCart(orderedSymbols: List[str], maxSymbols: int = 18) -> List[Dict[str, Any]]:
             logger.info("🔎 [RIDER/CART] Iniciando escaneo tendencial de símbolos...")
@@ -348,6 +348,7 @@ def _makeDefaultScannerForModule(stratKey: str, mod: Any, defaultTf: str) -> Opt
                         mdd = float(metrics.get("maxDrawdown", 0.0) or 0.0)
                         ret = float(metrics.get("totalReturnPct", 0.0) or 0.0)
                         score = computeScore1to5(wr, pf, mdd, ret, trades)
+                        optHours = computeOptimalCartHours(sym, bt.get("trades", []), df)
                         results.append({
                             "strategy": "microRider",
                             "symbol": sym,
@@ -358,6 +359,9 @@ def _makeDefaultScannerForModule(stratKey: str, mod: Any, defaultTf: str) -> Opt
                             "maxDrawdown": mdd,
                             "returnPct": ret,
                             "score": score,
+                            "filtroHorario": bool(optHours.get("filtroHorario", True)),
+                            "horaInicio": optHours.get("optimalStartHour", "07:00"),
+                            "horaFin": optHours.get("optimalEndHour", "16:00"),
                         })
                     except Exception as e:
                         logger.debug(f"Error evaluando CART en {sym} ({tf}): {e}")
@@ -650,8 +654,8 @@ def _buildGenericApplyFn(strat: StrategyDefinition) -> Callable:
                 updates.append(f"`{colsLower['estadorecomendacion']}` = 'NUEVA'")
             if "fecharecomendacion" in colsLower:
                 updates.append(f"`{colsLower['fecharecomendacion']}` = NOW()")
-            # Actualizar parámetros específicos de BREAKOUT u otras estrategias si existen en la asignación
-            for fieldKey in ("sesion", "horaInicio", "horaFin", "duracionRangoMin", "minRr", "usarEma200", "usarImpulseMacd"):
+            # Actualizar parámetros específicos de BREAKOUT, RIDER u otras estrategias si existen en la asignación
+            for fieldKey in ("sesion", "filtroHorario", "horaInicio", "horaFin", "duracionRangoMin", "minRr", "usarEma200", "usarImpulseMacd"):
                 if fieldKey.lower() in colsLower and alloc.get(fieldKey) is not None:
                     colReal = colsLower[fieldKey.lower()]
                     updates.append(f"`{colReal}` = :{fieldKey}")
@@ -663,6 +667,9 @@ def _buildGenericApplyFn(strat: StrategyDefinition) -> Callable:
             insertCols = []
             insertVals = []
             params = {}
+
+            defaultHIni = "09:30" if strat.key == "microBreakout" else "07:00"
+            defaultHFin = "12:00" if strat.key == "microBreakout" else "16:00"
 
             candidateValues: Dict[str, Any] = {
                 "idusuario": 1,
@@ -679,8 +686,9 @@ def _buildGenericApplyFn(strat: StrategyDefinition) -> Callable:
                 "minconfidence": 0.50,
                 "minrr": alloc.get("minRr", 1.5 if strat.key == "microSniper" else 2.0),
                 "sesion": alloc.get("sesion", "NY"),
-                "horainicio": alloc.get("horaInicio", "09:30"),
-                "horafin": alloc.get("horaFin", "12:00"),
+                "filtrohorario": int(bool(alloc.get("filtroHorario", True))),
+                "horainicio": alloc.get("horaInicio", defaultHIni),
+                "horafin": alloc.get("horaFin", defaultHFin),
                 "duracionrangomin": alloc.get("duracionRangoMin", 15),
                 "usarema200": int(bool(alloc.get("usarEma200", True))),
                 "usarimpulsemacd": int(bool(alloc.get("usarImpulseMacd", True))),

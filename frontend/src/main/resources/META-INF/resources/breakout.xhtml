@@ -1480,7 +1480,7 @@
 
                         ctx.save();
                         try {
-                            // 0. Dibujado de mechas y cuerpos de velas intradiarias (Candlesticks con transparencia 30%)
+                            // 0. Dibujado de mechas y cuerpos de velas intradiarias (Candlesticks tenues al fondo, alpha = 0.15)
                             var visC = 0;
                             for (var vc = 0; vc < pricePoints.length; vc++) {
                                 var vcx = xScale.getPixelForValue(pricePoints[vc].x);
@@ -1498,9 +1498,9 @@
                                 var cyC = yScale.getPixelForValue(cpt.close);
 
                                 var isBull = cpt.close >= cpt.open;
-                                // Velas con opacidad alta (alpha = 0.70, baja transparencia)
-                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.70)' : 'rgba(220, 38, 38, 0.70)';
-                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.80)' : 'rgba(220, 38, 38, 0.80)';
+                                // Velas tenues al fondo (alpha = 0.15) para que destaque la línea de precio/volumen
+                                var candleColor = isBull ? 'rgba(22, 163, 74, 0.15)' : 'rgba(220, 38, 38, 0.15)';
+                                var wickColor = isBull ? 'rgba(22, 163, 74, 0.15)' : 'rgba(220, 38, 38, 0.15)';
 
                                 // Mecha vertical (High a Low)
                                 ctx.strokeStyle = wickColor;
@@ -1510,7 +1510,7 @@
                                 ctx.lineTo(cx, cyL);
                                 ctx.stroke();
 
-                                // Cuerpo de la vela (Open a Close) con 30% de opacidad
+                                // Cuerpo de la vela (Open a Close) con alpha = 0.15
                                 var bodyTop = Math.min(cyO, cyC);
                                 var bodyH = Math.max(2, Math.abs(cyC - cyO));
                                 ctx.fillStyle = candleColor;

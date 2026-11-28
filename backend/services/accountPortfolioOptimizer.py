@@ -314,8 +314,8 @@ def optimizeSingleAccount(
                 "lots": lot_sz,
                 "estMargin": est_m,
             }
-            # Preservar parámetros específicos (ej. pairA/pairB para Ratio, sesion/horaInicio/minRr para Breakout)
-            for extraKey in ("pairA", "pairB", "sesion", "horaInicio", "horaFin", "duracionRangoMin", "minRr", "usarEma200", "usarImpulseMacd"):
+            # Preservar parámetros específicos (ej. pairA/pairB para Ratio, horario óptimo para RIDER/Sniper/Breakout)
+            for extraKey in ("pairA", "pairB", "sesion", "filtroHorario", "horaInicio", "horaFin", "duracionRangoMin", "minRr", "usarEma200", "usarImpulseMacd"):
                 if extraKey in item and item[extraKey] is not None:
                     alloc_entry[extraKey] = item[extraKey]
 

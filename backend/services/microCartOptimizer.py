@@ -32,6 +32,7 @@ from backend.database.models import SessionLocal
 from backend.services.microCart import (
     fetchCartPriceHistory,
     runCartBacktest,
+    computeOptimalCartHours,
     CART_NATR_MULTIPLIER,
     CART_STOP_LOSS_FALLBACK_PCT
 )
@@ -99,10 +100,10 @@ def calculateCandidateScore(btRes: Dict[str, Any]) -> float:
     return max(0.0, float(score))
 
 
-def optimizeSingleCartSetup(dbSession, symbol: str, timeframe: str, carMultiplier: float) -> int:
+def optimizeSingleCartSetup(dbSession, symbol: str, timeframe: str, carMultiplier: float) -> Tuple[int, Dict[str, Any]]:
     """
     Ejecuta el barrido de ventanas para una combinación única de (symbol, timeframe, carMultiplier).
-    Devuelve la ventana sugerida más robusta.
+    Devuelve (ventana RIDE óptima, dict con horario operativo óptimo calculado sobre esa ventana).
     """
     lookbackDays = getLookbackDays(timeframe)
     logger.info(f"🔍 Evaluando histórico de {symbol} ({timeframe}) para {lookbackDays} días...")
@@ -111,11 +112,11 @@ def optimizeSingleCartSetup(dbSession, symbol: str, timeframe: str, carMultiplie
         df = fetchCartPriceHistory(symbol=symbol, timeframe=timeframe, days=lookbackDays)
     except Exception as e:
         logger.error(f"❌ Error obteniendo histórico para {symbol} ({timeframe}): {e}")
-        return DEFAULT_WINDOW
+        return DEFAULT_WINDOW, computeOptimalCartHours(symbol, [], None)
 
     if df is None or df.empty or len(df) < 50:
         logger.warning(f"⚠️ Datos insuficientes ({len(df) if df is not None else 0} velas) para {symbol} ({timeframe}). Se mantiene {DEFAULT_WINDOW}.")
-        return DEFAULT_WINDOW
+        return DEFAULT_WINDOW, computeOptimalCartHours(symbol, [], df)
 
     # Obtener NATR una sola vez para el activo
     try:
@@ -166,6 +167,7 @@ def optimizeSingleCartSetup(dbSession, symbol: str, timeframe: str, carMultiplie
     bestScore = plateauScores[bestWin]
     scoreDefault = plateauScores.get(DEFAULT_WINDOW, 0.0)
 
+    selectedWin = bestWin
     # Regla de Hysteresis: Si la mejora respecto a 20 no supera el 15%, mantener 20
     if bestWin != DEFAULT_WINDOW:
         if scoreDefault > 0:
@@ -175,18 +177,22 @@ def optimizeSingleCartSetup(dbSession, symbol: str, timeframe: str, carMultiplie
                     f"ℹ️ {symbol} ({timeframe}): Mejor candidato RIDE {bestWin} (Mejora: {improvement*100:.1f}%) "
                     f"no supera el umbral del {IMPROVEMENT_THRESHOLD*100:.0f}%. Se conserva RIDE {DEFAULT_WINDOW}."
                 )
-                return DEFAULT_WINDOW
+                selectedWin = DEFAULT_WINDOW
         elif bestScore <= 0:
-            return DEFAULT_WINDOW
+            selectedWin = DEFAULT_WINDOW
 
-    bestM = results.get(bestWin, {}).get("metrics", {})
+    selBt = results.get(selectedWin, {})
+    optHours = computeOptimalCartHours(symbol, selBt.get("trades", []), df)
+
+    bestM = selBt.get("metrics", {})
     defM = results.get(DEFAULT_WINDOW, {}).get("metrics", {})
     logger.info(
-        f"🎯 {symbol} ({timeframe}): RIDE Seleccionado = {bestWin} "
+        f"🎯 {symbol} ({timeframe}): RIDE Seleccionado = {selectedWin} "
         f"(NetProfit=${bestM.get('netProfit', 0):.2f}, PF={bestM.get('profitFactor', 0):.2f}, WinRate={bestM.get('winRate', 0):.1f}%) "
-        f"vs RIDE {DEFAULT_WINDOW} (NetProfit=${defM.get('netProfit', 0):.2f}, PF={defM.get('profitFactor', 0):.2f}, WinRate={defM.get('winRate', 0):.1f}%)"
+        f"vs RIDE {DEFAULT_WINDOW} (NetProfit=${defM.get('netProfit', 0):.2f}, PF={defM.get('profitFactor', 0):.2f}, WinRate={defM.get('winRate', 0):.1f}%) | "
+        f"Horario Óptimo: {optHours.get('optimalStartHour')}-{optHours.get('optimalEndHour')} CST (filtro={optHours.get('filtroHorario')})"
     )
-    return bestWin
+    return selectedWin, optHours
 
 
 def runOptimizationCycle() -> None:
@@ -220,19 +226,25 @@ def runOptimizationCycle() -> None:
             cm = float(r[2] if r[2] is not None else 1.0)
 
             logger.info(f"⚙️ Optimizando: {sym} | TF={tf} | Mult={cm}σ...")
-            sugEma = optimizeSingleCartSetup(
+            sugEma, optHours = optimizeSingleCartSetup(
                 dbSession=dbSession,
                 symbol=sym,
                 timeframe=tf,
                 carMultiplier=cm
             )
+            optFiltro = int(bool(optHours.get("filtroHorario", True)))
+            optHIni = str(optHours.get("optimalStartHour", "07:00"))
+            optHFin = str(optHours.get("optimalEndHour", "16:00"))
 
-            # Actualización AUTOMÁTICA de RIDE: Aplica la ventana óptima solo a filas SIN posición abierta
+            # Actualización AUTOMÁTICA de RIDE y Horario Óptimo: Aplica solo a filas SIN posición abierta
             sqlUpd = text("""
                 UPDATE userCART
                 SET carWindow = :ema,
                     EMALenta = :ema,
-                    emaSugerida = :ema
+                    emaSugerida = :ema,
+                    filtroHorario = :fh,
+                    horaInicio = :hini,
+                    horaFin = :hfin
                 WHERE symbol = :sym
                   AND Temporalidad = :tf
                   AND (borrado = 0 OR borrado IS NULL)
@@ -244,11 +256,21 @@ def runOptimizationCycle() -> None:
                         AND UPPER(REPLACE(t.symbol, '/', '')) = UPPER(REPLACE(userCART.symbol, '/', ''))
                   )
             """)
-            res = dbSession.execute(sqlUpd, {"ema": sugEma, "sym": sym, "tf": tf})
+            res = dbSession.execute(sqlUpd, {
+                "ema": sugEma,
+                "fh": optFiltro,
+                "hini": optHIni,
+                "hfin": optHFin,
+                "sym": sym,
+                "tf": tf,
+            })
             dbSession.commit()
             affected = res.rowcount
             updatesCount += affected
-            logger.info(f"✅ RIDE Óptimo {sugEma} aplicado AUTOMÁTICAMENTE a {affected} registro(s) de userCART para {sym} ({tf}).")
+            logger.info(
+                f"✅ RIDE Óptimo {sugEma} y horario {optHIni}-{optHFin} CST (filtro={optFiltro}) "
+                f"aplicados AUTOMÁTICAMENTE a {affected} registro(s) de userCART para {sym} ({tf})."
+            )
 
     elapsed = time.time() - startTs
     logger.info("==========================================================================")

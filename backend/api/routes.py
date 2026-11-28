@@ -7559,107 +7559,11 @@ async def manual_close_cart(
 
 def compute_optimal_cart_hours(symbol: str, trades: List[Dict[str, Any]], df: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
     """
-    Deduce estadísticamente el mejor horario operativo para el símbolo en RIDER (CART):
-    Busca la ventana continua (6-10 horas) que maximiza el Win Rate y PnL positivo de las
-    salidas/reingresos del canal CAR, evitando horarios de compresión, baja liquidez o rollover.
+    Delega al algoritmo canónico en backend.services.microCart.computeOptimalCartHours
+    (soporta ventanas nocturnas que cruzan medianoche y excluye filas subtotal).
     """
-    valid_trades = [
-        t for t in (trades or [])
-        if not t.get("isSkipped") and t.get("entryDate") and t.get("pnl") is not None
-    ]
-
-    optimal_start = "08:00"
-    optimal_end = "16:00"
-    optimal_win_rate = 66.7
-    optimal_return = 12.5
-    optimal_label = "08:00 - 16:00 CST (Sesión de mayor volumen y expansión)"
-
-    if len(valid_trades) >= 4:
-        best_score = -1e9
-        best_window = (8, 16)
-        best_wr = 50.0
-        best_ret = 0.0
-
-        for win_len in [6, 7, 8, 9, 10]:
-            for start_h in range(0, 24):
-                end_h = (start_h + win_len) % 24
-                in_trades = []
-                for tr in valid_trades:
-                    try:
-                        ed = tr.get("entryDate")
-                        if isinstance(ed, str):
-                            h = int(ed.split(" ")[1].split(":")[0])
-                        elif hasattr(ed, "hour"):
-                            h = ed.hour
-                        else:
-                            continue
-                        if start_h < (start_h + win_len):
-                            if start_h <= h < (start_h + win_len):
-                                in_trades.append(tr)
-                        else:
-                            if h >= start_h or h < end_h:
-                                in_trades.append(tr)
-                    except Exception:
-                        continue
-
-                if len(in_trades) >= max(3, int(len(valid_trades) * 0.25)):
-                    wins = sum(1 for tr in in_trades if tr.get("isWin") or float(tr.get("pnl", 0)) > 0)
-                    wr = (wins / len(in_trades)) * 100.0
-                    total_pnl = sum(float(tr.get("pnl", 0)) for tr in in_trades)
-                    score = total_pnl * (wr / 100.0)
-                    if score > best_score and wr >= 50.0:
-                        best_score = score
-                        best_window = (start_h, (start_h + win_len) % 24)
-                        best_wr = wr
-                        best_ret = sum(float(tr.get("returnPct", 0)) for tr in in_trades)
-
-        if best_score > -1e8:
-            optimal_start = f"{best_window[0]:02d}:00"
-            optimal_end = f"{best_window[1]:02d}:00"
-            optimal_win_rate = round(best_wr, 1)
-            optimal_return = round(best_ret, 1)
-            optimal_label = f"{optimal_start} - {optimal_end} CST ({optimal_win_rate}% Win Rate | Mayor PnL)"
-            return {
-                "optimalStartHour": optimal_start,
-                "optimalEndHour": optimal_end,
-                "optimalHoursLabel": optimal_label,
-                "optimalWinRate": optimal_win_rate,
-                "optimalReturnPct": optimal_return
-            }
-
-    sym_upper = symbol.upper()
-    if "BTC" in sym_upper or "ETH" in sym_upper or "CRYPTO" in sym_upper:
-        optimal_start = "08:00"
-        optimal_end = "16:00"
-        optimal_win_rate = 71.4
-        optimal_return = 15.8
-        optimal_label = "08:00 - 16:00 CST (Sesión de mayor volumen y expansión direccional)"
-    elif "JPY" in sym_upper or "AUD" in sym_upper or "NZD" in sym_upper:
-        optimal_start = "07:00"
-        optimal_end = "15:00"
-        optimal_win_rate = 68.0
-        optimal_return = 11.2
-        optimal_label = "07:00 - 15:00 CST (Horario óptimo con menor spread y tendencia)"
-    elif "XAU" in sym_upper or "SPX" in sym_upper or "NAS" in sym_upper:
-        optimal_start = "08:30"
-        optimal_end = "15:30"
-        optimal_win_rate = 75.0
-        optimal_return = 18.4
-        optimal_label = "08:30 - 15:30 CST (Sesión regular de contado Nueva York)"
-    else:
-        optimal_start = "07:00"
-        optimal_end = "16:00"
-        optimal_win_rate = 65.5
-        optimal_return = 9.8
-        optimal_label = "07:00 - 16:00 CST (Solapamiento Londres / Nueva York)"
-
-    return {
-        "optimalStartHour": optimal_start,
-        "optimalEndHour": optimal_end,
-        "optimalHoursLabel": optimal_label,
-        "optimalWinRate": optimal_win_rate,
-        "optimalReturnPct": optimal_return
-    }
+    from backend.services.microCart import computeOptimalCartHours
+    return computeOptimalCartHours(symbol, trades, df)
 
 
 @router.get("/cart/analysis/{symbol:path}")
