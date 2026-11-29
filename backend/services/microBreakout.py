@@ -265,13 +265,15 @@ def calculateBreakoutRangeAndSignals(
         zoomStart = startTs - timedelta(minutes=45)
         zoomEnd = cutoffTs + timedelta(minutes=60)
 
-        # Velas dentro del rango de apertura
+        # Velas dentro del rango de apertura [startTs, endRangeTs)
         df_range = df_day[(df_day.index >= startTs) & (df_day.index < endRangeTs)]
         if df_range.empty:
             continue
 
-        rangeHigh = float(df_range["high"].max())
-        rangeLow = float(df_range["low"].min())
+        # Garantizar Máx/Mín real con mechas (high/low) de TODAS las velas del rango (incluyendo la última)
+        rangeHigh = float(df_range[["high", "open", "close"]].max().max())
+        rangeLow = float(df_range[["low", "open", "close"]].min().min())
+        lastRangeCandleTs = df_range.index[-1]
         rangeSize = rangeHigh - rangeLow
         if rangeSize <= 0:
             continue
@@ -296,6 +298,7 @@ def calculateBreakoutRangeAndSignals(
             "cutoffTime": cutoffTs.isoformat(),
             "rangeStartMs": int(startTs.timestamp() * 1000),
             "rangeEndMs": int(endRangeTs.timestamp() * 1000),
+            "lastRangeCandleMs": int(lastRangeCandleTs.timestamp() * 1000),
             "cutoffTimeMs": int(cutoffTs.timestamp() * 1000),
             "rangeHigh": round(rangeHigh, 5),
             "rangeLow": round(rangeLow, 5),
@@ -318,98 +321,115 @@ def calculateBreakoutRangeAndSignals(
             continue
 
         # =====================================================================
-        # ESTRATEGIA YOUTUBE: BREAKOUT + ORDER BLOCK (5m) + RETEST (R:R 1:2)
-        # =====================================================================
-        # 1. Detectar si una vela posterior a las 9:30 NY (08:30 CDMX) cierra fuera del rango de 15m.
-        # 2. Identificar el Order Block más cercano en 5 minutos.
-        # 3. Esperar que el precio regrese (Retest) al Order Block para entrar al mercado.
-        # 4. Colocar Stop Loss detrás del Order Block y Take Profit 1:2 (2%).
-        # 5. Máximo 1 trade al día.
+        # ESTRATEGIA VIDEO (El Sensei Trading · "1 trade al día = 1%"):
+        # 1. Rango de 15m a las 9:30 NY (08:30 CDMX): marcar High y Low reales (mechas).
+        # 2. Esperar el cierre de la siguiente vela de 15m (o posterior en ventana):
+        #    - Si cierra por encima de rangeHigh -> buscar COMPRA (LARGO).
+        #    - Si cierra por debajo de rangeLow  -> buscar VENTA (CORTO).
+        # 3. Bajar a 5m y buscar el Order Block (última vela contraria) más cercano
+        #    que se encuentre DENTRO de la zona [startTs, breakoutConfirmTs).
+        # 4. Esperar que el precio regrese (Retest) al Order Block para entrar.
+        # 5. Stop Loss detrás del Order Block y Take Profit R:R 1:2 (máx. 1 trade/día).
         # =====================================================================
         breakoutDir: Optional[str] = None
         breakoutCandleTs = None
+        breakoutConfirmTs = None
         obCandleTs = None
         obHigh: Optional[float] = None
         obLow: Optional[float] = None
 
-        for idx, row in df_window.iterrows():
-            closePx = float(row["close"])
-            openPx = float(row["open"])
-            highPx = float(row["high"])
-            lowPx = float(row["low"])
-            candleTs = idx
-
-            body = abs(closePx - openPx)
-            totSize = highPx - lowPx
-            bodyRatio = body / totSize if totSize > 0 else 0.0
-            if cuerpoVelaMin > 0 and bodyRatio < cuerpoVelaMin:
+        confirmStepMin = 15
+        blockStart = endRangeTs
+        while blockStart < cutoffTs:
+            blockEnd = blockStart + timedelta(minutes=confirmStepMin)
+            df_block = df_day[(df_day.index >= blockStart) & (df_day.index < blockEnd)]
+            if df_block.empty:
+                blockStart = blockEnd
                 continue
 
-            locPos = df_tz.index.get_loc(idx)
+            # Verificar que la vela de 15m realmente ya cerró (no evaluar una vela de 15m a medias en vivo)
+            lastBarInBlock = df_block.index[-1]
+            hasNextBarAfterBlock = not df_day[df_day.index >= blockEnd].empty
+            isBlockClosed = hasNextBarAfterBlock or (nowInRef >= blockEnd)
+            if not isBlockClosed:
+                break
+
+            c15Close = float(df_block["close"].iloc[-1])
+            locPos = df_tz.index.get_loc(lastBarInBlock)
             curEma = ema200[locPos] if not np.isnan(ema200[locPos]) else None
             curMacdHist = macdhist[locPos] if not np.isnan(macdhist[locPos]) else 0.0
 
-            # Ruptura Alcista (Cierre por encima del High de 15m)
-            if closePx > rangeHigh:
-                if usarEma200 and curEma is not None and closePx < curEma:
+            # Ruptura Alcista confirmada al cierre de la vela de 15m (> rangeHigh)
+            if c15Close > rangeHigh:
+                if usarEma200 and curEma is not None and c15Close < curEma:
+                    blockStart = blockEnd
                     continue
                 if usarImpulseMacd and curMacdHist < 0:
+                    blockStart = blockEnd
                     continue
 
                 breakoutDir = "LARGO"
-                breakoutCandleTs = candleTs
+                breakoutCandleTs = lastBarInBlock
+                breakoutConfirmTs = blockEnd
 
-                # Order Block (5m): última vela bajista (close < open) previa al impulso
-                priorCandles = df_day[df_day.index < candleTs].tail(6)
-                bearishOB = priorCandles[priorCandles["close"] < priorCandles["open"]]
-                if not bearishOB.empty:
-                    obCandle = bearishOB.iloc[-1]
+                # Order Block (5m): última vela bajista (close < open) más cercana DENTRO de la zona
+                zoneCandles = df_day[(df_day.index >= startTs) & (df_day.index < blockEnd)]
+                bearishAll = zoneCandles[zoneCandles["close"] < zoneCandles["open"]]
+                # Priorizar velas bajistas que estén dentro / tocando la zona del rango (low <= rangeHigh)
+                bearishInZone = bearishAll[bearishAll["low"] <= rangeHigh]
+                obPool = bearishInZone if not bearishInZone.empty else bearishAll
+
+                if not obPool.empty:
+                    obCandle = obPool.iloc[-1]
                     obHigh = float(obCandle["high"])
                     obLow = float(obCandle["low"])
                     obCandleTs = obCandle.name
                 else:
                     obHigh = rangeHigh
                     obLow = rangeHigh - (rangeSize * 0.25)
-                    obCandleTs = candleTs
+                    obCandleTs = lastRangeCandleTs
 
-                # Asegurar coherencia geométrica
-                if obHigh < rangeHigh:
-                    obHigh = rangeHigh
                 if obLow >= obHigh:
-                    obLow = obHigh - (rangeSize * 0.25)
+                    obLow = obHigh - max(rangeSize * 0.15, 1e-5)
                 break
 
-            # Ruptura Bajista (Cierre por debajo del Low de 15m)
-            elif closePx < rangeLow:
-                if usarEma200 and curEma is not None and closePx > curEma:
+            # Ruptura Bajista confirmada al cierre de la vela de 15m (< rangeLow)
+            elif c15Close < rangeLow:
+                if usarEma200 and curEma is not None and c15Close > curEma:
+                    blockStart = blockEnd
                     continue
                 if usarImpulseMacd and curMacdHist > 0:
+                    blockStart = blockEnd
                     continue
 
                 breakoutDir = "CORTO"
-                breakoutCandleTs = candleTs
+                breakoutCandleTs = lastBarInBlock
+                breakoutConfirmTs = blockEnd
 
-                # Order Block (5m): última vela alcista (close > open) previa al impulso
-                priorCandles = df_day[df_day.index < candleTs].tail(6)
-                bullishOB = priorCandles[priorCandles["close"] > priorCandles["open"]]
-                if not bullishOB.empty:
-                    obCandle = bullishOB.iloc[-1]
+                # Order Block (5m): última vela alcista (close > open) más cercana DENTRO de la zona
+                zoneCandles = df_day[(df_day.index >= startTs) & (df_day.index < blockEnd)]
+                bullishAll = zoneCandles[zoneCandles["close"] > zoneCandles["open"]]
+                # Priorizar velas alcistas que estén dentro / tocando la zona del rango (high >= rangeLow)
+                bullishInZone = bullishAll[bullishAll["high"] >= rangeLow]
+                obPool = bullishInZone if not bullishInZone.empty else bullishAll
+
+                if not obPool.empty:
+                    obCandle = obPool.iloc[-1]
                     obHigh = float(obCandle["high"])
                     obLow = float(obCandle["low"])
                     obCandleTs = obCandle.name
                 else:
                     obLow = rangeLow
                     obHigh = rangeLow + (rangeSize * 0.25)
-                    obCandleTs = candleTs
+                    obCandleTs = lastRangeCandleTs
 
-                # Asegurar coherencia geométrica
-                if obLow > rangeLow:
-                    obLow = rangeLow
                 if obHigh <= obLow:
-                    obHigh = obLow + (rangeSize * 0.25)
+                    obHigh = obLow + max(rangeSize * 0.15, 1e-5)
                 break
 
-        if not breakoutDir or breakoutCandleTs is None or obHigh is None or obLow is None:
+            blockStart = blockEnd
+
+        if not breakoutDir or breakoutCandleTs is None or breakoutConfirmTs is None or obHigh is None or obLow is None:
             continue
 
         # Registrar Order Block en la info del rango para la sesión activa
@@ -421,13 +441,13 @@ def calculateBreakoutRangeAndSignals(
                 "direction": breakoutDir,
                 "candleTime": obCandleVal.isoformat(),
                 "candleTimeMs": int(obCandleVal.timestamp() * 1000),
-                "breakoutTime": breakoutCandleTs.isoformat(),
-                "breakoutTimeMs": int(breakoutCandleTs.timestamp() * 1000),
+                "breakoutTime": breakoutConfirmTs.isoformat(),
+                "breakoutTimeMs": int(breakoutConfirmTs.timestamp() * 1000),
                 "status": "ESPERANDO_RETEST"
             }
 
-        # 2. Esperar RETEST al Order Block en las velas posteriores
-        df_retest_window = df_day[(df_day.index > breakoutCandleTs) & (df_day.index <= cutoffTs)]
+        # 2. Esperar RETEST al Order Block en las velas de 5m posteriores al cierre de la vela de 15m
+        df_retest_window = df_day[(df_day.index >= breakoutConfirmTs) & (df_day.index <= cutoffTs)]
         tradeExecuted = False
         entryPx = 0.0
         slPx = 0.0
@@ -980,6 +1000,14 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
     # 2. Si no hay posición abierta y operar=1, evaluar nuevas señales de Breakout
     if not openTrades and operar:
         if isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
+            return
+
+        # Pausa por día festivo (15:00 CST día previo -> 02:00 CST día posterior). Posiciones abiertas continúan naturalmente.
+        from backend.services.holidayService import isHolidayEntryBlocked
+        isHolBlocked, holDetail = isHolidayEntryBlocked()
+        if isHolBlocked:
+            if shouldLogBreakoutStatus(idCuenta, symbol, 300.0):
+                logger.info(f"🗓️ [BREAKOUT] [{symbol}] {holDetail}. Apertura omitida.")
             return
 
         if isBreakoutOrderInCooldown(idCuenta, symbol):

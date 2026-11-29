@@ -281,6 +281,8 @@ async def main():
     api_tz = pytz.utc
     lastResetDate = datetime.now(api_tz).date()
     _last_hourly_stockprices_sync = None
+    _last_agg_cutoffs: Dict[str, datetime] = {}
+    _agg_bg_task: Optional[asyncio.Task] = None
     
     while True:
         try:
@@ -352,6 +354,37 @@ async def main():
             results = await asyncio.gather(*tasks, return_exceptions=True)
             elapsed = time.time() - round_start
             total_inserted = sum(r.get("inserted", 0) for r in results if isinstance(r, dict))
+
+            # --- Consolidación automática de velas cerradas (5min, 15min, 30min, 1h, 4h, 1d) ---
+            try:
+                from dataSymbol.candleAggregator import (
+                    TARGET_TIMEFRAMES,
+                    get_closed_cutoff,
+                    sync_recent_closed_candles,
+                )
+                now_after_round = datetime.now(TIMEZONE_LOCAL)
+                due_tfs: List[str] = []
+                for tf in TARGET_TIMEFRAMES:
+                    cut_tf = get_closed_cutoff(now_after_round, tf)
+                    if _last_agg_cutoffs.get(tf) != cut_tf:
+                        due_tfs.append(tf)
+
+                if due_tfs and (_agg_bg_task is None or _agg_bg_task.done()):
+                    sym_names = [s.get("symbol") for s in symbols if isinstance(s, dict) and s.get("symbol")]
+                    for tf in due_tfs:
+                        _last_agg_cutoffs[tf] = get_closed_cutoff(now_after_round, tf)
+
+                    async def _run_candle_agg(tfs_to_run, syms_to_run, ref_dt):
+                        try:
+                            t_agg = time.time()
+                            stats = await asyncio.to_thread(sync_recent_closed_candles, ref_dt, tfs_to_run, syms_to_run)
+                            logger.info(f"🕯️ Velas cerradas consolidadas {tfs_to_run} en {time.time() - t_agg:.1f}s -> {stats}")
+                        except Exception as ex_agg:
+                            logger.error(f"⚠️ Error consolidando velas cerradas {tfs_to_run}: {ex_agg}")
+
+                    _agg_bg_task = asyncio.create_task(_run_candle_agg(due_tfs, sym_names, now_after_round))
+            except Exception as ex_sched_agg:
+                logger.error(f"⚠️ Error programando consolidación de velas cerradas: {ex_sched_agg}")
 
             sleepSeconds, nextTime = seconds_until_next_1min(datetime.now(TIMEZONE_LOCAL))
             statusStr = f"MetaTrader5 Local ({MAX_WORKERS} hilos)" if DATA_SOURCE == "forex" else limiter.getStatus()

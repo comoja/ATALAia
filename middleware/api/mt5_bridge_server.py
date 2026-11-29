@@ -4,6 +4,7 @@ Expone la API de MT5 a través de HTTP JSON en localhost:8005 para que
 el Python nativo de Linux pueda consultar tasas, órdenes y cuenta.
 """
 import sys
+import time
 import json
 import logging
 import threading
@@ -21,6 +22,51 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("MT5Bridge")
 
 mt5_lock = threading.Lock()
+_cached_server_offset = 7200
+_cached_server_offset_ts = 0.0
+_SERVER_OFFSET_TTL_SEC = 300.0
+
+
+def get_mt5_server_offset_locked(requested_symbol=None):
+    """
+    Calcula el desfase horario real (segundos respecto a UTC) del servidor MT5.
+    Usa símbolos 24/7 (cripto) como referencia prioritaria y exige que el tick sea
+    fresco (residuo <= 10 min de una hora entera y dentro de [-12h, +14h]), evitando
+    que un tick congelado de viernes/festivo o mercado cerrado desplace el historial.
+    Debe invocarse con `mt5_lock` adquirido.
+    """
+    global _cached_server_offset, _cached_server_offset_ts
+    now_mono = time.time()
+    if _cached_server_offset_ts > 0 and (now_mono - _cached_server_offset_ts) < _SERVER_OFFSET_TTL_SEC:
+        return _cached_server_offset
+
+    now_utc_ts = datetime.now(pytz.utc).timestamp()
+    candidates = ["Bitcoin", "Ethereum", "BTCUSD", "ETHUSD"]
+    if requested_symbol and requested_symbol not in candidates:
+        candidates.append(requested_symbol)
+    if "EURUSD" not in candidates:
+        candidates.append("EURUSD")
+
+    for sym in candidates:
+        try:
+            mt5.symbol_select(sym, True)
+            t = mt5.symbol_info_tick(sym)
+            if not t or not t.time:
+                continue
+            diff = float(t.time) - now_utc_ts
+            # El offset horario real de cualquier servidor MT5 está en [-12h, +14h]
+            if diff < -12 * 3600 or diff > 14 * 3600:
+                continue
+            rounded = int(round(diff / 3600.0) * 3600)
+            # Solo confiar si el tick realmente ocurrió en los últimos ~10 minutos
+            if abs(diff - rounded) <= 600.0:
+                _cached_server_offset = rounded
+                _cached_server_offset_ts = now_mono
+                return _cached_server_offset
+        except Exception:
+            continue
+
+    return _cached_server_offset
 
 TIMEFRAME_MAP = {}
 if mt5:
@@ -119,16 +165,9 @@ class MT5Handler(BaseHTTPRequestHandler):
                 self._send_json({"error": "Symbol is required"}, 400)
                 return
 
-            server_offset = 7200
             with mt5_lock:
+                server_offset = get_mt5_server_offset_locked(symbol)
                 mt5.symbol_select(symbol, True)
-                try:
-                    t = mt5.symbol_info_tick(symbol)
-                    if t and t.time:
-                        diff = t.time - datetime.now(pytz.utc).timestamp()
-                        server_offset = int(round(diff / 3600.0) * 3600)
-                except Exception:
-                    pass
 
                 mt5_tf = TIMEFRAME_MAP.get(interval, mt5.TIMEFRAME_M5)
                 rates = None
@@ -159,16 +198,11 @@ class MT5Handler(BaseHTTPRequestHandler):
                 return
 
             with mt5_lock:
+                server_offset = get_mt5_server_offset_locked(symbol)
                 mt5.symbol_select(symbol, True)
                 t = mt5.symbol_info_tick(symbol)
 
             if t:
-                server_offset = 7200
-                try:
-                    diff = t.time - datetime.now(pytz.utc).timestamp()
-                    server_offset = int(round(diff / 3600.0) * 3600)
-                except Exception:
-                    pass
                 self._send_json({
                     "symbol": symbol,
                     "bid": float(t.bid),

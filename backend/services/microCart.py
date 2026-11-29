@@ -1978,6 +1978,14 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                 logger.info(f"⏸️ [CART] [{symbol}] En ventana de cierre de fin de semana. Apertura omitida.")
             return
 
+        # 4c. Comprobar pausa de días festivos (desde 15:00 CST del día anterior hasta 02:00 CST del día posterior)
+        from backend.services.holidayService import isHolidayEntryBlocked
+        isHolBlocked, holDetail = isHolidayEntryBlocked()
+        if isHolBlocked:
+            if shouldLogStatus(idCuenta, symbol, 300.0):
+                logger.info(f"🗓️ [CART] [{symbol}] {holDetail}. Apertura omitida (posiciones previas continúan naturalmente).")
+            return
+
         candleDt = parseCandleDateTime(latestSig.get("datetime") or latestSig.get("date"))
         if checkCartTradeExistsForCandle(dbSession, idCuenta, symbol, candleDt, timeframe):
             logger.info(

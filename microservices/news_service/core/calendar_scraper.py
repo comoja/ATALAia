@@ -154,6 +154,30 @@ def sync_forexfactory_calendar() -> int:
                             """,
                             (clean_ts, currency, impact_std, title, forecast, previous, summary, "ForexFactory")
                         )
+                        econ_id = cursor.lastrowid
+                        # 3. Registrar también en la tabla `anuncios` para la barra deslizante BMV del día
+                        try:
+                            imp_color = "#dc2626" if impact_std == "HIGH" else ("#ea580c" if impact_std == "MEDIUM" else "#16a34a")
+                            day_str = clean_ts[:10]
+                            hhmm = clean_ts[11:16] if len(clean_ts) >= 16 else "00:00"
+                            extras = []
+                            if forecast and str(forecast).strip() not in ("", "None", "N/D"):
+                                extras.append(f"Est: {str(forecast).strip()}")
+                            if previous and str(previous).strip() not in ("", "None", "N/D"):
+                                extras.append(f"Prev: {str(previous).strip()}")
+                            extra_txt = f" ({' | '.join(extras)})" if extras else ""
+                            ann_msg = f"[{currency}] {hhmm} CST · {title}{extra_txt}"
+                            if len(ann_msg) > 200:
+                                ann_msg = ann_msg[:199].rstrip() + "…"
+                            cursor.execute(
+                                """
+                                INSERT IGNORE INTO anuncios (fechaInicio, fechaFin, mensaje, usuario, impacto, sourceKey)
+                                VALUES (%s, %s, %s, 'automatico', %s, %s)
+                                """,
+                                (f"{day_str} 00:00:00", f"{day_str} 23:59:59", ann_msg, imp_color, f"ECON:{econ_id}")
+                            )
+                        except Exception:
+                            pass
                 except Exception:
                     pass
 

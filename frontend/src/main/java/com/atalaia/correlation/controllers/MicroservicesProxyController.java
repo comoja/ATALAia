@@ -1,5 +1,6 @@
 package com.atalaia.correlation.controllers;
 
+import com.atalaia.correlation.beans.SecurityBean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -8,6 +9,7 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
 import java.net.URI;
 import java.util.Enumeration;
 
@@ -22,7 +24,28 @@ public class MicroservicesProxyController {
     @Value("${news.service.url:http://127.0.0.1:8007}")
     private String newsServiceUrl;
 
+    @Value("${backend.service.url:http://127.0.0.1:8004}")
+    private String backendServiceUrl;
+
     private final RestTemplate restTemplate = new RestTemplate();
+
+    @RequestMapping(value = "/backend/**", method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.DELETE, RequestMethod.OPTIONS})
+    public ResponseEntity<String> proxyBackend(
+            HttpServletRequest request,
+            HttpMethod method,
+            @RequestBody(required = false) String body) {
+        String uri = request.getRequestURI() != null ? request.getRequestURI() : "";
+        if (uri.contains("/anuncios") && (method == HttpMethod.POST || method == HttpMethod.DELETE)) {
+            HttpSession session = request.getSession(false);
+            SecurityBean sec = (session != null) ? (SecurityBean) session.getAttribute("securityBean") : null;
+            if (sec == null || !sec.isAdmin()) {
+                HttpHeaders errHeaders = new HttpHeaders();
+                errHeaders.setContentType(MediaType.APPLICATION_JSON);
+                return new ResponseEntity<>("{\"detail\":\"Solo el rol Administrador puede crear o eliminar anuncios.\"}", errHeaders, HttpStatus.FORBIDDEN);
+            }
+        }
+        return forwardRequest(request, method, body, backendServiceUrl, "/api/proxy/backend");
+    }
 
     @RequestMapping(value = "/forecast/**", method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.OPTIONS})
     public ResponseEntity<String> proxyForecast(

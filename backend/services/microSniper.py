@@ -316,7 +316,13 @@ def fetchSniperCandlesHistory(symbol: str, timeframe: str = "15min", days: int =
     try:
         conn = db.connection().connection
         tfLower = timeframe.lower().strip()
-        tfMap = {"15min": "15min", "15m": "15min", "5min": "5min", "5m": "5min", "1h": "1h", "1min": "1min", "1m": "1min", "1d": "1D"}
+        tfMap = {
+            "1min": "1min", "1m": "1min",
+            "5min": "5min", "5m": "5min",
+            "15min": "15min", "15m": "15min",
+            "30min": "30min", "30m": "30min",
+            "1h": "1h", "4h": "4h", "1d": "1d",
+        }
         targetTf = tfMap.get(tfLower, "15min")
         dtStart = datetime.now() - timedelta(days=max(30, days))
 
@@ -348,7 +354,13 @@ def fetchSniperCandlesHistory(symbol: str, timeframe: str = "15min", days: int =
                     dfRecent = dfRecent.drop_duplicates(subset=["timestamp"], keep="first").set_index("timestamp")
                     for c in ["close", "high", "low", "open", "volume"]:
                         dfRecent[c] = pd.to_numeric(dfRecent[c], errors="coerce")
-                    ruleMap = {"15min": "15min", "15m": "15min", "5min": "5min", "5m": "5min", "1h": "1h", "1d": "1D"}
+                    ruleMap = {
+                        "1min": "1min", "1m": "1min",
+                        "5min": "5min", "5m": "5min",
+                        "15min": "15min", "15m": "15min",
+                        "30min": "30min", "30m": "30min",
+                        "1h": "1h", "4h": "4h", "1d": "1D",
+                    }
                     rule = ruleMap.get(tfLower, "15min")
                     dfRecentRes = dfRecent.resample(rule).agg({
                         "close": "last", "high": "max", "low": "min", "open": "first", "volume": "sum"
@@ -388,7 +400,13 @@ def fetchSniperCandlesHistory(symbol: str, timeframe: str = "15min", days: int =
         dfFb = dfFb.drop_duplicates(subset=["timestamp"], keep="first").set_index("timestamp")
         for c in ["close", "high", "low", "open", "volume"]:
             dfFb[c] = pd.to_numeric(dfFb[c], errors="coerce")
-        ruleMap = {"15min": "15min", "15m": "15min", "5min": "5min", "5m": "5min", "1h": "1h", "1d": "1D"}
+        ruleMap = {
+            "1min": "1min", "1m": "1min",
+            "5min": "5min", "5m": "5min",
+            "15min": "15min", "15m": "15min",
+            "30min": "30min", "30m": "30min",
+            "1h": "1h", "4h": "4h", "1d": "1D",
+        }
         rule = ruleMap.get(tfLower, "15min")
         dfRes = dfFb.resample(rule).agg({
             "close": "last", "high": "max", "low": "min", "open": "first", "volume": "sum"
@@ -967,6 +985,14 @@ def evaluateSingleSniper(dbSession, sniperRecord: Dict[str, Any], botInstance: S
             return
 
         if isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
+            return
+
+        # Pausa por día festivo (15:00 CST día previo -> 02:00 CST día posterior). Posiciones abiertas continúan naturalmente.
+        from backend.services.holidayService import isHolidayEntryBlocked
+        isHolBlocked, holDetail = isHolidayEntryBlocked()
+        if isHolBlocked:
+            if shouldLogStatus(idCuenta, symbol, 300.0):
+                logger.info(f"🗓️ [SNIPER] [{symbol}] {holDetail}. Apertura omitida.")
             return
 
         if isOrderInCooldown(idCuenta, symbol):

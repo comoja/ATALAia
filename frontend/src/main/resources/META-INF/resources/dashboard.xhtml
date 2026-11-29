@@ -11,6 +11,8 @@
     <ui:define name="title">ATALA.ia - Panel de Control</ui:define>
 
     <ui:define name="head">
+        <!-- Font estilo ticker de puntos LED (Doto Black 900 - BMV/Matrix) fácil de revertir -->
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&amp;display=swap" />
         <style>
             /* Icono vectorial de Balanza (Balance Scale) para el botón de Balance General */
             .pi-balance-scale {
@@ -419,6 +421,8 @@
                 display: flex;
                 flex-direction: column;
                 min-height: 0;
+                min-width: 0;
+                max-width: 100%;
                 height: 100%;
             }
 
@@ -2546,12 +2550,282 @@
                 justify-content: flex-start !important;
                 gap: 8px !important;
                 border-radius: 12px !important;
+                overflow: hidden !important;
+            }
+
+            /* ── Barra Deslizante de Información tipo BMV (a la derecha de los iconos de pestaña) ── */
+            .atalaia-bmv-ticker-slot {
+                flex: 1 1 0% !important;
+                width: 0 !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                height: 36px !important;
+                margin: 0 0 0 8px !important;
+                padding: 0 !important;
+                list-style: none !important;
+                border: none !important;
+                background: transparent !important;
+                display: flex !important;
+                align-items: center !important;
+                float: none !important;
+                top: 0 !important;
+                overflow: hidden !important;
+            }
+
+            .atalaia-bmv-ticker-bar {
+                display: flex;
+                align-items: center;
+                width: 100%;
+                min-width: 0;
+                height: 36px;
+                background: var(--bg-surface, #ffffff);
+                border: 1px solid var(--border-soft, #cbd5e1);
+                border-radius: 8px;
+                overflow: hidden;
+                box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+                box-sizing: border-box;
+            }
+
+            .atalaia-bmv-badge {
+                flex-shrink: 0;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                height: 100%;
+                padding: 0 9px;
+                background: var(--bg-raised, #f1f5f9);
+                border-right: 1px solid var(--border-soft, #cbd5e1);
+                color: #334155;
+                font-size: 0.72rem;
+                font-weight: 800;
+                letter-spacing: 0.6px;
+                text-transform: uppercase;
+                user-select: none;
+            }
+
+            .atalaia-bmv-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: #16a34a;
+                display: inline-block;
+            }
+
+            .atalaia-bmv-viewport {
+                flex: 1 1 0%;
+                width: 0;
+                min-width: 0;
+                height: 100%;
+                overflow: hidden;
+                position: relative;
+            }
+
+            .atalaia-bmv-track {
+                position: absolute;
+                left: 0;
+                top: 50%;
+                display: inline-flex;
+                align-items: center;
+                white-space: nowrap;
+                will-change: transform;
+                animation: atalaiaBmvMarquee var(--bmv-duration, 28s) linear infinite;
+            }
+
+            .atalaia-bmv-ticker-bar:hover .atalaia-bmv-track {
+                animation-play-state: paused;
+            }
+
+            @keyframes atalaiaBmvMarquee {
+                0% {
+                    transform: translate3d(0%, -50%, 0);
+                }
+
+                100% {
+                    transform: translate3d(-50%, -50%, 0);
+                }
+            }
+
+            .atalaia-bmv-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                margin-right: 44px;
+                font-family: 'Doto', 'Courier New', monospace;
+                font-size: 1.22rem !important;
+                line-height: 1.05;
+                font-weight: 900;
+                letter-spacing: 0.8px;
+                text-transform: uppercase;
+                cursor: default;
+            }
+
+            .atalaia-bmv-swatch {
+                display: inline-block;
+                width: 11px;
+                height: 11px;
+                border-radius: 2px;
+                flex-shrink: 0;
+            }
+
+            .atalaia-bmv-flag {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 30px;
+                height: 20px;
+                border-radius: 3px;
+                border: 1px solid rgba(15, 23, 42, 0.22);
+                overflow: hidden;
+                flex-shrink: 0;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+                vertical-align: middle;
+            }
+
+            #annRecentList .atalaia-bmv-flag {
+                width: 22px;
+                height: 15px;
+            }
+
+            .atalaia-bmv-flag svg {
+                width: 100% !important;
+                height: 100% !important;
+                display: block !important;
+            }
+
+            .atalaia-bmv-add-btn {
+                flex-shrink: 0;
+                height: 100%;
+                width: 30px;
+                border: none;
+                border-left: 1px solid var(--border-soft, #cbd5e1);
+                background: var(--bg-raised, #f1f5f9);
+                color: #475569;
+                font-size: 1rem;
+                font-weight: 900;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: background 0.15s ease, color 0.15s ease;
+            }
+
+            .atalaia-bmv-add-btn:hover {
+                background: #2563eb;
+                color: #ffffff;
+            }
+
+            @media (max-width: 768px) {
+
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav {
+                    height: 46px !important;
+                    min-height: 46px !important;
+                    max-height: 46px !important;
+                    flex-wrap: nowrap !important;
+                    padding: 0 6px !important;
+                    gap: 4px !important;
+                    overflow: hidden !important;
+                }
+
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
+                    flex-shrink: 0 !important;
+                }
+
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
+                    padding: 0 5px !important;
+                }
+
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategyRatiosWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategyCartWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategySniperWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
+                    width: 24px !important;
+                    height: 22px !important;
+                }
+
+                .atalaia-bmv-ticker-slot {
+                    flex: 1 1 0% !important;
+                    width: 0 !important;
+                    min-width: 0 !important;
+                    margin: 0 0 0 4px !important;
+                    height: 34px !important;
+                }
+
+                .atalaia-bmv-ticker-bar {
+                    height: 34px !important;
+                }
+
+                .atalaia-bmv-item {
+                    font-size: 1.20rem !important;
+                }
+                .atalaia-bmv-flag {
+                    width: 27px;
+                    height: 18px;
+                }
+                .atalaia-bmv-add-btn {
+                    width: 26px !important;
+                }
+            }
+
+            body.device-mobile #strategyRatiosWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategyCartWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategySniperWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav {
+                height: 46px !important;
+                min-height: 46px !important;
+                max-height: 46px !important;
+                flex-wrap: nowrap !important;
+                padding: 0 6px !important;
+                gap: 4px !important;
+                overflow: hidden !important;
+            }
+
+            body.device-mobile .atalaia-bmv-ticker-slot {
+                flex: 1 1 0% !important;
+                width: 0 !important;
+                min-width: 0 !important;
+                margin: 0 0 0 4px !important;
+                height: 34px !important;
+            }
+
+            body.device-mobile .atalaia-bmv-ticker-bar {
+                height: 34px !important;
+            }
+
+            body.device-mobile .atalaia-bmv-item {
+                font-size: 1.20rem !important;
+            }
+
+            body.device-mobile .atalaia-bmv-flag {
+                width: 27px;
+                height: 18px;
             }
 
             #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
             #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
             #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
             #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
+                flex-shrink: 0 !important;
                 height: 36px !important;
                 min-height: 36px !important;
                 max-height: 36px !important;
@@ -4388,8 +4662,512 @@
             })();
 
             window.attachBalanceButtonsToTabs = function () {
-                // Balance General Global ahora reside de forma permanente en strategySelectorBar
+                if (typeof window.attachBmvTickerToTabs === 'function') {
+                    window.attachBmvTickerToTabs();
+                }
             };
+
+            // =========================================================================
+            // BARRA DESLIZANTE DE ANUNCIOS TIPO BMV (Festivos, Calendario, Manuales)
+            // =========================================================================
+            (function () {
+                var CTX_PATH = '#{request.contextPath}';
+                var CURRENT_USER = '#{securityBean.username}';
+                var IS_ADMIN = ('#{securityBean.admin}' === 'true');
+                var API_BASE = CTX_PATH + '/api/proxy/backend/api/v1/anuncios';
+
+                var _anunciosCache = [];
+                var _anunciosLoaded = false;
+                var _fetching = false;
+
+                function escapeHtml(str) {
+                    return String(str || '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;');
+                }
+
+                function getTextColorForImpact(hex) {
+                    var c = String(hex || '').toLowerCase();
+                    if (c === '#dc2626' || c === '#ef4444') return '#991b1b'; // Alto impacto (Rojo oscuro profundo)
+                    if (c === '#ea580c' || c === '#f97316') return '#f97316'; // Mediano impacto (Naranja más bajo/claro)
+                    return '#15803d'; // Bajo impacto (Verde intenso)
+                }
+
+                // Banderas SVG vectoriales nítidas + ícono ONU/Globo para ALL (funcionan en todos los SO sin depender de emojis)
+                var FLAG_SVGS = {
+                    ALL: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#009edb"/><circle cx="10.5" cy="6.6" r="4.1" fill="none" stroke="#ffffff" stroke-width="0.9"/><ellipse cx="10.5" cy="6.6" rx="2.0" ry="4.1" fill="none" stroke="#ffffff" stroke-width="0.75"/><line x1="6.4" y1="6.6" x2="14.6" y2="6.6" stroke="#ffffff" stroke-width="0.75"/><line x1="7.3" y1="4.4" x2="13.7" y2="4.4" stroke="#ffffff" stroke-width="0.6"/><line x1="7.3" y1="8.8" x2="13.7" y2="8.8" stroke="#ffffff" stroke-width="0.6"/><path d="M5.4,9.2 C6.2,11.6 8.2,12.5 10.5,12.5 C12.8,12.5 14.8,11.6 15.6,9.2" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round"/></svg>',
+                    US: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#b91c1c"/><rect y="2" width="21" height="2" fill="#fff"/><rect y="6" width="21" height="2" fill="#fff"/><rect y="10" width="21" height="2" fill="#fff"/><rect width="9" height="8" fill="#1e3a8a"/><circle cx="2.2" cy="2" r="0.6" fill="#fff"/><circle cx="4.5" cy="2" r="0.6" fill="#fff"/><circle cx="6.8" cy="2" r="0.6" fill="#fff"/><circle cx="3.3" cy="4" r="0.6" fill="#fff"/><circle cx="5.7" cy="4" r="0.6" fill="#fff"/><circle cx="2.2" cy="6" r="0.6" fill="#fff"/><circle cx="4.5" cy="6" r="0.6" fill="#fff"/><circle cx="6.8" cy="6" r="0.6" fill="#fff"/></svg>',
+                    MX: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="7" height="14" fill="#006847"/><rect x="7" width="7" height="14" fill="#ffffff"/><rect x="14" width="7" height="14" fill="#ce1126"/><circle cx="10.5" cy="7" r="1.8" fill="#8b5a2b"/></svg>',
+                    EU: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#003399"/><circle cx="10.5" cy="3.2" r="0.65" fill="#ffcc00"/><circle cx="13.2" cy="4.2" r="0.65" fill="#ffcc00"/><circle cx="14.3" cy="7" r="0.65" fill="#ffcc00"/><circle cx="13.2" cy="9.8" r="0.65" fill="#ffcc00"/><circle cx="10.5" cy="10.8" r="0.65" fill="#ffcc00"/><circle cx="7.8" cy="9.8" r="0.65" fill="#ffcc00"/><circle cx="6.7" cy="7" r="0.65" fill="#ffcc00"/><circle cx="7.8" cy="4.2" r="0.65" fill="#ffcc00"/></svg>',
+                    GB: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#012169"/><path d="M0,0 L21,14 M21,0 L0,14" stroke="#fff" stroke-width="2.6"/><path d="M0,0 L21,14 M21,0 L0,14" stroke="#c8102e" stroke-width="1.2"/><path d="M10.5,0 V14 M0,7 H21" stroke="#fff" stroke-width="4.2"/><path d="M10.5,0 V14 M0,7 H21" stroke="#c8102e" stroke-width="2.4"/></svg>',
+                    CA: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#ffffff"/><rect width="5.2" height="14" fill="#d80621"/><rect x="15.8" width="5.2" height="14" fill="#d80621"/><path d="M10.5,3 L11.5,6 L13.5,5.5 L12.2,7.8 L13.2,9 L11,8.8 L11,11 L10,11 L10,8.8 L7.8,9 L8.8,7.8 L7.5,5.5 L9.5,6 Z" fill="#d80621"/></svg>',
+                    JP: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#ffffff"/><circle cx="10.5" cy="7" r="4" fill="#bc002d"/></svg>',
+                    AU: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#00008b"/><rect width="10" height="7" fill="#012169"/><path d="M0,0 L10,7 M10,0 L0,7" stroke="#fff" stroke-width="1.2"/><path d="M5,0 V7 M0,3.5 H10" stroke="#fff" stroke-width="2"/><path d="M5,0 V7 M0,3.5 H10" stroke="#c8102e" stroke-width="1.1"/><circle cx="5" cy="10.5" r="1.2" fill="#fff"/><circle cx="15.5" cy="3.5" r="0.8" fill="#fff"/><circle cx="17.8" cy="6" r="0.8" fill="#fff"/><circle cx="15.5" cy="10.5" r="0.9" fill="#fff"/><circle cx="13.5" cy="6.8" r="0.7" fill="#fff"/></svg>',
+                    NZ: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#00247d"/><rect width="10" height="7" fill="#012169"/><path d="M0,0 L10,7 M10,0 L0,7" stroke="#fff" stroke-width="1.2"/><path d="M5,0 V7 M0,3.5 H10" stroke="#fff" stroke-width="2"/><path d="M5,0 V7 M0,3.5 H10" stroke="#c8102e" stroke-width="1.1"/><circle cx="15.5" cy="3.2" r="0.9" fill="#cc142b" stroke="#fff" stroke-width="0.3"/><circle cx="18" cy="5.8" r="0.8" fill="#cc142b" stroke="#fff" stroke-width="0.3"/><circle cx="15.5" cy="10.8" r="1" fill="#cc142b" stroke="#fff" stroke-width="0.3"/><circle cx="13.3" cy="6.3" r="0.8" fill="#cc142b" stroke="#fff" stroke-width="0.3"/></svg>',
+                    CH: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#d52b1e"/><rect x="9" y="3" width="3" height="8" fill="#ffffff"/><rect x="6.5" y="5.5" width="8" height="3" fill="#ffffff"/></svg>',
+                    CN: '<svg viewBox="0 0 21 14" xmlns="http://www.w3.org/2000/svg"><rect width="21" height="14" fill="#de2910"/><circle cx="4.2" cy="4.2" r="1.7" fill="#ffde00"/><circle cx="7.4" cy="2.1" r="0.55" fill="#ffde00"/><circle cx="8.4" cy="3.8" r="0.55" fill="#ffde00"/><circle cx="8.3" cy="5.8" r="0.55" fill="#ffde00"/><circle cx="7.1" cy="7.2" r="0.55" fill="#ffde00"/></svg>'
+                };
+
+                var CCY_TO_PAIS = {
+                    USD: 'US', EUR: 'EU', GBP: 'GB', JPY: 'JP', CAD: 'CA',
+                    AUD: 'AU', NZD: 'NZ', CHF: 'CH', MXN: 'MX', CNY: 'CN', CNH: 'CN'
+                };
+                var MX_SYMBOLS = {
+                    AC:1, ALSEA:1, AMX:1, ASUR:1, BBAJIO:1, BIMBO:1, CEMEX:1, CUERVO:1,
+                    FEMSA:1, GAP:1, GCC:1, GFNORTE:1, GMEXICO:1, GRUMA:1, KIMBER:1, KOF:1,
+                    LIVEPOL:1, MEGACABLE:1, OMA:1, ORBIA:1, PENOLES:1, PINFRA:1, TLEVISA:1,
+                    VESTA:1, VOLAR:1, WALMEX:1, EWW:1
+                };
+                var US_SYMBOLS = {
+                    SPX500:1, NAS100:1, US30:1, SPY:1, EWW:1, APPLE:1, AMAZON:1, AMD:1,
+                    GOOGLE:1, MSFT:1, NVIDIA:1, TESLA:1, QCOMM:1, COFFEE:1, CORN:1,
+                    XAUUSD:1, XAGUSD:1, XAGUSD01:1, XTIUSD:1, XBRUSD:1,
+                    BTCUSD:1, BITCOIN:1, ETHEREUM:1, ETHUSD:1, ASUR:1, VOLAR:1
+                };
+
+                function getCountriesForSymbol(sym) {
+                    var res = {};
+                    var raw = String(sym || '').trim().toUpperCase();
+                    if (!raw) return res;
+                    var clean = raw.replace(/[^A-Z0-9]/g, '');
+                    if (raw.indexOf('/') !== -1) {
+                        var parts = raw.split('/');
+                        for (var i = 0; i < parts.length; i++) {
+                            var p = parts[i].trim();
+                            if (CCY_TO_PAIS[p]) res[CCY_TO_PAIS[p]] = true;
+                        }
+                    } else if (clean.length === 6) {
+                        var c1 = clean.substring(0, 3);
+                        var c2 = clean.substring(3, 6);
+                        if (CCY_TO_PAIS[c1]) res[CCY_TO_PAIS[c1]] = true;
+                        if (CCY_TO_PAIS[c2]) res[CCY_TO_PAIS[c2]] = true;
+                    }
+                    if (MX_SYMBOLS[clean]) res['MX'] = true;
+                    if (US_SYMBOLS[clean]) res['US'] = true;
+                    return res;
+                }
+
+                function getActiveSymbolsForWrapper(wrapperId) {
+                    var syms = [];
+                    var selectors = [];
+                    if (wrapperId === 'strategyRatiosWrapper') {
+                        selectors = ["[id$='activePairA']", "[id$='activePairB']"];
+                    } else if (wrapperId === 'strategyCartWrapper') {
+                        selectors = ["[id$='activeCartPair']"];
+                    } else if (wrapperId === 'strategySniperWrapper') {
+                        selectors = ["[id$='activeSniperPair']"];
+                    } else if (wrapperId === 'strategyBreakoutWrapper') {
+                        selectors = ["[id$='activeBreakoutPair']"];
+                    }
+                    for (var i = 0; i < selectors.length; i++) {
+                        var el = document.querySelector(selectors[i]);
+                        if (el && el.value && String(el.value).trim()) {
+                            syms.push(String(el.value).trim());
+                        }
+                    }
+                    return syms;
+                }
+
+                function filterAnunciosForWrapper(items, wrapperId) {
+                    if (!items || items.length === 0) return [];
+                    var activeSyms = getActiveSymbolsForWrapper(wrapperId);
+                    if (activeSyms.length === 0) return items;
+
+                    var allowedCountries = {};
+                    var cleanSyms = [];
+                    for (var i = 0; i < activeSyms.length; i++) {
+                        var cMap = getCountriesForSymbol(activeSyms[i]);
+                        for (var k in cMap) {
+                            if (cMap.hasOwnProperty(k)) allowedCountries[k] = true;
+                        }
+                        var upperSym = activeSyms[i].toUpperCase();
+                        cleanSyms.push(upperSym);
+                        var stripped = upperSym.replace(/[^A-Z0-9]/g, '');
+                        if (stripped && stripped !== upperSym) cleanSyms.push(stripped);
+                    }
+
+                    var filtered = [];
+                    for (var j = 0; j < items.length; j++) {
+                        var it = items[j];
+                        var pais = String(it.pais || '').trim().toUpperCase();
+                        // Anuncios sin nacionalidad o globales (ALL) siempre aplican
+                        if (!pais || pais === 'ALL') {
+                            filtered.push(it);
+                            continue;
+                        }
+                        if (allowedCountries[pais]) {
+                            filtered.push(it);
+                            continue;
+                        }
+                        // También mostrar si menciona explícitamente alguno de los símbolos en pantalla
+                        var msgUp = String(it.mensaje || '').toUpperCase();
+                        var matchedSym = false;
+                        for (var s = 0; s < cleanSyms.length; s++) {
+                            if (cleanSyms[s].length >= 2 && msgUp.indexOf(cleanSyms[s]) !== -1) {
+                                matchedSym = true;
+                                break;
+                            }
+                        }
+                        if (matchedSym) {
+                            filtered.push(it);
+                        }
+                    }
+                    return filtered;
+                }
+
+                function getFlagHtml(paisCode) {
+                    var code = String(paisCode || '').trim().toUpperCase();
+                    if (!code || !FLAG_SVGS[code]) return '';
+                    var label = (code === 'ALL') ? 'Global (Todos)' : code;
+                    return '<span class="atalaia-bmv-flag" title="' + escapeHtml(label) + '">' + FLAG_SVGS[code] + '</span>';
+                }
+
+                function buildItemsHtml(items) {
+                    if (!items || items.length === 0) {
+                        return '';
+                    }
+                    var chunks = [];
+                    for (var i = 0; i < items.length; i++) {
+                        var it = items[i];
+                        var impColor = it.impacto || '#16a34a';
+                        var txtColor = getTextColorForImpact(impColor);
+                        var flagHtml = getFlagHtml(it.pais);
+                        var msgUpper = String(it.mensaje || '').toUpperCase();
+                        var tip = 'Vigencia: ' + (it.fechaInicio || '') + ' a ' + (it.fechaFin || '') + ' | Autor: ' + (it.usuario || 'automatico') + (it.pais ? (' | País: ' + it.pais) : '');
+                        chunks.push(
+                            '<span class="atalaia-bmv-item" style="color: ' + txtColor + ';" title="' + escapeHtml(tip) + '">' +
+                            '<span class="atalaia-bmv-swatch" style="background: ' + escapeHtml(impColor) + ';"></span>' +
+                            flagHtml +
+                            '<span>' + escapeHtml(msgUpper) + '</span>' +
+                            '</span>'
+                        );
+                    }
+                    return chunks.join('');
+                }
+
+                function computeDurationSec(items) {
+                    if (!items || items.length === 0) return 24;
+                    var totalChars = 0;
+                    for (var i = 0; i < items.length; i++) {
+                        totalChars += String(items[i].mensaje || '').length + 14;
+                    }
+                    // ~9.5 caracteres/segundo: punto medio fluido entre 7.5 (lento) y 11 (rápido)
+                    return Math.max(20, Math.min(200, Math.round(totalChars / 9.5)));
+                }
+
+                function renderTickerIntoSlot(slot, wrapperId) {
+                    if (!slot) return;
+                    var items = filterAnunciosForWrapper(_anunciosCache || [], wrapperId);
+                    var singleHtml = buildItemsHtml(items);
+                    // Si no hay avisos relevantes para el par/pares en pantalla, dejar completamente vacío
+                    var trackHtml = singleHtml ? (singleHtml + singleHtml) : '';
+                    var durSec = computeDurationSec(items);
+
+                    var hasHigh = items.some(function (x) { return String(x.impacto || '').toLowerCase() === '#dc2626'; });
+                    var hasMed = items.some(function (x) { return String(x.impacto || '').toLowerCase() === '#ea580c'; });
+                    var dotColor = hasHigh ? '#dc2626' : (hasMed ? '#ea580c' : '#16a34a');
+
+                    var trackEl = slot.querySelector('.atalaia-bmv-track');
+                    var dotEl = slot.querySelector('.atalaia-bmv-dot');
+                    if (dotEl) {
+                        dotEl.style.background = dotColor;
+                    }
+                    if (trackEl) {
+                        var fp = (wrapperId || '') + '|' + getActiveSymbolsForWrapper(wrapperId).join(',') + '|' + JSON.stringify(items);
+                        if (trackEl.getAttribute('data-fp') !== fp) {
+                            trackEl.setAttribute('data-fp', fp);
+                            trackEl.style.setProperty('--bmv-duration', durSec + 's');
+                            trackEl.innerHTML = trackHtml;
+                        }
+                    }
+                }
+
+                function createTickerSlotElement() {
+                    var li = document.createElement('li');
+                    li.className = 'atalaia-bmv-ticker-slot';
+                    li.setAttribute('role', 'presentation');
+
+                    var btnHtml = IS_ADMIN ?
+                        '<button type="button" class="atalaia-bmv-add-btn" title="Agregar o administrar anuncios (Solo Administrador)">+</button>' : '';
+
+                    li.innerHTML =
+                        '<div class="atalaia-bmv-ticker-bar">' +
+                        '<div class="atalaia-bmv-viewport">' +
+                        '<div class="atalaia-bmv-track"></div>' +
+                        '</div>' +
+                        btnHtml +
+                        '</div>';
+
+                    var addBtn = li.querySelector('.atalaia-bmv-add-btn');
+                    if (addBtn) {
+                        addBtn.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openAnunciosModal();
+                        });
+                    }
+                    return li;
+                }
+
+                window.attachBmvTickerToTabs = function () {
+                    var wrapperIds = [
+                        'strategyRatiosWrapper',
+                        'strategyCartWrapper',
+                        'strategySniperWrapper',
+                        'strategyBreakoutWrapper'
+                    ];
+                    for (var i = 0; i < wrapperIds.length; i++) {
+                        var wrap = document.getElementById(wrapperIds[i]);
+                        if (!wrap) continue;
+                        var tabView = wrap.querySelector('.ui-tabs');
+                        if (!tabView) continue;
+                        var nav = null;
+                        for (var c = 0; c < tabView.children.length; c++) {
+                            if (tabView.children[c].classList && tabView.children[c].classList.contains('ui-tabs-nav')) {
+                                nav = tabView.children[c];
+                                break;
+                            }
+                        }
+                        if (!nav) continue;
+                        var slot = null;
+                        for (var k = 0; k < nav.children.length; k++) {
+                            if (nav.children[k].classList && nav.children[k].classList.contains('atalaia-bmv-ticker-slot')) {
+                                slot = nav.children[k];
+                                break;
+                            }
+                        }
+                        if (!slot) {
+                            slot = createTickerSlotElement();
+                            nav.appendChild(slot);
+                        }
+                        renderTickerIntoSlot(slot, wrapperIds[i]);
+                    }
+                };
+
+                function fetchAnunciosVigentes(force) {
+                    if (_fetching && !force) return;
+                    _fetching = true;
+                    fetch(API_BASE + '/vigentes', { credentials: 'same-origin', cache: 'no-store' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (data) {
+                            if (data && Array.isArray(data.anuncios)) {
+                                _anunciosCache = data.anuncios;
+                                _anunciosLoaded = true;
+                                window.attachBmvTickerToTabs();
+                            }
+                        })
+                        .catch(function () { })
+                        .finally(function () { _fetching = false; });
+                }
+                window.refreshBmvAnuncios = function () { fetchAnunciosVigentes(true); };
+
+                // ── Modal compacto para crear / administrar anuncios manuales ──
+                function pad2(n) { return (n < 10 ? '0' : '') + n; }
+                function toLocalInputValue(d) {
+                    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+                        'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+                }
+
+                function ensureAnunciosModal() {
+                    var existing = document.getElementById('atalaiaAnunciosModal');
+                    if (existing) return existing;
+
+                    var overlay = document.createElement('div');
+                    overlay.id = 'atalaiaAnunciosModal';
+                    overlay.style.cssText = 'display:none; position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.58); align-items:center; justify-content:center; padding:16px;';
+                    overlay.innerHTML =
+                        '<div style="background:#ffffff; border-radius:12px; width:100%; max-width:560px; max-height:88vh; display:flex; flex-direction:column; box-shadow:0 20px 45px rgba(15,23,42,0.35); overflow:hidden; font-family:inherit;">' +
+                        '<div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; background:#0f172a; color:#f8fafc;">' +
+                        '<span style="font-weight:800; font-size:1rem;">📡 Anuncios de Barra BMV</span>' +
+                        '<button type="button" id="btnCloseAnunciosModal" style="background:transparent; border:none; color:#94a3b8; font-size:1.3rem; cursor:pointer; line-height:1;">&times;</button>' +
+                        '</div>' +
+                        '<div style="padding:14px 16px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">' +
+                        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">' +
+                        '<div>' +
+                        '<label style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:4px;">Fecha y Hora Inicio</label>' +
+                        '<input id="annFechaInicio" type="datetime-local" style="width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.85rem;" />' +
+                        '</div>' +
+                        '<div>' +
+                        '<label style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:4px;">Fecha y Hora Fin</label>' +
+                        '<input id="annFechaFin" type="datetime-local" style="width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.85rem;" />' +
+                        '</div>' +
+                        '</div>' +
+                        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">' +
+                        '<div>' +
+                        '<label style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:4px;">Nivel de Impacto (Color)</label>' +
+                        '<select id="annImpacto" style="width:100%; box-sizing:border-box; padding:7px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.85rem; font-weight:700;">' +
+                        '<option value="#16a34a" style="color:#16a34a;">🟢 Bajo Impacto (Verde)</option>' +
+                        '<option value="#ea580c" style="color:#ea580c;">🟠 Mediano Impacto (Naranja)</option>' +
+                        '<option value="#dc2626" style="color:#dc2626;">🔴 Alto Impacto (Rojo)</option>' +
+                        '</select>' +
+                        '</div>' +
+                        '<div>' +
+                        '<label style="display:block; font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:4px;">Bandera / País (Opcional)</label>' +
+                        '<select id="annPais" style="width:100%; box-sizing:border-box; padding:7px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.85rem; font-weight:600;">' +
+                        '<option value="">— Sin bandera —</option>' +
+                        '<option value="ALL">Global / Todos (ALL - ONU)</option>' +
+                        '<option value="US">Estados Unidos (US)</option>' +
+                        '<option value="MX">México (MX)</option>' +
+                        '<option value="EU">Unión Europea (EU)</option>' +
+                        '<option value="GB">Reino Unido (GB)</option>' +
+                        '<option value="CA">Canadá (CA)</option>' +
+                        '<option value="JP">Japón (JP)</option>' +
+                        '<option value="AU">Australia (AU)</option>' +
+                        '<option value="NZ">Nueva Zelanda (NZ)</option>' +
+                        '<option value="CH">Suiza (CH)</option>' +
+                        '<option value="CN">China (CN)</option>' +
+                        '</select>' +
+                        '</div>' +
+                        '</div>' +
+                        '<div>' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
+                        '<label style="font-size:0.78rem; font-weight:700; color:#334155;">Mensaje (máx. 200 caracteres)</label>' +
+                        '<span id="annCharCount" style="font-size:0.72rem; color:#64748b; font-weight:700;">0 / 200</span>' +
+                        '</div>' +
+                        '<textarea id="annMensaje" maxlength="200" rows="2" placeholder="Ej. Se añadió emisora NVDA a monitoreo BREAKOUT..." style="width:100%; box-sizing:border-box; padding:7px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:0.85rem; resize:none;"></textarea>' +
+                        '</div>' +
+                        '<div id="annStatusMsg" style="font-size:0.80rem; font-weight:700; min-height:16px;"></div>' +
+                        '<div style="display:flex; justify-content:flex-end; gap:8px;">' +
+                        '<button type="button" id="btnCancelAnuncio" style="padding:6px 12px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; font-weight:700; cursor:pointer;">Cerrar</button>' +
+                        '<button type="button" id="btnSaveAnuncio" style="padding:6px 14px; border:none; background:#2563eb; color:#ffffff; border-radius:6px; font-weight:800; cursor:pointer;">Guardar Anuncio</button>' +
+                        '</div>' +
+                        '<div style="border-top:1px solid #e2e8f0; padding-top:10px; margin-top:4px;">' +
+                        '<div style="font-size:0.78rem; font-weight:800; color:#475569; margin-bottom:6px;">Anuncios Vigentes y Próximos</div>' +
+                        '<div id="annRecentList" style="max-height:185px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; font-size:0.78rem;"></div>' +
+                        '</div>' +
+                        '</div>' +
+                        '</div>';
+
+                    document.body.appendChild(overlay);
+
+                    function closeModal() { overlay.style.display = 'none'; }
+                    overlay.querySelector('#btnCloseAnunciosModal').addEventListener('click', closeModal);
+                    overlay.querySelector('#btnCancelAnuncio').addEventListener('click', closeModal);
+                    overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeModal(); });
+
+                    var msgInput = overlay.querySelector('#annMensaje');
+                    var charCount = overlay.querySelector('#annCharCount');
+                    msgInput.addEventListener('input', function () {
+                        charCount.textContent = (msgInput.value || '').length + ' / 200';
+                    });
+
+                    overlay.querySelector('#btnSaveAnuncio').addEventListener('click', function () {
+                        var statusEl = overlay.querySelector('#annStatusMsg');
+                        var fi = overlay.querySelector('#annFechaInicio').value;
+                        var ff = overlay.querySelector('#annFechaFin').value;
+                        var imp = overlay.querySelector('#annImpacto').value;
+                        var paisSel = overlay.querySelector('#annPais') ? overlay.querySelector('#annPais').value : '';
+                        var msg = (msgInput.value || '').trim();
+                        if (!fi || !ff || !msg) {
+                            statusEl.style.color = '#dc2626';
+                            statusEl.textContent = 'Completa fecha inicio, fecha fin y mensaje.';
+                            return;
+                        }
+                        statusEl.style.color = '#0284c7';
+                        statusEl.textContent = 'Guardando...';
+                        fetch(API_BASE, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                fechaInicio: fi.replace('T', ' ') + ':00',
+                                fechaFin: ff.replace('T', ' ') + ':00',
+                                mensaje: msg,
+                                usuario: CURRENT_USER || 'usuario',
+                                impacto: imp,
+                                pais: paisSel || null
+                            })
+                        })
+                            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); })
+                            .then(function (res) {
+                                if (res.ok && res.data && res.data.status === 'success') {
+                                    statusEl.style.color = '#16a34a';
+                                    statusEl.textContent = 'Anuncio guardado y publicado en la barra.';
+                                    msgInput.value = '';
+                                    charCount.textContent = '0 / 200';
+                                    fetchAnunciosVigentes(true);
+                                    loadAnunciosListInModal(overlay);
+                                } else {
+                                    statusEl.style.color = '#dc2626';
+                                    statusEl.textContent = (res.data && res.data.detail) ? res.data.detail : 'Error al guardar anuncio.';
+                                }
+                            })
+                            .catch(function () {
+                                statusEl.style.color = '#dc2626';
+                                statusEl.textContent = 'Error de conexión con el servidor.';
+                            });
+                    });
+
+                    return overlay;
+                }
+
+                function loadAnunciosListInModal(overlay) {
+                    var listEl = overlay.querySelector('#annRecentList');
+                    if (!listEl) return;
+                    listEl.innerHTML = '<div style="color:#64748b;">Cargando...</div>';
+                    fetch(API_BASE + '?limit=30', { credentials: 'same-origin', cache: 'no-store' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (data) {
+                            var rows = (data && Array.isArray(data.anuncios)) ? data.anuncios : [];
+                            if (rows.length === 0) {
+                                listEl.innerHTML = '<div style="color:#64748b;">Sin anuncios registrados.</div>';
+                                return;
+                            }
+                            listEl.innerHTML = rows.map(function (it) {
+                                var delBtn = IS_ADMIN ?
+                                    '<button type="button" data-del-id="' + it.id + '" style="border:none; background:#fee2e2; color:#b91c1c; border-radius:4px; padding:2px 6px; font-weight:800; cursor:pointer; font-size:0.72rem;" title="Eliminar">✕</button>' : '';
+                                var fHtml = getFlagHtml(it.pais);
+                                return '<div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid #e2e8f0; border-left:4px solid ' + escapeHtml(it.impacto) + '; border-radius:6px; background:#f8fafc;">' +
+                                    '<div style="min-width:0; flex:1;">' +
+                                    '<div style="display:flex; align-items:center; gap:6px; font-weight:700; color:#0f172a; word-break:break-word;">' + fHtml + '<span>' + escapeHtml(it.mensaje) + '</span></div>' +
+                                    '<div style="font-size:0.70rem; color:#64748b; margin-top:2px;">' + escapeHtml(it.fechaInicio.substring(0, 16)) + ' → ' + escapeHtml(it.fechaFin.substring(0, 16)) + ' | Autor: <b>' + escapeHtml(it.usuario) + '</b></div>' +
+                                    '</div>' +
+                                    delBtn +
+                                    '</div>';
+                            }).join('');
+
+                            var delBtns = listEl.querySelectorAll('button[data-del-id]');
+                            for (var d = 0; d < delBtns.length; d++) {
+                                delBtns[d].addEventListener('click', function () {
+                                    var aid = this.getAttribute('data-del-id');
+                                    fetch(API_BASE + '/' + aid, { method: 'DELETE', credentials: 'same-origin' })
+                                        .then(function () {
+                                            fetchAnunciosVigentes(true);
+                                            loadAnunciosListInModal(overlay);
+                                        });
+                                });
+                            }
+                        })
+                        .catch(function () {
+                            listEl.innerHTML = '<div style="color:#dc2626;">Error cargando listado.</div>';
+                        });
+                }
+
+                function openAnunciosModal() {
+                    var overlay = ensureAnunciosModal();
+                    var now = new Date();
+                    var startD = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0);
+                    var endD = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59);
+                    overlay.querySelector('#annFechaInicio').value = toLocalInputValue(startD);
+                    overlay.querySelector('#annFechaFin').value = toLocalInputValue(endD);
+                    overlay.querySelector('#annStatusMsg').textContent = '';
+                    overlay.style.display = 'flex';
+                    loadAnunciosListInModal(overlay);
+                }
+
+                document.addEventListener('DOMContentLoaded', function () {
+                    window.attachBmvTickerToTabs();
+                    fetchAnunciosVigentes(true);
+                });
+                if (window.jQuery) {
+                    jQuery(document).on('pfAjaxComplete', function () {
+                        setTimeout(window.attachBmvTickerToTabs, 50);
+                    });
+                }
+                setInterval(function () { fetchAnunciosVigentes(false); }, 60000);
+            })();
 
             document.addEventListener('DOMContentLoaded', window.attachBalanceButtonsToTabs);
             if (window.jQuery) {

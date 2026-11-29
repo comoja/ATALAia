@@ -3720,11 +3720,19 @@ public class DashboardBean implements Serializable {
     // --- Parámetros de Calibración (Entrada camelCase) ---
     private String selectedPair = "EUR/USD"; // Par A (Numerador)
     private String selectedPair2 = "GBP/USD"; // Par B (Denominador) — ratio sintético A/B
+    private static final java.util.concurrent.ExecutorService DENOM_RETURN_EXECUTOR =
+            java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "atalaia-denom-returns");
+                t.setDaemon(true);
+                return t;
+            });
+
     private Map<String, String> denominatorReturnsMap = new java.util.concurrent.ConcurrentHashMap<>();
     private Map<String, Boolean> denominatorIsPositiveMap = new java.util.concurrent.ConcurrentHashMap<>();
     private Map<String, DenominatorOptimizationDto> denominatorOptimizationsMap = new java.util.concurrent.ConcurrentHashMap<>();
-    private String lastDenominatorsReturnSignature = "";
-    private long lastDenominatorsReturnTime = 0;
+    private volatile String lastDenominatorsReturnSignature = "";
+    private volatile long lastDenominatorsReturnTime = 0;
+    private volatile String inFlightDenominatorsSignature = "";
     private Double amplitude = 1.5;
     private Double freq = 0.05;
     private Double phase = 1.2;
@@ -6048,7 +6056,16 @@ public class DashboardBean implements Serializable {
             if (this.startDate == null) {
                 calculateStartDateFromPeriods();
             }
-            boolean isIntradayTf = (timeframe != null && (timeframe.equalsIgnoreCase("1h") || timeframe.equalsIgnoreCase("4h") || timeframe.equalsIgnoreCase("15min") || timeframe.equalsIgnoreCase("30min") || timeframe.equalsIgnoreCase("5min")));
+            final String fPair = this.selectedPair;
+            final String fTimeframe = (this.timeframe != null ? this.timeframe : "1h");
+            final int fDays = (this.daysBack != null ? this.daysBack : 180);
+            final int fSma = (this.smaPeriodParam != null ? this.smaPeriodParam : 2);
+            final Integer fAccountId = this.selectedAccountId;
+            final Double fCap = getSelectedAccountCapital();
+
+            boolean isIntradayTf = (fTimeframe.equalsIgnoreCase("1h") || fTimeframe.equalsIgnoreCase("4h")
+                    || fTimeframe.equalsIgnoreCase("15min") || fTimeframe.equalsIgnoreCase("30min")
+                    || fTimeframe.equalsIgnoreCase("5min"));
             java.text.SimpleDateFormat sdf = isIntradayTf
                     ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
                     : new java.text.SimpleDateFormat("yyyy-MM-dd");
@@ -6056,72 +6073,101 @@ public class DashboardBean implements Serializable {
             java.util.Date effEndCruces = getEffectiveEndDate();
             String endStr = (effEndCruces != null) ? sdf.format(effEndCruces) : "";
 
-            java.text.SimpleDateFormat sdfSign = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
+            java.text.SimpleDateFormat sdfSign = new java.text.SimpleDateFormat("yyyy-MM-dd HH");
             String signStart = (startDate != null) ? sdfSign.format(startDate) : "";
             String signEnd = (effEndCruces != null) ? sdfSign.format(effEndCruces) : "";
-            String signature = selectedPair + "|" + (timeframe != null ? timeframe : "1h") + "|" + (daysBack != null ? daysBack : 180) + "|" + signStart + "|" + signEnd + "|" + (smaPeriodParam != null ? smaPeriodParam : 2) + "|" + selectedAccountId;
+            final String signature = fPair + "|" + fTimeframe + "|" + fDays + "|" + signStart + "|" + signEnd + "|" + fSma + "|" + fAccountId;
             long now = System.currentTimeMillis();
-            if (!forceRefresh && signature.equals(lastDenominatorsReturnSignature) && (now - lastDenominatorsReturnTime < 10000)) {
+
+            if (!forceRefresh && signature.equals(lastDenominatorsReturnSignature) && (now - lastDenominatorsReturnTime < 120000L)) {
+                return;
+            }
+            if (!forceRefresh && signature.equals(inFlightDenominatorsSignature)) {
                 return;
             }
             lastDenominatorsReturnSignature = signature;
-            lastDenominatorsReturnTime = now;
+            inFlightDenominatorsSignature = signature;
 
-            log.info("Cargando retorno total de denominadores para par base: {}, tf: {}, días: {}", selectedPair, timeframe, daysBack);
-
-            Double curAccCap = getSelectedAccountCapital();
-            String url = String.format(
+            final String url = String.format(
                     "%s/api/v1/cruces-ema/denominators-return/%s?timeframe=%s&days=%d&start_date=%s&end_date=%s&smaPeriod=%d" +
-                    (selectedAccountId != null ? "&idCuenta=" + selectedAccountId : "") +
-                    (curAccCap != null ? "&capital=" + curAccCap : "") +
+                    (fAccountId != null ? "&idCuenta=" + fAccountId : "") +
+                    (fCap != null ? "&capital=" + fCap : "") +
                     "&leverage=100.0",
                     backendUrl,
-                    java.net.URLEncoder.encode(selectedPair, "UTF-8"),
-                    (timeframe != null ? timeframe : "1h"),
-                    (daysBack != null ? daysBack : 180),
-                    startStr, endStr,
-                    (smaPeriodParam != null ? smaPeriodParam : 2));
+                    java.net.URLEncoder.encode(fPair, "UTF-8"),
+                    fTimeframe,
+                    fDays,
+                    java.net.URLEncoder.encode(startStr, "UTF-8"),
+                    java.net.URLEncoder.encode(endStr, "UTF-8"),
+                    fSma);
 
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
-            ObjectMapper mapper = SHARED_MAPPER;
-            String responseStr = restTemplate.getForObject(url, String.class);
-            if (responseStr != null && !responseStr.isEmpty()) {
-                JsonNode root = mapper.readTree(responseStr);
-                if (root.has("returns") && root.get("returns").isObject()) {
-                    JsonNode returnsNode = root.get("returns");
-                    denominatorReturnsMap.clear();
-                    denominatorIsPositiveMap.clear();
-                    java.util.Iterator<Map.Entry<String, JsonNode>> fields = returnsNode.fields();
-                    while (fields.hasNext()) {
-                        Map.Entry<String, JsonNode> entry = fields.next();
-                        String sym = entry.getKey();
-                        JsonNode valNode = entry.getValue();
-                        String fmt = valNode.has("formatted") ? valNode.get("formatted").asText() : "";
-                        boolean isPos = valNode.has("isPositive") ? valNode.get("isPositive").asBoolean() : true;
-                        double retPct = valNode.has("totalReturnPct") ? valNode.get("totalReturnPct").asDouble() : 0.0;
-                        double netProf = valNode.has("netProfit") ? valNode.get("netProfit").asDouble() : 0.0;
-                        if (retPct < 0.0 || netProf < 0.0 || !isPos || fmt.startsWith("-") || "Pérdida".equalsIgnoreCase(fmt)) {
-                            fmt = "Pérdida";
-                            isPos = false;
-                        }
-                        denominatorReturnsMap.put(sym, fmt);
-                        denominatorIsPositiveMap.put(sym, isPos);
+            // Ejecutar en segundo plano para no bloquear el login ni el cambio de par en Sección 1
+            DENOM_RETURN_EXECUTOR.submit(() -> {
+                try {
+                    log.info("[Async] Cargando retorno total de denominadores para par base: {}, tf: {}, días: {}", fPair, fTimeframe, fDays);
+                    String responseStr = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+                    if (responseStr != null && !responseStr.isEmpty()) {
+                        JsonNode root = SHARED_MAPPER.readTree(responseStr);
+                        if (root.has("returns") && root.get("returns").isObject()) {
+                            // Evitar sobrescribir si el usuario ya cambió a otro par más reciente
+                            if (!signature.equals(lastDenominatorsReturnSignature)) {
+                                return;
+                            }
+                            JsonNode returnsNode = root.get("returns");
+                            Map<String, String> newReturns = new java.util.HashMap<>();
+                            Map<String, Boolean> newPos = new java.util.HashMap<>();
+                            Map<String, Double> newPct = new java.util.HashMap<>();
+                            Map<String, Double> newNet = new java.util.HashMap<>();
 
-                        if (availablePairs != null) {
-                            for (RatioSymbolDto dto : availablePairs) {
-                                if (sym.equals(dto.getPairName())) {
-                                    dto.setReturnFormatted(fmt);
-                                    if (valNode.has("totalReturnPct")) dto.setTotalReturnPct(retPct);
-                                    if (valNode.has("netProfit")) dto.setNetProfit(netProf);
+                            java.util.Iterator<Map.Entry<String, JsonNode>> fields = returnsNode.fields();
+                            while (fields.hasNext()) {
+                                Map.Entry<String, JsonNode> entry = fields.next();
+                                String sym = entry.getKey();
+                                JsonNode valNode = entry.getValue();
+                                String fmt = valNode.has("formatted") ? valNode.get("formatted").asText() : "";
+                                boolean isPos = valNode.has("isPositive") ? valNode.get("isPositive").asBoolean() : true;
+                                double retPct = valNode.has("totalReturnPct") ? valNode.get("totalReturnPct").asDouble() : 0.0;
+                                double netProf = valNode.has("netProfit") ? valNode.get("netProfit").asDouble() : 0.0;
+                                if (retPct < 0.0 || netProf < 0.0 || !isPos || fmt.startsWith("-") || "Pérdida".equalsIgnoreCase(fmt)) {
+                                    fmt = "Pérdida";
+                                    isPos = false;
+                                }
+                                newReturns.put(sym, fmt);
+                                newPos.put(sym, isPos);
+                                if (valNode.has("totalReturnPct")) newPct.put(sym, retPct);
+                                if (valNode.has("netProfit")) newNet.put(sym, netProf);
+                            }
+
+                            denominatorReturnsMap.clear();
+                            denominatorReturnsMap.putAll(newReturns);
+                            denominatorIsPositiveMap.clear();
+                            denominatorIsPositiveMap.putAll(newPos);
+
+                            List<RatioSymbolDto> pairsSnapshot = this.availablePairs;
+                            if (pairsSnapshot != null) {
+                                for (RatioSymbolDto dto : pairsSnapshot) {
+                                    String pName = dto.getPairName();
+                                    if (newReturns.containsKey(pName)) {
+                                        dto.setReturnFormatted(newReturns.get(pName));
+                                        if (newPct.containsKey(pName)) dto.setTotalReturnPct(newPct.get(pName));
+                                        if (newNet.containsKey(pName)) dto.setNetProfit(newNet.get(pName));
+                                    }
                                 }
                             }
+                            lastDenominatorsReturnTime = System.currentTimeMillis();
+                            log.info("[Async] Retornos de denominadores cargados exitosamente: {} registros ({})", newReturns.size(), fPair);
                         }
                     }
-                    log.info("Retornos de denominadores cargados exitosamente: {} registros", denominatorReturnsMap.size());
+                } catch (Exception e) {
+                    log.error("[Async] Error al cargar retornos de denominadores para {}: {}", fPair, e.getMessage());
+                } finally {
+                    if (signature.equals(inFlightDenominatorsSignature)) {
+                        inFlightDenominatorsSignature = "";
+                    }
                 }
-            }
+            });
         } catch (Exception e) {
-            log.error("Error al cargar retornos de denominadores: {}", e.getMessage());
+            log.error("Error preparando carga asíncrona de retornos de denominadores: {}", e.getMessage());
         }
     }
 

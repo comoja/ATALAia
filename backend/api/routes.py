@@ -2279,7 +2279,22 @@ async def get_ratio_correlation(
                                     df_res = df_res[~df_res.index.duplicated(keep='last')].sort_index()
                         return df_res.dropna()
 
-                    # 2. Fallback: Si no existe el TM o la solicitud es previa a oct 1, tomar 1min/5min y resamplear en memoria
+                    # 2. Fallback rápido: si se pidió 4h y no existe exacto, resamplear desde 1h antes de escanear 1min/5min
+                    if target_tf == "4h":
+                        sql_1h = """
+                            SELECT timestamp, close as closePrice
+                            FROM candles
+                            WHERE symbol = %s AND timeframe = '1h' AND timestamp >= %s AND timestamp <= %s
+                            ORDER BY timestamp ASC
+                        """
+                        df_1h = pd.read_sql(sql_1h, conn, params=(sym, dt_start.strftime('%Y-%m-%d %H:%M:%S'), dt_end.strftime('%Y-%m-%d %H:%M:%S')))
+                        if not df_1h.empty and len(df_1h) >= 40:
+                            df_1h['timestamp'] = pd.to_datetime(df_1h['timestamp'])
+                            df_1h = df_1h.set_index('timestamp')
+                            df_1h['closePrice'] = pd.to_numeric(df_1h['closePrice'], errors='coerce')
+                            return df_1h.resample("4h").agg({'closePrice': 'last'}).dropna()
+
+                    # 3. Fallback general: Si no existe el TM o la solicitud es previa a oct 1, tomar 1min/5min y resamplear en memoria
                     sql = """
                         SELECT timestamp, close as closePrice
                         FROM candles
@@ -3373,7 +3388,22 @@ async def get_cruces_ema_pair_analysis(
                                     df_res = df_res[~df_res.index.duplicated(keep='last')].sort_index()
                         return df_res.dropna()
 
-                    # 2. Fallback: Si no existe el TM o la solicitud es previa a oct 1, tomar 1min/5min y resamplear en memoria
+                    # 2. Fallback rápido: si se pidió 4h y no existe exacto, resamplear desde 1h antes de escanear 1min/5min
+                    if target_tf == "4h":
+                        sql_1h = """
+                            SELECT timestamp, close as closePrice
+                            FROM candles
+                            WHERE symbol = %s AND timeframe = '1h' AND timestamp >= %s AND timestamp <= %s
+                            ORDER BY timestamp ASC
+                        """
+                        df_1h = pd.read_sql(sql_1h, conn, params=(sym, dt_start.strftime('%Y-%m-%d %H:%M:%S'), dt_end.strftime('%Y-%m-%d %H:%M:%S')))
+                        if not df_1h.empty and len(df_1h) >= 40:
+                            df_1h['timestamp'] = pd.to_datetime(df_1h['timestamp'])
+                            df_1h = df_1h.set_index('timestamp')
+                            df_1h['closePrice'] = pd.to_numeric(df_1h['closePrice'], errors='coerce')
+                            return df_1h.resample("4h").agg({'closePrice': 'last'}).dropna()
+
+                    # 3. Fallback general: Si no existe el TM o la solicitud es previa a oct 1, tomar 1min/5min y resamplear en memoria
                     sql = """
                         SELECT timestamp, close as closePrice
                         FROM candles
@@ -3718,7 +3748,8 @@ async def get_cruces_ema_pair_analysis(
 
 
 _denominators_return_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-DENOMINATORS_CACHE_TTL_SEC = 600  # 10 minutos
+_denominators_return_locks: Dict[str, asyncio.Lock] = {}
+DENOMINATORS_CACHE_TTL_SEC = 900  # 15 minutos
 
 
 @router.get("/cruces-ema/denominators-return/{pairA:path}")
@@ -3736,12 +3767,16 @@ async def get_cruces_ema_denominators_return(
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
     """
-    Calcula de manera paralela el retorno total (porcentaje y monto neto) de todos
-    los denominadores compatibles respecto a un par base (numerador), según la
-    temporalidad y el período especificados.
+    Calcula en lote y fuera del event loop (asyncio.to_thread) el retorno total
+    (porcentaje y monto neto) de todos los denominadores activos respecto a pairA,
+    usando consultas batch de MySQL sin llamadas síncronas bloqueantes a MT5.
     """
     pairA = unquote(pairA)
-    # Normalizar fechas para evitar desalineación de segundos/minutos en el cache key
+    if start_date:
+        start_date = unquote(unquote(str(start_date))).strip()
+    if end_date:
+        end_date = unquote(unquote(str(end_date))).strip()
+
     norm_start = start_date[:13] if len(start_date) >= 13 else start_date
     norm_end = end_date[:13] if len(end_date) >= 13 else end_date
     cache_key = f"{pairA}|{timeframe}|{days}|{norm_start}|{norm_end}|{smaPeriod}|{sigmaWindow}|{idCuenta}|{capital}|{leverage}"
@@ -3752,76 +3787,356 @@ async def get_cruces_ema_denominators_return(
             logger.info(f"Retornando cache en memoria para denominadores de {pairA} ({timeframe}, {days}d)")
             return cached_val
 
-    try:
-        # 1. Obtener todos los pares activos excepto el numerador
-        pares_activos = db.query(RatioSymbol).filter(RatioSymbol.Activo == 1).all()
-        denominadores = [p.symbol for p in pares_activos if p.symbol != pairA]
+    lock = _denominators_return_locks.setdefault(cache_key, asyncio.Lock())
+    async with lock:
+        now_ts = time.time()
+        if cache_key in _denominators_return_cache:
+            cached_ts, cached_val = _denominators_return_cache[cache_key]
+            if now_ts - cached_ts < DENOMINATORS_CACHE_TTL_SEC:
+                return cached_val
 
-        async def run_pair_bt(sym_b: str):
-            try:
-                res = await get_cruces_ema_pair_analysis(
-                    pairA=pairA,
-                    pairB=sym_b,
-                    timeframe=timeframe,
-                    days=days,
-                    start_date=start_date,
-                    end_date=end_date,
-                    idCuenta=idCuenta,
-                    capital=capital,
-                    leverage=leverage,
-                    smaPeriod=smaPeriod,
-                    sigmaWindow=sigmaWindow,
-                    isBacktest=False
+        def _compute_batch_sync() -> Dict[str, Any]:
+            import pymysql
+            import pandas as pd
+            from backend.database.models import SessionLocal, UserRatio
+
+            tf_lower = str(timeframe or "1h").lower().strip()
+            is_intraday = tf_lower in ["1min", "1m", "5min", "5m", "15min", "15m", "30min", "30m", "1h", "4h"]
+            tf_map = {
+                "1min": "1min", "1m": "1min",
+                "5min": "5min", "5m": "5min",
+                "15min": "15min", "15m": "15min",
+                "30min": "30min", "30m": "30min",
+                "1h": "1h", "4h": "4h", "1d": "1d"
+            }
+            target_tf = tf_map.get(tf_lower, "1h")
+
+            # Fecha fin
+            if end_date:
+                try:
+                    dt_end = pd.to_datetime(end_date).tz_localize(None)
+                    if len(str(end_date).strip()) <= 10 or (dt_end.hour == 0 and dt_end.minute == 0 and dt_end.second == 0):
+                        now_dt = datetime.now()
+                        dt_end = (now_dt + timedelta(minutes=5)) if dt_end.date() >= now_dt.date() else dt_end.replace(hour=23, minute=59, second=59)
+                except Exception:
+                    dt_end = datetime.now()
+            else:
+                dt_end = datetime.now()
+
+            hrs_per_c = 1.0
+            if "4h" in tf_lower: hrs_per_c = 4.0
+            elif "15min" in tf_lower or "15m" in tf_lower: hrs_per_c = 0.25
+            elif "30min" in tf_lower or "30m" in tf_lower: hrs_per_c = 0.5
+            elif "5min" in tf_lower or "5m" in tf_lower: hrs_per_c = 1.0 / 12.0
+            elif "1d" in tf_lower or "1day" in tf_lower: hrs_per_c = 24.0
+
+            hrs = int((days if days else 120) * (4 if "4h" in tf_lower else 1))
+            dt_start = dt_end - timedelta(hours=hrs + 120)
+            dt_start_slice = dt_end - timedelta(hours=hrs)
+
+            # 1. Metadatos de cuenta, símbolos y ratios guardados en UNA sola sesión
+            account_capital = float(capital) if capital and capital > 0 else 10000.0
+            allocation_pct = 3.0
+            sym_meta: Dict[str, Dict[str, Any]] = {}
+            saved_ratios: Dict[str, Any] = {}
+            denominadores: List[str] = []
+
+            with SessionLocal() as s_db:
+                pares_activos = s_db.query(RatioSymbol).filter(RatioSymbol.Activo == 1).all()
+                denominadores = [p.symbol for p in pares_activos if p.symbol != pairA]
+
+                if idCuenta:
+                    row_c = s_db.execute(
+                        text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc"),
+                        {"idc": idCuenta}
+                    ).fetchone()
+                    if row_c:
+                        if row_c[0] is not None and float(row_c[0]) > 0:
+                            account_capital = float(row_c[0])
+                        if row_c[1] is not None and float(row_c[1]) > 0:
+                            allocation_pct = float(row_c[1])
+
+                for r in s_db.execute(text("SELECT symbol, min_lots, margen, pip, quote_currency FROM symbols")).fetchall():
+                    clean_s = str(r[0]).upper().replace("/", "")
+                    sym_meta[clean_s] = {
+                        "min_lots": float(r[1]) if r[1] is not None else 1000.0,
+                        "margen": float(r[2]) if r[2] is not None else 1.0,
+                        "pip": float(r[3]) if r[3] is not None else 0.0001,
+                        "quote": str(r[4]) if r[4] is not None else "USD",
+                    }
+
+                q_ur = s_db.query(UserRatio).filter(
+                    (UserRatio.numerador == pairA) | (UserRatio.denominador == pairA),
+                    (UserRatio.borrado == False) | (UserRatio.borrado == None)
                 )
-                cb = res.get("signalBacktest", {}).get("combined", {})
-                ret_pct = float(cb.get("totalReturnPct", 0.0) or 0.0)
-                net_profit = float(cb.get("netProfit", 0.0) or 0.0)
-                if ret_pct < 0 or net_profit < 0:
-                    formatted = "Pérdida"
-                    is_pos = False
-                elif ret_pct > 0:
-                    formatted = f"+{ret_pct:,.2f}%"
-                    is_pos = True
+                if idCuenta:
+                    q_ur = q_ur.filter(UserRatio.idCuenta == idCuenta)
+                for ur in q_ur.order_by(UserRatio.id.asc()).all():
+                    other = ur.denominador if ur.numerador == pairA else ur.numerador
+                    saved_ratios[other] = ur
+
+            all_symbols = [pairA] + denominadores
+            symbol_dfs: Dict[str, pd.DataFrame] = {}
+
+            # 2. Carga BATCH de velas en una sola conexión MySQL (agregación server-side de 1min -> target_tf)
+            conn = pymysql.connect(host="127.0.0.1", user="root", password="M1x&J34ny", database="atalaia")
+            try:
+                cur = conn.cursor()
+                placeholders = ",".join(["%s"] * len(all_symbols))
+                dt_start_str = dt_start.strftime("%Y-%m-%d %H:%M:%S")
+                dt_end_str = dt_end.strftime("%Y-%m-%d %H:%M:%S")
+
+                if is_intraday:
+                    bucket_sec_map = {
+                        "1min": 60, "5min": 300, "15min": 900,
+                        "30min": 1800, "1h": 3600, "4h": 14400, "1d": 86400
+                    }
+                    b_sec = bucket_sec_map.get(target_tf, 3600)
+
+                    # 2a. Lectura directa de velas consolidadas de `target_tf` (generadas automáticamente por dataSymbol)
+                    if target_tf != "1min":
+                        sql_exact = f"""
+                            SELECT symbol, timestamp, close
+                            FROM candles
+                            WHERE symbol IN ({placeholders}) AND timeframe = %s AND timestamp >= %s AND timestamp <= %s
+                            ORDER BY symbol ASC, timestamp ASC
+                        """
+                        cur.execute(sql_exact, tuple(all_symbols) + (target_tf, dt_start_str, dt_end_str))
+                        exact_rows = cur.fetchall()
+                        if exact_rows:
+                            df_ex = pd.DataFrame(exact_rows, columns=["symbol", "timestamp", "closePrice"])
+                            df_ex["timestamp"] = pd.to_datetime(df_ex["timestamp"])
+                            df_ex["closePrice"] = pd.to_numeric(df_ex["closePrice"], errors="coerce")
+                            for sym, g in df_ex.groupby("symbol", sort=False):
+                                d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                                if not d.empty:
+                                    symbol_dfs[sym] = d
+
+                    # 2b. Complementar solo el último bloque en curso con `1min` (o todos si target_tf == '1min')
+                    if b_sec >= 86400:
+                        bucket_expr = "CAST(DATE(timestamp) AS DATETIME)"
+                    else:
+                        bucket_expr = f"DATE_ADD(CAST(DATE(timestamp) AS DATETIME), INTERVAL FLOOR(TIME_TO_SEC(TIME(timestamp)) / {b_sec}) * {b_sec} SECOND)"
+
+                    if target_tf == "1min":
+                        recent_1m_start = dt_start_str
+                        syms_need_1m = list(all_symbols)
+                    else:
+                        # Solo escanear 1min del tramo final para incorporar la vela en formación
+                        tail_window_dt = max(dt_start, dt_end - timedelta(seconds=b_sec * 2))
+                        recent_1m_start = tail_window_dt.strftime("%Y-%m-%d %H:%M:%S")
+                        syms_need_1m = list(all_symbols)
+
+                    if syms_need_1m:
+                        ph_1m = ",".join(["%s"] * len(syms_need_1m))
+                        sql_1m_bucket = f"""
+                            SELECT symbol,
+                                   {bucket_expr} AS ts_bucket,
+                                   CAST(SUBSTRING_INDEX(GROUP_CONCAT(close ORDER BY timestamp DESC SEPARATOR ','), ',', 1) AS DOUBLE) AS closePrice
+                            FROM candles
+                            WHERE symbol IN ({ph_1m}) AND timeframe = '1min' AND timestamp >= %s AND timestamp <= %s
+                            GROUP BY symbol, ts_bucket
+                            ORDER BY symbol ASC, ts_bucket ASC
+                        """
+                        cur.execute(sql_1m_bucket, tuple(syms_need_1m) + (recent_1m_start, dt_end_str))
+                        m1_rows = cur.fetchall()
+                        if m1_rows:
+                            df_m1 = pd.DataFrame(m1_rows, columns=["symbol", "timestamp", "closePrice"])
+                            df_m1["timestamp"] = pd.to_datetime(df_m1["timestamp"])
+                            df_m1["closePrice"] = pd.to_numeric(df_m1["closePrice"], errors="coerce")
+                            for sym, g in df_m1.groupby("symbol", sort=False):
+                                d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                                if d.empty:
+                                    continue
+                                if sym in symbol_dfs:
+                                    merged = pd.concat([symbol_dfs[sym], d])
+                                    symbol_dfs[sym] = merged[~merged.index.duplicated(keep="last")].sort_index()
+                                else:
+                                    symbol_dfs[sym] = d
+
+                    # Fallback completo sobre 1min únicamente para símbolos que aún no alcanzaron 15 velas
+                    if target_tf != "1min":
+                        still_missing = [s for s in all_symbols if s not in symbol_dfs or len(symbol_dfs[s]) < 15]
+                        if still_missing:
+                            ph_miss = ",".join(["%s"] * len(still_missing))
+                            sql_miss = f"""
+                                SELECT symbol,
+                                       {bucket_expr} AS ts_bucket,
+                                       CAST(SUBSTRING_INDEX(GROUP_CONCAT(close ORDER BY timestamp DESC SEPARATOR ','), ',', 1) AS DOUBLE) AS closePrice
+                                FROM candles
+                                WHERE symbol IN ({ph_miss}) AND timeframe = '1min' AND timestamp >= %s AND timestamp <= %s
+                                GROUP BY symbol, ts_bucket
+                                ORDER BY symbol ASC, ts_bucket ASC
+                            """
+                            cur.execute(sql_miss, tuple(still_missing) + (dt_start_str, dt_end_str))
+                            miss_rows = cur.fetchall()
+                            if miss_rows:
+                                df_ms = pd.DataFrame(miss_rows, columns=["symbol", "timestamp", "closePrice"])
+                                df_ms["timestamp"] = pd.to_datetime(df_ms["timestamp"])
+                                df_ms["closePrice"] = pd.to_numeric(df_ms["closePrice"], errors="coerce")
+                                for sym, g in df_ms.groupby("symbol", sort=False):
+                                    d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                                    if not d.empty:
+                                        symbol_dfs[sym] = d
+
+                    # Filtrar solo símbolos con suficientes puntos
+                    symbol_dfs = {k: v for k, v in symbol_dfs.items() if len(v) >= 15}
                 else:
-                    formatted = "0.00%"
-                    is_pos = True
-                return sym_b, {
-                    "totalReturnPct": ret_pct,
-                    "netProfit": net_profit,
-                    "formatted": formatted,
-                    "isPositive": is_pos
-                }
-            except Exception as e:
-                logger.warning(f"No se pudo calcular retorno para {pairA} / {sym_b}: {e}")
-                return sym_b, {
-                    "totalReturnPct": 0.0,
-                    "netProfit": 0.0,
-                    "formatted": "0.00%",
-                    "isPositive": True
-                }
+                    sql_sp = f"""
+                        SELECT symbol, priceDate, closePrice
+                        FROM stockprices
+                        WHERE symbol IN ({placeholders})
+                        ORDER BY symbol ASC, priceDate ASC
+                    """
+                    cur.execute(sql_sp, tuple(all_symbols))
+                    sp_rows = cur.fetchall()
+                    if sp_rows:
+                        df_sp = pd.DataFrame(sp_rows, columns=["symbol", "timestamp", "closePrice"])
+                        df_sp["timestamp"] = pd.to_datetime(df_sp["timestamp"])
+                        df_sp["closePrice"] = pd.to_numeric(df_sp["closePrice"], errors="coerce")
+                        resample_rule = "ME" if timeframe in ("1month", "1M") else ("W" if timeframe in ("1week", "1w", "1W") else ("D" if timeframe in ("1d", "1D") else None))
+                        for sym, g in df_sp.groupby("symbol", sort=False):
+                            d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                            if resample_rule:
+                                d = d.resample(resample_rule).agg({"closePrice": "last"}).dropna()
+                            if len(d) >= 15:
+                                symbol_dfs[sym] = d
+                cur.close()
+            finally:
+                conn.close()
 
-        tasks = [run_pair_bt(sym_b) for sym_b in denominadores]
-        completed = await asyncio.gather(*tasks)
+            df_a = symbol_dfs.get(pairA)
+            meta_a = sym_meta.get(pairA.upper().replace("/", ""), {})
+            min_lots_a = meta_a.get("min_lots", 1000.0)
+            margen_a = meta_a.get("margen", 0.25)
+            pip_a = meta_a.get("pip", 0.0001)
+            quote_a = meta_a.get("quote", "USD")
 
-        returns_dict = {sym_b: data for sym_b, data in completed}
+            returns_dict: Dict[str, Any] = {}
+            for sym_b in denominadores:
+                df_b = symbol_dfs.get(sym_b)
+                if df_a is None or df_b is None:
+                    returns_dict[sym_b] = {"totalReturnPct": 0.0, "netProfit": 0.0, "formatted": "0.00%", "isPositive": True}
+                    continue
+                try:
+                    common_idx = df_a.index.intersection(df_b.index)
+                    if len(common_idx) < 15:
+                        returns_dict[sym_b] = {"totalReturnPct": 0.0, "netProfit": 0.0, "formatted": "0.00%", "isPositive": True}
+                        continue
 
-        res = {
-            "status": "success",
-            "pairA": pairA,
-            "timeframe": timeframe,
-            "days": days,
-            "returns": returns_dict
-        }
-        _denominators_return_cache[cache_key] = (now_ts, res)
-        if len(_denominators_return_cache) > 100:
-            exp_keys = [k for k, (ts, _) in _denominators_return_cache.items() if now_ts - ts > DENOMINATORS_CACHE_TTL_SEC]
-            for k in exp_keys:
-                _denominators_return_cache.pop(k, None)
+                    dfa = df_a.loc[common_idx]
+                    dfb = df_b.loc[common_idx]
+                    meta_b = sym_meta.get(sym_b.upper().replace("/", ""), {})
 
-        return res
-    except Exception as e:
-        logger.error(f"Error en get_cruces_ema_denominators_return: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+                    ur = saved_ratios.get(sym_b)
+                    fixedMinA = fixedMaxA = fixedMinB = fixedMaxB = None
+                    effTipoCierre = "Reactivo"
+                    effUmbral = 0.20
+                    effTipoEntrada = "Selectiva"
+                    calib_periods = int(days) if (days and days < 1000) else 180
+                    slice_start = dt_start_slice if is_intraday else None
+
+                    if ur is not None:
+                        if ur.tipoCierre: effTipoCierre = str(ur.tipoCierre)
+                        if ur.umbralDiferencia is not None: effUmbral = float(ur.umbralDiferencia)
+                        if ur.tipoEntrada: effTipoEntrada = str(ur.tipoEntrada)
+                        if ur.periodo: calib_periods = int(ur.periodo)
+                        same_tf = (not ur.Temporalidad) or (str(ur.Temporalidad).strip().lower() == tf_lower)
+                        if same_tf:
+                            if ur.numerador == pairA:
+                                fixedMinA = float(ur.fixedMinA) if ur.fixedMinA is not None else None
+                                fixedMaxA = float(ur.fixedMaxA) if ur.fixedMaxA is not None else None
+                                fixedMinB = float(ur.fixedMinB) if ur.fixedMinB is not None else None
+                                fixedMaxB = float(ur.fixedMaxB) if ur.fixedMaxB is not None else None
+                            else:
+                                fixedMinA = float(ur.fixedMinB) if ur.fixedMinB is not None else None
+                                fixedMaxA = float(ur.fixedMaxB) if ur.fixedMaxB is not None else None
+                                fixedMinB = float(ur.fixedMinA) if ur.fixedMinA is not None else None
+                                fixedMaxB = float(ur.fixedMaxA) if ur.fixedMaxA is not None else None
+
+                    if fixedMinA is None or fixedMaxA is None or fixedMinB is None or fixedMaxB is None:
+                        dt_calib_end = dt_end
+                        dt_calib_start = dt_calib_end - timedelta(hours=int(calib_periods * hrs_per_c))
+                        c_mask = (dfa.index >= dt_calib_start) & (dfa.index <= dt_calib_end)
+                        if c_mask.sum() > 0:
+                            fixedMinA = float(dfa.loc[c_mask, "closePrice"].min())
+                            fixedMaxA = float(dfa.loc[c_mask, "closePrice"].max())
+                            fixedMinB = float(dfb.loc[c_mask, "closePrice"].min())
+                            fixedMaxB = float(dfb.loc[c_mask, "closePrice"].max())
+
+                    cb = cruceEmaEngine.runSignalBacktest(
+                        dfa, dfb,
+                        pairA=pairA, pairB=sym_b,
+                        smaPeriod=smaPeriod,
+                        sigmaWindow=sigmaWindow,
+                        includeBoxes=True,
+                        initialCapital=account_capital,
+                        allocationPct=allocation_pct,
+                        minLotsA=min_lots_a,
+                        minLotsB=meta_b.get("min_lots", 1000.0),
+                        margenPctA=margen_a,
+                        margenPctB=meta_b.get("margen", 1.0),
+                        pipA=pip_a,
+                        pipB=meta_b.get("pip", 0.0001),
+                        quoteA=quote_a,
+                        quoteB=meta_b.get("quote", "USD"),
+                        commissionBps=2.0,
+                        slippageBps=1.0,
+                        cierreDivergencia=True,
+                        tipoEntrada=effTipoEntrada,
+                        tipoCierre=effTipoCierre,
+                        umbralDiferencia=effUmbral,
+                        calibPeriods=calib_periods,
+                        fixedMinA=fixedMinA,
+                        fixedMaxA=fixedMaxA,
+                        fixedMinB=fixedMinB,
+                        fixedMaxB=fixedMaxB,
+                        dtStartSlice=slice_start
+                    )
+                    ret_pct = float(cb.get("totalReturnPct", 0.0) or 0.0)
+                    net_profit = float(cb.get("netProfit", 0.0) or 0.0)
+                    if ret_pct < 0 or net_profit < 0:
+                        formatted = "Pérdida"
+                        is_pos = False
+                    elif ret_pct > 0:
+                        formatted = f"+{ret_pct:,.2f}%"
+                        is_pos = True
+                    else:
+                        formatted = "0.00%"
+                        is_pos = True
+                    returns_dict[sym_b] = {
+                        "totalReturnPct": ret_pct,
+                        "netProfit": net_profit,
+                        "formatted": formatted,
+                        "isPositive": is_pos,
+                    }
+                except Exception as ex_sym:
+                    logger.debug(f"Skip retorno {pairA}/{sym_b}: {ex_sym}")
+                    returns_dict[sym_b] = {"totalReturnPct": 0.0, "netProfit": 0.0, "formatted": "0.00%", "isPositive": True}
+
+            return {
+                "status": "success",
+                "pairA": pairA,
+                "timeframe": timeframe,
+                "days": days,
+                "returns": returns_dict,
+            }
+
+        try:
+            t0 = time.time()
+            res = await asyncio.to_thread(_compute_batch_sync)
+            elapsed = time.time() - t0
+            logger.info(f"Retornos de denominadores batch para {pairA} ({timeframe}, {days}d): {len(res['returns'])} pares en {elapsed:.2f}s")
+            _denominators_return_cache[cache_key] = (time.time(), res)
+            if len(_denominators_return_cache) > 100:
+                now_clean = time.time()
+                exp_keys = [k for k, (ts, _) in _denominators_return_cache.items() if now_clean - ts > DENOMINATORS_CACHE_TTL_SEC]
+                for k in exp_keys:
+                    _denominators_return_cache.pop(k, None)
+            return res
+        except Exception as e:
+            logger.error(f"Error en get_cruces_ema_denominators_return: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/cruces-ema/denominators-optimization/{pairA:path}")
@@ -3882,33 +4197,67 @@ async def get_cruces_ema_denominators_optimization(
 
         max_period = max(periods_list) if periods_list else 360
 
-        # Cargar velas de 5min y remuestrear a 1h para todos los simbolos
+        # Cargar velas directamente en la temporalidad solicitada (generadas por dataSymbol) con fallback a 5min/1min
         def fetch_and_resample_all():
             import pymysql
             conn = pymysql.connect(host="127.0.0.1", user="root", password="M1x&J34ny", database="atalaia")
             try:
+                cur = conn.cursor()
                 dt_end = datetime.now()
                 dt_start = dt_end - timedelta(hours=max_period * 2 + 96)
+                dt_start_str = dt_start.strftime("%Y-%m-%d %H:%M:%S")
+                dt_end_str = dt_end.strftime("%Y-%m-%d %H:%M:%S")
+                tf_map_opt = {
+                    "1min": "1min", "1m": "1min",
+                    "5min": "5min", "5m": "5min",
+                    "15min": "15min", "15m": "15min",
+                    "30min": "30min", "30m": "30min",
+                    "1h": "1h", "4h": "4h", "1d": "1d"
+                }
+                target_tf_opt = tf_map_opt.get(timeframe.lower().strip(), "1h")
                 placeholders = ",".join(["%s"] * len(all_symbols))
-                sql = f"""
-                    SELECT symbol, timestamp, close as closePrice
-                    FROM candles
-                    WHERE symbol IN ({placeholders}) AND timeframe IN ('1min', '5min') AND timestamp >= %s AND timestamp <= %s
-                    ORDER BY timestamp ASC, CASE WHEN timeframe = '1min' THEN 1 ELSE 2 END ASC
-                """
-                params = tuple(all_symbols) + (dt_start.strftime("%Y-%m-%d %H:%M:%S"), dt_end.strftime("%Y-%m-%d %H:%M:%S"))
-                df_raw = pd.read_sql(sql, conn, params=params)
-                if df_raw.empty:
-                    return {}
+
                 res_dict = {}
-                for sym, g in df_raw.groupby("symbol"):
-                    df_sym = g.copy()
-                    df_sym["timestamp"] = pd.to_datetime(df_sym["timestamp"])
-                    df_sym = df_sym.drop_duplicates(subset=["timestamp"], keep="first").set_index("timestamp")
-                    df_sym["closePrice"] = pd.to_numeric(df_sym["closePrice"], errors="coerce")
-                    rule_map = {"1min": "1min", "1m": "1min", "5min": "5min", "5m": "5min", "1h": "1h", "4h": "4h", "15min": "15min", "30min": "30min"}
-                    rule = rule_map.get(timeframe.lower(), "1h")
-                    res_dict[sym] = df_sym.resample(rule).agg({"closePrice": "last"}).dropna()
+                sql_exact = f"""
+                    SELECT symbol, timestamp, close
+                    FROM candles
+                    WHERE symbol IN ({placeholders}) AND timeframe = %s AND timestamp >= %s AND timestamp <= %s
+                    ORDER BY symbol ASC, timestamp ASC
+                """
+                cur.execute(sql_exact, tuple(all_symbols) + (target_tf_opt, dt_start_str, dt_end_str))
+                exact_rows = cur.fetchall()
+                if exact_rows:
+                    df_ex = pd.DataFrame(exact_rows, columns=["symbol", "timestamp", "closePrice"])
+                    df_ex["timestamp"] = pd.to_datetime(df_ex["timestamp"])
+                    df_ex["closePrice"] = pd.to_numeric(df_ex["closePrice"], errors="coerce")
+                    for sym, g in df_ex.groupby("symbol", sort=False):
+                        d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                        if len(d) >= 35:
+                            res_dict[sym] = d
+
+                missing_opt = [s for s in all_symbols if s not in res_dict]
+                if missing_opt:
+                    ph_m = ",".join(["%s"] * len(missing_opt))
+                    sql_fb = f"""
+                        SELECT symbol, timestamp, close
+                        FROM candles
+                        WHERE symbol IN ({ph_m}) AND timeframe = '5min' AND timestamp >= %s AND timestamp <= %s
+                        ORDER BY symbol ASC, timestamp ASC
+                    """
+                    cur.execute(sql_fb, tuple(missing_opt) + (dt_start_str, dt_end_str))
+                    fb_rows = cur.fetchall()
+                    if fb_rows:
+                        df_fb = pd.DataFrame(fb_rows, columns=["symbol", "timestamp", "closePrice"])
+                        df_fb["timestamp"] = pd.to_datetime(df_fb["timestamp"])
+                        df_fb["closePrice"] = pd.to_numeric(df_fb["closePrice"], errors="coerce")
+                        rule_map = {"1min": "1min", "1m": "1min", "5min": "5min", "5m": "5min", "15min": "15min", "30min": "30min", "1h": "1h", "4h": "4h", "1d": "1D"}
+                        rule = rule_map.get(target_tf_opt, "1h")
+                        for sym, g in df_fb.groupby("symbol", sort=False):
+                            d = g[["timestamp", "closePrice"]].dropna().drop_duplicates(subset=["timestamp"], keep="last").set_index("timestamp")
+                            d = d.resample(rule).agg({"closePrice": "last"}).dropna()
+                            if len(d) >= 35:
+                                res_dict[sym] = d
+                cur.close()
                 return res_dict
             finally:
                 conn.close()
@@ -10057,11 +10406,26 @@ async def getBreakoutAnalysis(
             allocPct = base["allocPct"]
             multRiesgoVal = base["multRiesgoVal"]
             adaptiveCfg = base["adaptiveCfg"]
-            calcResult = base["calcResult"]
+            calcResult = dict(base["calcResult"])
             totalBarsCached = base["totalBars"]
             historyList = list(base["historyList"])
             patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
             currentPx = float(patched_px) if (patched_px and patched_px > 0) else base["lastClose"]
+            # Si la última vela viva aún está dentro del rango [rangeStartMs, rangeEndMs), reflejar su high/low real en currentRange
+            if historyList and calcResult.get("currentRange"):
+                cr_copy = dict(calcResult["currentRange"])
+                last_c = historyList[-1]
+                l_ms = last_c.get("timeMs")
+                rs_ms = cr_copy.get("rangeStartMs")
+                re_ms = cr_copy.get("rangeEndMs")
+                if l_ms is not None and rs_ms is not None and re_ms is not None and rs_ms <= l_ms < re_ms:
+                    l_h = float(last_c.get("high") or currentPx)
+                    l_l = float(last_c.get("low") or currentPx)
+                    if l_h > float(cr_copy.get("rangeHigh") or l_h):
+                        cr_copy["rangeHigh"] = round(l_h, 5)
+                    if l_l < float(cr_copy.get("rangeLow") or l_l):
+                        cr_copy["rangeLow"] = round(l_l, 5)
+                    calcResult["currentRange"] = cr_copy
         else:
             # 1. Obtener velas históricas (por defecto 5min para BREAKOUT)
             limitCandles = max(500, min(3500, int(days or 60) * 150))
@@ -10315,6 +10679,92 @@ async def optimizeAllBreakoutEndpoint(
         }
     except Exception as e:
         logger.error(f"Error optimizando universo BREAKOUT: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==============================================================================
+# ANUNCIOS BARRA DESLIZANTE TIPO BMV (Festivos, Calendario Económico, Manuales)
+# ==============================================================================
+
+class AnuncioCreateRequest(BaseModel):
+    fechaInicio: str = Field(..., description="Fecha y hora de inicio (YYYY-MM-DD HH:MM:SS)")
+    fechaFin: str = Field(..., description="Fecha y hora de fin (YYYY-MM-DD HH:MM:SS)")
+    mensaje: str = Field(..., max_length=200, description="Mensaje del anuncio (máximo 200 caracteres)")
+    usuario: Optional[str] = Field("automatico", description="Usuario que inserta el anuncio")
+    impacto: Optional[str] = Field("#16a34a", description="Color o nivel de impacto (BAJO/#16a34a, MEDIO/#ea580c, ALTO/#dc2626)")
+    pais: Optional[str] = Field(None, description="Código de país opcional para bandera (US, MX, EU, GB, CA, JP, AU, NZ, CH, CN)")
+
+
+@router.get("/anuncios/vigentes")
+def getAnunciosVigentesEndpoint():
+    """Devuelve los anuncios vigentes en la fecha y hora actuales para la barra deslizante BMV."""
+    try:
+        from backend.services.anunciosService import getVigentesAnuncios
+        items = getVigentesAnuncios()
+        return {"status": "success", "count": len(items), "anuncios": items}
+    except Exception as e:
+        logger.error(f"Error consultando anuncios vigentes: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/anuncios")
+def listAnunciosEndpoint(limit: int = 80):
+    """Lista los anuncios recientes y próximos para consulta/gestión."""
+    try:
+        from backend.services.anunciosService import listRecentAnuncios
+        items = listRecentAnuncios(limit=limit)
+        return {"status": "success", "count": len(items), "anuncios": items}
+    except Exception as e:
+        logger.error(f"Error listando anuncios: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/anuncios")
+def createAnuncioEndpoint(payload: AnuncioCreateRequest):
+    """Crea un nuevo anuncio manual o automático en la tabla `anuncios`."""
+    try:
+        from backend.services.anunciosService import createAnuncio
+        item = createAnuncio(
+            fechaInicio=payload.fechaInicio,
+            fechaFin=payload.fechaFin,
+            mensaje=payload.mensaje,
+            usuario=payload.usuario or "automatico",
+            impacto=payload.impacto or "#16a34a",
+            pais=payload.pais,
+        )
+        return {"status": "success", "anuncio": item}
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        logger.error(f"Error creando anuncio: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/anuncios/{anuncio_id}")
+def deleteAnuncioEndpoint(anuncio_id: int):
+    """Elimina un anuncio por su ID."""
+    try:
+        from backend.services.anunciosService import deleteAnuncio
+        ok = deleteAnuncio(anuncio_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Anuncio no encontrado")
+        return {"status": "success", "deletedId": anuncio_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error eliminando anuncio #{anuncio_id}: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/anuncios/sync")
+def syncAnunciosEndpoint():
+    """Sincroniza manualmente días festivos y calendario económico hacia la tabla `anuncios`."""
+    try:
+        from backend.services.anunciosService import syncAllAutomaticAnuncios
+        stats = syncAllAutomaticAnuncios()
+        return {"status": "success", **stats}
+    except Exception as e:
+        logger.error(f"Error sincronizando anuncios automáticos: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

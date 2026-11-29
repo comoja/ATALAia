@@ -3106,6 +3106,14 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
             )
             return
 
+        # Pausa por día festivo (15:00 CST día previo -> 02:00 CST día posterior):
+        # No abrir nuevas posiciones; las posiciones ya abiertas siguen su curso y cierres naturales.
+        from backend.services.holidayService import isHolidayEntryBlocked
+        isHolBlocked, holDetail = isHolidayEntryBlocked()
+        if isHolBlocked:
+            logger.info(f"🗓️ [{accHeader}] {holDetail}. Se omiten nuevas entradas (posiciones vigentes avanzan naturalmente).")
+            return
+
         # REGLA SELECTIVA DE ENTRADAS: Si hay operaciones abiertas del mismo ciclo, validar selectividad (solo si tipoEntrada es Selectiva)
         tipoEntrada = str(ratioRecord.get("tipoEntrada", "Selectiva")).strip().capitalize()
         if tipoEntrada == "Selectiva" and regularTrades:

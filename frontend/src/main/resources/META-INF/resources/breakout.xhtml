@@ -1764,10 +1764,25 @@
                         var yLow = yScale.getPixelForValue(Number(rangeObj.rangeLow));
                         var tStart = (rangeObj.rangeStartMs !== undefined && rangeObj.rangeStartMs !== null) ? Number(rangeObj.rangeStartMs) : parseBreakoutDateMs(rangeObj.rangeStart);
                         var tEnd = (rangeObj.rangeEndMs !== undefined && rangeObj.rangeEndMs !== null) ? Number(rangeObj.rangeEndMs) : parseBreakoutDateMs(rangeObj.rangeEnd);
+                        var tLastRangeCandle = (rangeObj.lastRangeCandleMs !== undefined && rangeObj.lastRangeCandleMs !== null) ? Number(rangeObj.lastRangeCandleMs) : null;
                         var tCutoff = (rangeObj.cutoffTimeMs !== undefined && rangeObj.cutoffTimeMs !== null) ? Number(rangeObj.cutoffTimeMs) : parseBreakoutDateMs(rangeObj.cutoffTime);
 
-                        var xStart = tStart ? xScale.getPixelForValue(tStart) : null;
-                        var xEnd = tEnd ? xScale.getPixelForValue(tEnd) : null;
+                        // Paso de vela en ms (ej. 5 min = 300000 ms) para alinear visualmente la caja del rango
+                        // exactamente sobre las velas incluidas [tStart, tEnd) sin invadir la primera vela post-rango (tEnd)
+                        var candleStepMs = 300000;
+                        if (pricePoints && pricePoints.length > 1) {
+                            var stepDiff = Number(pricePoints[pricePoints.length - 1].x) - Number(pricePoints[pricePoints.length - 2].x);
+                            if (stepDiff >= 60000 && stepDiff <= 3600000) candleStepMs = stepDiff;
+                        }
+                        var halfStepMs = candleStepMs / 2;
+                        var visualRangeStartTs = tStart ? (tStart - halfStepMs) : null;
+                        var visualRangeEndTs = tLastRangeCandle ? (tLastRangeCandle + halfStepMs) : (tEnd ? (tEnd - halfStepMs) : null);
+                        if (visualRangeStartTs && visualRangeEndTs && visualRangeEndTs <= visualRangeStartTs) {
+                            visualRangeEndTs = tEnd;
+                        }
+
+                        var xStart = visualRangeStartTs ? xScale.getPixelForValue(visualRangeStartTs) : null;
+                        var xEnd = visualRangeEndTs ? xScale.getPixelForValue(visualRangeEndTs) : null;
                         var xCutoff = tCutoff ? xScale.getPixelForValue(tCutoff) : null;
 
                         ctx.save();
@@ -1890,13 +1905,14 @@
                                 var obTop = Math.min(obYTop, obYBot);
                                 var obH = Math.max(3, Math.abs(obYBot - obYTop));
 
-                                // Inicio del Order Block: vela del Order Block o momento de ruptura
+                                // Inicio del Order Block (5m): vela exacta del Order Block dentro de la zona
                                 var obStartTs = (rangeObj.orderBlock.candleTimeMs !== undefined && rangeObj.orderBlock.candleTimeMs !== null) ? Number(rangeObj.orderBlock.candleTimeMs) :
                                     (rangeObj.orderBlock.candleTime ? parseBreakoutDateMs(rangeObj.orderBlock.candleTime) :
                                         ((rangeObj.orderBlock.breakoutTimeMs !== undefined && rangeObj.orderBlock.breakoutTimeMs !== null) ? Number(rangeObj.orderBlock.breakoutTimeMs) :
-                                            (rangeObj.orderBlock.breakoutTime ? parseBreakoutDateMs(rangeObj.orderBlock.breakoutTime) : (rangeObj.rangeEndMs || parseBreakoutDateMs(rangeObj.rangeEnd)))));
+                                            (rangeObj.orderBlock.breakoutTime ? parseBreakoutDateMs(rangeObj.orderBlock.breakoutTime) : tEnd)));
+                                var visualObStartTs = obStartTs ? (obStartTs - halfStepMs) : visualRangeEndTs;
 
-                                var obXStart = obStartTs ? xScale.getPixelForValue(obStartTs) : (xEnd || xScale.left);
+                                var obXStart = visualObStartTs ? xScale.getPixelForValue(visualObStartTs) : (xEnd || xScale.left);
                                 if (isNaN(obXStart) || obXStart < xScale.left) obXStart = xScale.left;
 
                                 // Fin del Order Block: si hubo trade/señal termina al cierre o vela actual; si no hubo retest, termina en hora límite o vela actual

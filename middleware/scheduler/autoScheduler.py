@@ -60,11 +60,21 @@ async def getTiempoEspera(intervaloMinutos):
     if get_sleep_time:
         intervaloMinutos = get_sleep_time(intervaloMinutos)
     
-    # 2. Manejo de Festivos/Descanso
+    # 2. Manejo de Festivos/Descanso (desde 15:00 CST del día anterior hasta 02:00 CST del día posterior)
     tz = pytz.timezone(timeZone)
     now = datetime.now(tz)
-    if now.strftime("%Y-%m-%d") in FESTIVOS:
-        logger.info(f"Dia festivo: {now.strftime('%Y-%m-%d')}. Esperando 1 hora (bucle de espera)...")
+    holBlocked = False
+    holMsg = f"Dia festivo: {now.strftime('%Y-%m-%d')}"
+    try:
+        from backend.services.holidayService import isHolidayEntryBlocked
+        holBlocked, holDetail = isHolidayEntryBlocked(now)
+        if holBlocked and holDetail:
+            holMsg = holDetail
+    except Exception:
+        holBlocked = now.strftime("%Y-%m-%d") in FESTIVOS
+
+    if holBlocked:
+        logger.info(f"🗓️ {holMsg}. Esperando 1 hora (bucle de espera)...")
         segundosEspera = 3600.0
         while segundosEspera > 0:
             tiempoSueñoParcial = min(60.0, segundosEspera)
