@@ -356,19 +356,23 @@ def fetchSniperCandlesHistory(symbol: str, timeframe: str = "15min", days: int =
                     if not dfRecentRes.empty:
                         dfExact = pd.concat([dfExact, dfRecentRes])
                         dfExact = dfExact[~dfExact.index.duplicated(keep="last")].sort_index()
+                elif (datetime.now() - lastDt.to_pydatetime()).total_seconds() > 86400:
+                    # Evitar retornar velas de targetTf obsoletas (>24h) si 1min devolvió vacío; caer al fallback 1min/5min
+                    dfExact = pd.DataFrame()
 
-            dfRes = dfExact.dropna(subset=["close"]).tail(limitBars)
-            try:
-                rowOffset = db.execute(text("SELECT priceOffset FROM symbols WHERE symbol = :s OR REPLACE(symbol, '/', '') = REPLACE(:s, '/', '') LIMIT 1"), {"s": symbol}).fetchone()
-                if rowOffset and rowOffset[0] is not None and float(rowOffset[0]) != 0.0:
-                    offset = float(rowOffset[0])
-                    for col in ["close", "high", "low", "open"]:
-                        if col in dfRes.columns:
-                            dfRes[col] = dfRes[col] + offset
-            except Exception as eOffset:
-                logger.warning(f"Error aplicando priceOffset para {symbol} en fetchSniperCandlesHistory: {eOffset}")
-            _sniperCandlesCache[cacheKey] = dfRes
-            return dfRes.copy()
+            if not dfExact.empty:
+                dfRes = dfExact.dropna(subset=["close"]).tail(limitBars)
+                try:
+                    rowOffset = db.execute(text("SELECT priceOffset FROM symbols WHERE symbol = :s OR REPLACE(symbol, '/', '') = REPLACE(:s, '/', '') LIMIT 1"), {"s": symbol}).fetchone()
+                    if rowOffset and rowOffset[0] is not None and float(rowOffset[0]) != 0.0:
+                        offset = float(rowOffset[0])
+                        for col in ["close", "high", "low", "open"]:
+                            if col in dfRes.columns:
+                                dfRes[col] = dfRes[col] + offset
+                except Exception as eOffset:
+                    logger.warning(f"Error aplicando priceOffset para {symbol} en fetchSniperCandlesHistory: {eOffset}")
+                _sniperCandlesCache[cacheKey] = dfRes
+                return dfRes.copy()
 
         # Fallback resampleando de 1min/5min
         sqlFallback = """

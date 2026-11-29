@@ -789,15 +789,51 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
     currentPx = float(df["close"].iloc[-1])
     highVal = float(df["high"].iloc[-1])
     lowVal = float(df["low"].iloc[-1])
+    lastCandleTs = df.index[-1] if len(df) > 0 else None
+
+    # Determinar si la última vela de BD es fresca (< 15 min) y posterior a la apertura del trade
+    candleIsFresh = False
+    if lastCandleTs is not None:
+        try:
+            tsLast = pd.to_datetime(lastCandleTs)
+            if hasattr(tsLast, "tz") and tsLast.tz is not None:
+                tsLast = tsLast.tz_localize(None)
+            ageSec = abs((datetime.now() - tsLast.to_pydatetime()).total_seconds())
+            candleIsFresh = (ageSec <= 900.0)
+        except Exception:
+            candleIsFresh = False
+
     # Si hay posición abierta, actualizar precio instantáneo desde MT5 Bridge para TP/SL/BE/TSL al segundo
+    livePx = None
+    firstDirection = str(openTrades[0]["direction"] or "LARGO").upper() if openTrades else None
     if openTrades:
         try:
             from backend.api.routes import get_live_price_from_mt5
-            livePx = get_live_price_from_mt5(symbol)
-            if livePx and livePx > 0 and 0.5 < (livePx / currentPx) < 2.0:
-                currentPx = float(livePx)
-                highVal = max(highVal, currentPx)
-                lowVal = min(lowVal, currentPx)
+            fetchedLive = get_live_price_from_mt5(symbol, direction=firstDirection)
+            refPx = float(openTrades[0]["entryPrice"] or currentPx)
+            if fetchedLive and fetchedLive > 0 and refPx > 0 and 0.75 < (fetchedLive / refPx) < 1.35:
+                livePx = float(fetchedLive)
+                currentPx = livePx
+                # NUNCA mezclar high/low de una vela obsoleta o anterior a openTime con el precio vivo
+                trOpenDt = openTrades[0].get("openTime")
+                candleAfterOpen = True
+                if trOpenDt is not None and lastCandleTs is not None:
+                    try:
+                        tsL = pd.to_datetime(lastCandleTs)
+                        tsO = pd.to_datetime(trOpenDt)
+                        if hasattr(tsL, "tz") and tsL.tz is not None:
+                            tsL = tsL.tz_localize(None)
+                        if hasattr(tsO, "tz") and tsO.tz is not None:
+                            tsO = tsO.tz_localize(None)
+                        candleAfterOpen = (tsL >= tsO)
+                    except Exception:
+                        candleAfterOpen = False
+                if candleIsFresh and candleAfterOpen and 0.90 < (highVal / livePx) < 1.10 and 0.90 < (lowVal / livePx) < 1.10:
+                    highVal = max(highVal, livePx)
+                    lowVal = min(lowVal, livePx)
+                else:
+                    highVal = livePx
+                    lowVal = livePx
         except Exception:
             pass
 
@@ -878,13 +914,32 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
                 exitReason = f"Take Profit Alcanzado (@ {tpPx:.5f})"
                 exitFillPx = tpPx
 
-        # D. Verificación de Cierre por Stop Loss / BreakEven
+        # D. Verificación de Cierre por Stop Loss / BreakEven (con doble confirmación anti-spike de 1s)
         if not shouldClose and slPx is not None:
             hitSl = (lowVal <= slPx) if isLong else (highVal >= slPx)
             if hitSl:
-                shouldClose = True
-                exitReason = f"{'BreakEven' if isBe and abs(slPx - entryPx) < 0.0001 else 'Stop Loss'} Ejecutado (@ {slPx:.5f})"
-                exitFillPx = slPx
+                confirmedSl = True
+                try:
+                    from backend.api.routes import get_live_price_from_mt5
+                    time.sleep(1.0)
+                    confirmPx = get_live_price_from_mt5(symbol, direction=direction)
+                    if confirmPx and confirmPx > 0:
+                        confirmBreach = (confirmPx <= slPx) if isLong else (confirmPx >= slPx)
+                        if not confirmBreach:
+                            logger.warning(
+                                f"🛡️ [BREAKOUT] Falso Stop Loss descartado para #{firstTr['idTrade']} {symbol} ({direction}): "
+                                f"highVal={highVal:.5f}, lowVal={lowVal:.5f}, slPx={slPx:.5f}, "
+                                f"pero reconfirmación MT5 live={confirmPx:.5f} (lastCandle={lastCandleTs}, fresh={candleIsFresh})."
+                            )
+                            confirmedSl = False
+                        else:
+                            currentPx = float(confirmPx)
+                except Exception:
+                    pass
+                if confirmedSl:
+                    shouldClose = True
+                    exitReason = f"{'BreakEven' if isBe and abs(slPx - entryPx) < 0.0001 else 'Stop Loss'} Ejecutado (@ {slPx:.5f})"
+                    exitFillPx = currentPx if (livePx is not None) else slPx
 
         # E. Cierre Preventivo Fin de Semana
         if not shouldClose and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
@@ -893,7 +948,10 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
             exitFillPx = currentPx
 
         if shouldClose:
-            logger.info(f"🎯 [BREAKOUT] Cierre de posición #{firstTr['idTrade']} {symbol} ({direction}): {exitReason}")
+            logger.info(
+                f"🎯 [BREAKOUT] Cierre de posición #{firstTr['idTrade']} {symbol} ({direction}): {exitReason} | "
+                f"Px={currentPx:.5f} | High={highVal:.5f} | Low={lowVal:.5f} | LivePx={livePx} | LastCandle={lastCandleTs} (fresh={candleIsFresh})"
+            )
             for tr in openTrades:
                 resClose = execute_single_asset_close(
                     dbSession=dbSession,
