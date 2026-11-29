@@ -23,12 +23,12 @@
     <p:poll id="breakoutLivePoll" widgetVar="breakoutLivePollWidget" interval="10" global="false"
         enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.pollBreakoutLive}"
         process="@this"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData"
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
         oncomplete="renderBreakoutChart(true); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshBreakoutChart" actionListener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
         global="false"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
         oncomplete="renderBreakoutChart(false); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <!-- ========================================================================= -->
@@ -234,7 +234,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onBreakoutSymbolChange}"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:activeBreakoutPair :aetherForm:breakoutTabView:breakoutChartHeaderTitle :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:activeBreakoutPair :aetherForm:breakoutTabView:breakoutChartHeaderTitle :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
@@ -613,6 +613,14 @@
                                             style="width: 12px; height: 2px; border-top: 2px dashed #b91c1c; display: inline-block;"></span>
                                         <b style="color: #b91c1c;">Hora Límite</b>
                                     </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 3px;">
+                                        <b style="color: #16a34a;">▲</b><b style="color: #dc2626;">▼</b>
+                                        <b>Entrada</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 3px;">
+                                        <b style="color: #15803d;">◆</b>
+                                        <b>Salida / Cierre</b>
+                                    </span>
 
                                     <!-- TEMPERATURA DEL PRECIO -->
                                     <span
@@ -825,6 +833,7 @@
                                     actionListener="#{dashboardBean.loadBreakoutRealTradesMovimientos}"
                                     process="@this breakoutRealStartDate breakoutRealEndDate"
                                     update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData"
+                                    oncomplete="renderBreakoutChart(false);"
                                     style="background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                             </div>
                         </div>
@@ -1191,7 +1200,8 @@
                 var actPreEl = document.querySelector("[id$='breakoutActiveTradesJsonData']");
                 var rngPreEl = document.querySelector("[id$='breakoutRangeJsonData']");
                 var sigPreEl = document.querySelector("[id$='breakoutSignalsJsonData']");
-                var boFp = histStr + '|' + (actPreEl ? actPreEl.value : '') + '|' + (rngPreEl ? rngPreEl.value : '') + '|' + (sigPreEl ? sigPreEl.value : '');
+                var realPreEl = document.querySelector("[id$='breakoutRealTradesJsonData']");
+                var boFp = histStr + '|' + (actPreEl ? actPreEl.value : '') + '|' + (rngPreEl ? rngPreEl.value : '') + '|' + (sigPreEl ? sigPreEl.value : '') + '|' + (realPreEl ? realPreEl.value : '');
                 if (isPoll && _breakoutChartInstance && boFp === _lastBreakoutPollFingerprint) {
                     return;
                 }
@@ -1287,10 +1297,12 @@
                 var sigsEl = document.querySelector("[id$='breakoutSignalsJsonData']");
                 var sigsStr = sigsEl ? sigsEl.value : '[]';
                 var curSessionDate = (rangeObj && rangeObj.sessionDate) ? String(rangeObj.sessionDate).trim() : null;
+                var sList = [];
                 var todaySignal = null;
                 try {
-                    var sList = JSON.parse(sigsStr);
-                    if (Array.isArray(sList) && sList.length > 0) {
+                    var parsedSigs = JSON.parse(sigsStr);
+                    if (Array.isArray(parsedSigs) && parsedSigs.length > 0) {
+                        sList = parsedSigs;
                         for (var sIdx = sList.length - 1; sIdx >= 0; sIdx--) {
                             var candSig = sList[sIdx];
                             if (!candSig || !candSig.datetime) continue;
@@ -1447,10 +1459,290 @@
                     });
                 }
 
+                // =========================================================================
+                // MARCADORES DE ENTRADA (▲/▼), SALIDA (◆) Y LÍNEAS CONECTORAS (IGUAL A RIDER/SNIPER)
+                // =========================================================================
+                function findClosestBreakoutCandle(tsMs, pts) {
+                    if (!tsMs || !pts || pts.length === 0) return null;
+                    var best = null;
+                    var bestDiff = Infinity;
+                    for (var ci = 0; ci < pts.length; ci++) {
+                        var diff = Math.abs(pts[ci].x - tsMs);
+                        if (diff < bestDiff) {
+                            bestDiff = diff;
+                            best = pts[ci];
+                        }
+                    }
+                    // Aceptar snap si está dentro de 20 minutos de la vela más cercana
+                    return (best && bestDiff <= 20 * 60 * 1000) ? best : null;
+                }
+
+                var breakoutBuyEntries = [];
+                var breakoutSellEntries = [];
+                var breakoutExits = [];
+                var breakoutTradeConnectors = [];
+                var minHistTs = pricePoints.length > 0 ? pricePoints[0].x : null;
+                var maxHistTs = pricePoints.length > 0 ? pricePoints[pricePoints.length - 1].x : null;
+                var cleanCurPair = pName.replace(/[^A-Za-z0-9]/g, '');
+
+                var rawRealTrades = [];
+                try {
+                    if (realPreEl && realPreEl.value && realPreEl.value !== '[]') {
+                        rawRealTrades = JSON.parse(realPreEl.value) || [];
+                    }
+                } catch (eRt) { }
+
+                // 1. Trades Reales (cerrados y vigentes en BD)
+                if (Array.isArray(rawRealTrades) && rawRealTrades.length > 0) {
+                    for (var rtIdx = 0; rtIdx < rawRealTrades.length; rtIdx++) {
+                        var rt = rawRealTrades[rtIdx];
+                        if (!rt || rt.isSubtotal) continue;
+                        var cleanRSym = String(rt.symbol || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                        if (cleanCurPair && cleanRSym && cleanRSym !== cleanCurPair) continue;
+
+                        var tOpen = parseBreakoutDateMs(rt.openTime);
+                        var tClose = (rt.closeTime && rt.closeTime !== 'EN CURSO' && rt.closeTime !== '-') ? parseBreakoutDateMs(rt.closeTime) : null;
+                        if (minHistTs && maxHistTs) {
+                            var openInRange = (tOpen && tOpen >= (minHistTs - 3600000) && tOpen <= (maxHistTs + 3600000));
+                            var closeInRange = (tClose && tClose >= (minHistTs - 3600000) && tClose <= (maxHistTs + 3600000));
+                            if (!openInRange && !closeInRange) continue;
+                        }
+
+                        var rEp = (rt.entryPrice !== undefined && rt.entryPrice !== null && Number(rt.entryPrice) > 0) ? Number(rt.entryPrice) : null;
+                        var rXp = (rt.exitPrice !== undefined && rt.exitPrice !== null && Number(rt.exitPrice) > 0) ? Number(rt.exitPrice) : null;
+                        var rDir = String(rt.direction || '').toUpperCase();
+                        var rIsBuy = (rDir.indexOf('COMPRA') >= 0 || rDir.indexOf('LARG') >= 0 || rDir.indexOf('BUY') >= 0);
+                        var rPnl = Number(rt.netPnl !== undefined ? rt.netPnl : (rt.pnl || 0));
+                        var rIsWin = (rt.isWin !== undefined && rt.isWin !== null) ? Boolean(rt.isWin) : (rPnl >= 0);
+
+                        var cEnt = findClosestBreakoutCandle(tOpen, pricePoints);
+                        var cExt = tClose ? findClosestBreakoutCandle(tClose, pricePoints) : null;
+                        var eX = cEnt ? cEnt.x : tOpen;
+                        var eY = (rEp !== null && !isNaN(rEp)) ? rEp : (cEnt ? cEnt.y : null);
+                        var xX = cExt ? cExt.x : tClose;
+                        var xY = (rXp !== null && !isNaN(rXp)) ? rXp : (cExt ? cExt.y : null);
+                        var tkLabel = rt.ticketId || rt.idTrade || (rtIdx + 1);
+
+                        if (eX && eY !== null && !isNaN(eY)) {
+                            var entObj = {
+                                x: eX,
+                                y: eY,
+                                isMarker: true,
+                                markerType: 'ENTRY',
+                                trade: rt,
+                                isBuy: rIsBuy,
+                                label: (rIsBuy ? '▲ Entrada COMPRA' : '▼ Entrada VENTA') + ' #' + tkLabel + ' @ ' + eY.toFixed(dec)
+                            };
+                            if (rIsBuy) breakoutBuyEntries.push(entObj);
+                            else breakoutSellEntries.push(entObj);
+                        }
+
+                        if (xX && xY !== null && !isNaN(xY)) {
+                            breakoutExits.push({
+                                x: xX,
+                                y: xY,
+                                isMarker: true,
+                                markerType: 'EXIT',
+                                trade: rt,
+                                isWin: rIsWin,
+                                label: '◆ Salida #' + tkLabel + ' @ ' + xY.toFixed(dec) + ' (' + (rPnl >= 0 ? '+$' : '-$') + Math.abs(rPnl).toFixed(2) + ')'
+                            });
+                            if (eX && eY !== null && !isNaN(eY)) {
+                                breakoutTradeConnectors.push({
+                                    x1: eX,
+                                    y1: eY,
+                                    x2: xX,
+                                    y2: xY,
+                                    isWin: rIsWin,
+                                    isBuy: rIsBuy
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // 2. Trade Activo en curso (si no estaba ya en rawRealTrades)
+                if (activeTrade && activeTrade.idTrade && activeTrade.entryPrice) {
+                    var actAlready = breakoutBuyEntries.concat(breakoutSellEntries).some(function (it) {
+                        return it.trade && ((activeTrade.idTrade && it.trade.idTrade === activeTrade.idTrade) ||
+                            (activeTrade.ticketId && it.trade.ticketId === activeTrade.ticketId));
+                    });
+                    if (!actAlready) {
+                        var actIsBuy = activeTrade.isLong || (activeTrade.direction && (String(activeTrade.direction).toUpperCase().indexOf('LARG') !== -1 || String(activeTrade.direction).toUpperCase().indexOf('BUY') !== -1));
+                        var actOpenTs = parseBreakoutDateMs(activeTrade.openTime);
+                        var actC = findClosestBreakoutCandle(actOpenTs, pricePoints);
+                        var actX = actC ? actC.x : actOpenTs;
+                        var actY = Number(activeTrade.entryPrice);
+                        if (actX && !isNaN(actY)) {
+                            var actObj = {
+                                x: actX,
+                                y: actY,
+                                isMarker: true,
+                                markerType: 'ENTRY',
+                                trade: activeTrade,
+                                isBuy: actIsBuy,
+                                label: (actIsBuy ? '▲ Entrada COMPRA (Vigente)' : '▼ Entrada VENTA (Vigente)') + ' #' + (activeTrade.ticketId || activeTrade.idTrade) + ' @ ' + actY.toFixed(dec)
+                            };
+                            if (actIsBuy) breakoutBuyEntries.push(actObj);
+                            else breakoutSellEntries.push(actObj);
+                        }
+                    }
+                }
+
+                // 3. Señales BREAKOUT detectadas dentro del historial visible (cuando no existe ya un trade real en esa misma entrada)
+                if (Array.isArray(sList) && sList.length > 0 && minHistTs && maxHistTs) {
+                    for (var si = 0; si < sList.length; si++) {
+                        var sg = sList[si];
+                        if (!sg || !sg.entry || !sg.datetime) continue;
+                        var sgStartTs = parseBreakoutDateMs(sg.datetime);
+                        if (!sgStartTs || sgStartTs < (minHistTs - 3600000) || sgStartTs > (maxHistTs + 3600000)) continue;
+
+                        // Evitar duplicar marcador si ya hay un trade real en un radio de 25 min
+                        var hasRealNear = breakoutBuyEntries.concat(breakoutSellEntries).some(function (it) {
+                            return it.trade && Math.abs(it.x - sgStartTs) <= 25 * 60 * 1000;
+                        });
+                        if (hasRealNear) continue;
+
+                        var sgIsBuy = (sg.direction === 'LARGO' || sg.direction === 'BUY');
+                        var sgEntryPx = Number(sg.entry);
+                        var sgTp = sg.takeProfit ? Number(sg.takeProfit) : null;
+                        var sgSl = sg.stopLoss ? Number(sg.stopLoss) : null;
+                        var sgCEnt = findClosestBreakoutCandle(sgStartTs, pricePoints);
+                        var sgEX = sgCEnt ? sgCEnt.x : sgStartTs;
+
+                        var sgEntItem = {
+                            x: sgEX,
+                            y: sgEntryPx,
+                            isMarker: true,
+                            markerType: 'ENTRY',
+                            isBuy: sgIsBuy,
+                            label: (sgIsBuy ? '▲ Entrada COMPRA' : '▼ Entrada VENTA') + ' @ ' + sgEntryPx.toFixed(dec)
+                        };
+                        if (sgIsBuy) breakoutBuyEntries.push(sgEntItem);
+                        else breakoutSellEntries.push(sgEntItem);
+
+                        // Resolver cierre de la señal (desde backend o por toque intravela de TP/SL)
+                        var sgCloseTs = (sg.closeTimeMs !== undefined && sg.closeTimeMs !== null) ? Number(sg.closeTimeMs) : (sg.closeTime ? parseBreakoutDateMs(sg.closeTime) : null);
+                        var sgReason = sg.exitReason || null;
+                        var sgExitPx = (sg.exitPrice !== undefined && sg.exitPrice !== null && !isNaN(Number(sg.exitPrice))) ? Number(sg.exitPrice) : null;
+
+                        if (!sgCloseTs && pricePoints.length > 0) {
+                            for (var pp = 0; pp < pricePoints.length; pp++) {
+                                var pBar = pricePoints[pp];
+                                if (pBar.x <= sgEX) continue;
+                                if (sgIsBuy) {
+                                    if (sgTp && pBar.high >= sgTp) { sgCloseTs = pBar.x; sgReason = 'TAKE_PROFIT'; sgExitPx = sgTp; break; }
+                                    if (sgSl && pBar.low <= sgSl) { sgCloseTs = pBar.x; sgReason = 'STOP_LOSS'; sgExitPx = sgSl; break; }
+                                } else {
+                                    if (sgTp && pBar.low <= sgTp) { sgCloseTs = pBar.x; sgReason = 'TAKE_PROFIT'; sgExitPx = sgTp; break; }
+                                    if (sgSl && pBar.high >= sgSl) { sgCloseTs = pBar.x; sgReason = 'STOP_LOSS'; sgExitPx = sgSl; break; }
+                                }
+                            }
+                        }
+
+                        if (sgCloseTs) {
+                            var sgCExt = findClosestBreakoutCandle(sgCloseTs, pricePoints);
+                            var sgXX = sgCExt ? sgCExt.x : sgCloseTs;
+                            if (sgExitPx === null || isNaN(sgExitPx)) {
+                                var rUp = String(sgReason || '').toUpperCase();
+                                if (rUp.indexOf('TP') !== -1 || rUp.indexOf('PROFIT') !== -1) sgExitPx = sgTp;
+                                else if (rUp.indexOf('SL') !== -1 || rUp.indexOf('LOSS') !== -1) sgExitPx = sgSl;
+                                if ((sgExitPx === null || isNaN(sgExitPx)) && sgCExt) sgExitPx = sgCExt.y;
+                            }
+                            if (sgXX && sgExitPx !== null && !isNaN(sgExitPx)) {
+                                var rUp2 = String(sgReason || '').toUpperCase();
+                                var sgIsWin = (rUp2.indexOf('TP') !== -1 || rUp2.indexOf('PROFIT') !== -1) ? true :
+                                    ((rUp2.indexOf('SL') !== -1 || rUp2.indexOf('LOSS') !== -1) ? false :
+                                        (sgIsBuy ? (sgExitPx >= sgEntryPx) : (sgExitPx <= sgEntryPx)));
+                                var reasonClean = sgReason ? (' (' + String(sgReason).replace('_', ' ') + ')') : '';
+                                breakoutExits.push({
+                                    x: sgXX,
+                                    y: sgExitPx,
+                                    isMarker: true,
+                                    markerType: 'EXIT',
+                                    isWin: sgIsWin,
+                                    exitReason: sgReason,
+                                    label: '◆ Salida' + reasonClean + ' @ ' + sgExitPx.toFixed(dec)
+                                });
+                                breakoutTradeConnectors.push({
+                                    x1: sgEX,
+                                    y1: sgEntryPx,
+                                    x2: sgXX,
+                                    y2: sgExitPx,
+                                    isWin: sgIsWin,
+                                    isBuy: sgIsBuy
+                                });
+                            }
+                        }
+                    }
+                }
+
+                if (breakoutBuyEntries.length > 0) {
+                    datasets.push({
+                        label: '▲ Entrada Compra',
+                        data: breakoutBuyEntries,
+                        borderColor: '#15803d',
+                        backgroundColor: '#22c55e',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.8,
+                        pointStyle: 'triangle',
+                        pointRotation: 0,
+                        pointRadius: 8.5,
+                        pointHoverRadius: 12,
+                        showLine: false,
+                        order: -5
+                    });
+                }
+                if (breakoutSellEntries.length > 0) {
+                    datasets.push({
+                        label: '▼ Entrada Venta',
+                        data: breakoutSellEntries,
+                        borderColor: '#b91c1c',
+                        backgroundColor: '#ef4444',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.8,
+                        pointStyle: 'triangle',
+                        pointRotation: 180,
+                        pointRadius: 8.5,
+                        pointHoverRadius: 12,
+                        showLine: false,
+                        order: -5
+                    });
+                }
+                if (breakoutExits.length > 0) {
+                    datasets.push({
+                        label: '◆ Salida / Cierre',
+                        data: breakoutExits,
+                        borderColor: function (ctx) {
+                            var raw = ctx.raw;
+                            return (raw && raw.isWin) ? '#15803d' : '#b91c1c';
+                        },
+                        backgroundColor: function (ctx) {
+                            var raw = ctx.raw;
+                            return (raw && raw.isWin) ? '#22c55e' : '#ef4444';
+                        },
+                        pointBorderColor: function (ctx) {
+                            var raw = ctx.raw;
+                            return (raw && raw.isWin) ? '#15803d' : '#b91c1c';
+                        },
+                        pointBackgroundColor: function (ctx) {
+                            var raw = ctx.raw;
+                            return (raw && raw.isWin) ? '#22c55e' : '#ef4444';
+                        },
+                        pointBorderWidth: 2,
+                        pointStyle: 'rectRot',
+                        pointRadius: 7.5,
+                        pointHoverRadius: 11,
+                        showLine: false,
+                        order: -5
+                    });
+                }
+
                 var curBreakoutState = {
                     rangeObj: rangeObj,
                     tradeBox: tradeBox,
                     pricePoints: pricePoints,
+                    tradeConnectors: breakoutTradeConnectors,
                     dec: dec
                 };
 
@@ -1779,6 +2071,34 @@
                                 ctx.fillText(entLabel, xBoxStart + 8, yEnt - 4);
                             }
 
+                            // 5. Líneas conectoras punteadas Entrada -> Salida (estilo unificado con RIDER y SNIPER)
+                            var conns = (st && Array.isArray(st.tradeConnectors)) ? st.tradeConnectors : [];
+                            if (conns.length > 0) {
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.rect(xScale.left, yScale.top, xScale.right - xScale.left, yScale.bottom - yScale.top);
+                                ctx.clip();
+                                for (var kC = 0; kC < conns.length; kC++) {
+                                    var cn = conns[kC];
+                                    var px1 = xScale.getPixelForValue(cn.x1);
+                                    var py1 = yScale.getPixelForValue(cn.y1);
+                                    var px2 = xScale.getPixelForValue(cn.x2);
+                                    var py2 = yScale.getPixelForValue(cn.y2);
+                                    if (isNaN(px1) || isNaN(py1) || isNaN(px2) || isNaN(py2)) continue;
+                                    if (Math.max(px1, px2) < xScale.left || Math.min(px1, px2) > xScale.right) continue;
+
+                                    ctx.beginPath();
+                                    ctx.setLineDash([4, 3]);
+                                    ctx.lineWidth = 2.0;
+                                    ctx.strokeStyle = cn.isWin ? 'rgba(22, 163, 74, 0.88)' : 'rgba(220, 38, 38, 0.88)';
+                                    ctx.moveTo(px1, py1);
+                                    ctx.lineTo(px2, py2);
+                                    ctx.stroke();
+                                    ctx.setLineDash([]);
+                                }
+                                ctx.restore();
+                            }
+
                         } finally {
                             ctx.restore();
                         }
@@ -1812,6 +2132,12 @@
                                 label: function (ctx) {
                                     var pt = ctx.raw;
                                     if (!pt) return '';
+                                    if (pt.isMarker && pt.label) {
+                                        return pt.label;
+                                    }
+                                    if (pt.open === undefined && pt.high === undefined && pt.low === undefined) {
+                                        return (ctx.dataset && ctx.dataset.label ? ctx.dataset.label : 'Nivel');
+                                    }
                                     var o = pt.open !== undefined ? pt.open : pt.y;
                                     var h = pt.high !== undefined ? pt.high : pt.y;
                                     var l = pt.low !== undefined ? pt.low : pt.y;

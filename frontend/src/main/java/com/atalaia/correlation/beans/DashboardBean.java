@@ -11110,12 +11110,18 @@ public class DashboardBean implements Serializable {
                 JsonNode szNode = root.path("sessionZoom");
                 this.breakoutZoomJson = (szNode != null && !szNode.isMissingNode() && !szNode.isNull())
                         ? SHARED_MAPPER.writeValueAsString(szNode) : "{}";
+                boolean hadActiveBreakout = this.breakoutActiveTradesJson != null
+                        && !this.breakoutActiveTradesJson.trim().isEmpty()
+                        && !"[]".equals(this.breakoutActiveTradesJson.trim());
                 JsonNode actTradesNode = root.path("activeTrades");
                 this.breakoutActiveTradesJson = (actTradesNode.isArray() && actTradesNode.size() > 0)
                         ? SHARED_MAPPER.writeValueAsString(actTradesNode) : "[]";
                 JsonNode sigsNode = root.path("signals");
                 this.breakoutSignalsJson = (sigsNode.isArray() && sigsNode.size() > 0)
                         ? SHARED_MAPPER.writeValueAsString(sigsNode) : "[]";
+                if (hadActiveBreakout && "[]".equals(this.breakoutActiveTradesJson)) {
+                    loadBreakoutRealTradesMovimientos();
+                }
             }
         } catch (Exception e) {
             log.error("Error en pollBreakoutLive: {}", e.getMessage());
