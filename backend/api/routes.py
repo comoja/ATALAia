@@ -10390,6 +10390,12 @@ async def getBreakoutAnalysis(
 
         symbol = unquote(unquote(str(symbol or ""))).strip()
         tf_lower = str(timeframe or "5min").lower().strip()
+        if horaInicio is not None:
+            horaInicio = unquote(unquote(str(horaInicio))).strip() or None
+        if horaFin is not None:
+            horaFin = unquote(unquote(str(horaFin))).strip() or None
+        if sesion is not None:
+            sesion = unquote(unquote(str(sesion))).strip() or None
 
         cache_key = (
             "BREAKOUT", symbol.upper(), tf_lower, int(days or 60), idCuenta,

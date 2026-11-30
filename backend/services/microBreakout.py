@@ -209,13 +209,16 @@ def calculateBreakoutRangeAndSignals(
     defaultHIni, defaultMIni = (8, 0) if any(k in sessionUpper for k in ["LON", "LDN"]) else (9, 30)
     defaultHFin, defaultMFin = (11, 30) if any(k in sessionUpper for k in ["LON", "LDN"]) else (12, 0)
 
+    from urllib.parse import unquote as _unquote
     try:
-        hIni, mIni = map(int, str(horaInicio or f"{defaultHIni:02d}:{defaultMIni:02d}").strip().split(":"))
+        rawIni = _unquote(_unquote(str(horaInicio or f"{defaultHIni:02d}:{defaultMIni:02d}"))).strip()
+        hIni, mIni = map(int, rawIni.split(":"))
     except Exception:
         hIni, mIni = defaultHIni, defaultMIni
 
     try:
-        hFin, mFin = map(int, str(horaFin or f"{defaultHFin:02d}:{defaultMFin:02d}").strip().split(":"))
+        rawFin = _unquote(_unquote(str(horaFin or f"{defaultHFin:02d}:{defaultMFin:02d}"))).strip()
+        hFin, mFin = map(int, rawFin.split(":"))
     except Exception:
         hFin, mFin = defaultHFin, defaultMFin
 
