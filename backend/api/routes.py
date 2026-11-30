@@ -33,7 +33,7 @@ from backend.services.conciliacionService import obtenerConciliacionPosiciones
 from fastapi.responses import Response, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from backend.database.models import SessionLocal, Symbol, RatioSymbol, Cuenta, SentinelSymbol, UserRatio, UserCart, UserSniper, UserBreakout, UsuarioCuenta, Usuario, Broker, BrokerCuenta
+from backend.database.models import SessionLocal, Symbol, RatioSymbol, Cuenta, SentinelSymbol, UserRatio, UserCart, UserSniper, UserBreakout, UserSilverBullet, UserQTrend, UserIchimoku, UsuarioCuenta, Usuario, Broker, BrokerCuenta
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
@@ -5256,6 +5256,9 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         is_cart_strategy = bool(strategy and ("CART" in str(strategy).upper() or "RIDER" in str(strategy).upper()))
         is_sniper_strategy = bool(strategy and "SNIPER" in str(strategy).upper())
         is_breakout_strategy = bool(strategy and "BREAKOUT" in str(strategy).upper())
+        is_silverbullet_strategy = bool(strategy and ("SILVER" in str(strategy).upper() or "BULLET" in str(strategy).upper()))
+        is_qtrend_strategy = bool(strategy and "QTREND" in str(strategy).upper())
+        is_ichimoku_strategy = bool(strategy and "ICHIMOKU" in str(strategy).upper())
         clean_pA = pairA.replace("/", "").replace("_", "").upper()
         if is_cart_strategy:
             query = """
@@ -5296,6 +5299,51 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                     commission, margin_used, ticketId
                 FROM trades
                 WHERE strategy LIKE '%%BREAKOUT%%'
+                  AND (
+                      symbol = :pA OR setup = :pA
+                      OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
+                  )
+            """
+            params = {"pA": pairA, "clean_pA": clean_pA}
+        elif is_silverbullet_strategy:
+            query = """
+                SELECT 
+                    idTrade, idCuenta, strategy, setup, symbol, status, direction,
+                    intervalo, pnl, candleTime, openTime, closeTime, size,
+                    entryPrice, exitPrice, stopLoss, takeProfit, isBreakEven,
+                    commission, margin_used, ticketId
+                FROM trades
+                WHERE (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
+                  AND (
+                      symbol = :pA OR setup = :pA
+                      OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
+                  )
+            """
+            params = {"pA": pairA, "clean_pA": clean_pA}
+        elif is_qtrend_strategy:
+            query = """
+                SELECT 
+                    idTrade, idCuenta, strategy, setup, symbol, status, direction,
+                    intervalo, pnl, candleTime, openTime, closeTime, size,
+                    entryPrice, exitPrice, stopLoss, takeProfit, isBreakEven,
+                    commission, margin_used, ticketId
+                FROM trades
+                WHERE UPPER(strategy) LIKE '%%QTREND%%'
+                  AND (
+                      symbol = :pA OR setup = :pA
+                      OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
+                  )
+            """
+            params = {"pA": pairA, "clean_pA": clean_pA}
+        elif is_ichimoku_strategy:
+            query = """
+                SELECT 
+                    idTrade, idCuenta, strategy, setup, symbol, status, direction,
+                    intervalo, pnl, candleTime, openTime, closeTime, size,
+                    entryPrice, exitPrice, stopLoss, takeProfit, isBreakEven,
+                    commission, margin_used, ticketId
+                FROM trades
+                WHERE UPPER(strategy) LIKE '%%ICHIMOKU%%'
                   AND (
                       symbol = :pA OR setup = :pA
                       OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
@@ -7278,6 +7326,137 @@ class UserBreakoutBeTslUpdate(BaseModel):
     idUsuario: int = Field(..., description="ID del usuario")
     idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
     symbol: str = Field(..., description="Símbolo en userBREAKOUT")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven")
+    usarTSL: Optional[bool] = Field(False, description="Activa Trailing Stop Loss")
+
+
+class UserSilverBulletCreate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo del activo")
+    Temporalidad: Optional[str] = Field("5min", description="Temporalidad operativa (5min)")
+    periodo: Optional[int] = Field(60, description="Días de historial")
+    ventana: Optional[str] = Field("ALL", description="Ventana ICT: ALL, LONDON_OPEN, NY_OPENING, NY_AM, NY_PM")
+    fvgMinPct: Optional[float] = Field(0.0001, description="Tamaño mínimo de FVG (% del precio)")
+    minAdx: Optional[float] = Field(15.0, description="ADX mínimo requerido")
+    minRr: Optional[float] = Field(1.5, description="Relación Riesgo:Beneficio mínima")
+    maxRr: Optional[float] = Field(3.0, description="Relación Riesgo:Beneficio máxima")
+    usarFiltroHtf: Optional[bool] = Field(False, description="Filtro tendencial HTF EMA200")
+    operar: Optional[bool] = Field(False, description="Indica si opera en automático")
+    accionCierre: Optional[str] = Field("Continua", description="Acción al cerrar posición")
+    tipoCierre: Optional[str] = Field("Estructural", description="Tipo de cierre")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven al 50% hacia TP")
+    usarTSL: Optional[bool] = Field(False, description="Trailing Stop Loss opcional")
+    multiplicadorRiesgo: Optional[float] = Field(1.0, description="Multiplicador de riesgo")
+
+
+class UserSilverBulletDelete(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo a borrar de userSILVERBULLET")
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+
+
+class UserSilverBulletOperarUpdate(BaseModel):
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userSILVERBULLET")
+    operar: bool = Field(..., description="Activa o pausa operación automática")
+
+
+class UserSilverBulletBeTslUpdate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userSILVERBULLET")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven")
+    usarTSL: Optional[bool] = Field(False, description="Activa Trailing Stop Loss")
+
+
+class UserQTrendCreate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo del activo")
+    Temporalidad: Optional[str] = Field("15min", description="Temporalidad operativa (5min, 15min, 30min, 1h, 4h)")
+    periodo: Optional[int] = Field(60, description="Días de historial")
+    supertrendPeriod: Optional[int] = Field(10, description="Periodo ATR del canal SuperTrend")
+    supertrendMultiplier: Optional[float] = Field(3.0, description="Multiplicador ATR de SuperTrend")
+    qtrendFast: Optional[int] = Field(11, description="EMA rápida Q-Trend")
+    qtrendSlow: Optional[int] = Field(26, description="EMA lenta Q-Trend")
+    minRr: Optional[float] = Field(1.5, description="Relación Riesgo:Beneficio objetivo")
+    maxCrossAge: Optional[int] = Field(3, description="Máximo de velas entre cruces de SuperTrend y Q-Trend")
+    usarFiltroAtr: Optional[bool] = Field(True, description="Filtro anti-spike y anti-SL sobreextendido ATR")
+    operar: Optional[bool] = Field(False, description="Indica si opera en automático")
+    accionCierre: Optional[str] = Field("Continua", description="Acción al cerrar posición")
+    tipoCierre: Optional[str] = Field("Estructural", description="Tipo de cierre")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven al 50% hacia TP")
+    usarTSL: Optional[bool] = Field(False, description="Trailing Stop Loss siguiendo SuperTrend")
+    multiplicadorRiesgo: Optional[float] = Field(1.0, description="Multiplicador de riesgo")
+
+
+class UserQTrendDelete(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo a borrar de userQTREND")
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+
+
+class UserQTrendOperarUpdate(BaseModel):
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userQTREND")
+    operar: bool = Field(..., description="Activa o pausa operación automática")
+
+
+class UserQTrendBeTslUpdate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userQTREND")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven")
+    usarTSL: Optional[bool] = Field(False, description="Activa Trailing Stop Loss")
+
+
+class UserIchimokuCreate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo del activo")
+    Temporalidad: Optional[str] = Field("15min", description="Temporalidad operativa")
+    periodo: Optional[int] = Field(60, description="Días de historial")
+    tenkanPeriod: Optional[int] = Field(9, description="Periodo Tenkan-sen")
+    kijunPeriod: Optional[int] = Field(26, description="Periodo Kijun-sen")
+    senkouPeriod: Optional[int] = Field(52, description="Periodo Senkou Span B")
+    displacement: Optional[int] = Field(26, description="Desplazamiento Kumo")
+    minRr: Optional[float] = Field(1.5, description="Relación Riesgo:Beneficio mínima")
+    usarFiltroHtf: Optional[bool] = Field(True, description="Filtro Doble Kumo HTF")
+    usarFiltroBb: Optional[bool] = Field(False, description="Filtro Expansión Bollinger")
+    operar: Optional[bool] = Field(False, description="Indica si opera en automático")
+    accionCierre: Optional[str] = Field("Continua", description="Acción al cerrar posición")
+    tipoCierre: Optional[str] = Field("Estructural", description="Tipo de cierre")
+    usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven al 50% hacia TP")
+    usarTSL: Optional[bool] = Field(False, description="Trailing Stop Loss sobre Kijun-sen")
+    multiplicadorRiesgo: Optional[float] = Field(1.0, description="Multiplicador de riesgo")
+
+
+class UserIchimokuDelete(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo a borrar de userICHIMOKU")
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+
+
+class UserIchimokuOperarUpdate(BaseModel):
+    id: Optional[int] = Field(None, description="ID opcional del registro")
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userICHIMOKU")
+    operar: bool = Field(..., description="Activa o pausa operación automática")
+
+
+class UserIchimokuBeTslUpdate(BaseModel):
+    idUsuario: int = Field(..., description="ID del usuario")
+    idCuenta: Optional[int] = Field(None, description="ID de la cuenta asociada")
+    symbol: str = Field(..., description="Símbolo en userICHIMOKU")
     usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven")
     usarTSL: Optional[bool] = Field(False, description="Activa Trailing Stop Loss")
 
@@ -9390,6 +9569,33 @@ def getItemsCuentaEstrategia(estrategia: str, idCuenta: int, db: Session = Depen
                 sym = str(r.symbol or "").strip()
                 if sym and sym not in items:
                     items.append(sym)
+        elif strat in ["SILVERBULLET", "SILVER_BULLET"]:
+            rows = db.query(UserSilverBullet).filter(
+                UserSilverBullet.idCuenta == idCuenta,
+                (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+            ).order_by(UserSilverBullet.symbol.asc()).all()
+            for r in rows:
+                sym = str(r.symbol or "").strip()
+                if sym and sym not in items:
+                    items.append(sym)
+        elif strat == "QTREND":
+            rows = db.query(UserQTrend).filter(
+                UserQTrend.idCuenta == idCuenta,
+                (UserQTrend.borrado == False) | (UserQTrend.borrado == None)
+            ).order_by(UserQTrend.symbol.asc()).all()
+            for r in rows:
+                sym = str(r.symbol or "").strip()
+                if sym and sym not in items:
+                    items.append(sym)
+        elif strat == "ICHIMOKU":
+            rows = db.query(UserIchimoku).filter(
+                UserIchimoku.idCuenta == idCuenta,
+                (UserIchimoku.borrado == False) | (UserIchimoku.borrado == None)
+            ).order_by(UserIchimoku.symbol.asc()).all()
+            for r in rows:
+                sym = str(r.symbol or "").strip()
+                if sym and sym not in items:
+                    items.append(sym)
         else:
             raise HTTPException(status_code=400, detail=f"Estrategia '{estrategia}' no soportada")
 
@@ -9800,6 +10006,230 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                         borrado=False
                     )
                     db.add(newRow)
+                    insertedCount += 1
+                copiedCount += 1
+        elif strat in ("SILVERBULLET", "SILVER_BULLET"):
+            for item in payload.items:
+                sym = str(item.get("symbol") or "").strip()
+                if not sym:
+                    continue
+                sourceRow = db.query(UserSilverBullet).filter(
+                    UserSilverBullet.idCuenta == payload.idCuentaOrigen,
+                    UserSilverBullet.symbol == sym,
+                    (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+                ).first()
+                if not sourceRow:
+                    continue
+
+                openCheck = db.execute(text("""
+                    SELECT 1 FROM trades
+                    WHERE idCuenta = :idc AND status = 'OPEN'
+                      AND UPPER(strategy) LIKE '%%SILVER%%'
+                      AND (symbol = :sym OR setup = :sym)
+                    LIMIT 1
+                """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()
+                if openCheck:
+                    omittedItems.append(sym)
+                    continue
+
+                destRow = db.query(UserSilverBullet).filter(
+                    UserSilverBullet.idCuenta == payload.idCuentaDestino,
+                    UserSilverBullet.symbol == sym
+                ).first()
+
+                if destRow:
+                    destRow.Temporalidad = sourceRow.Temporalidad
+                    destRow.periodo = sourceRow.periodo
+                    destRow.ventana = sourceRow.ventana
+                    destRow.fvgMinPct = sourceRow.fvgMinPct
+                    destRow.minAdx = sourceRow.minAdx
+                    destRow.minRr = sourceRow.minRr
+                    destRow.maxRr = sourceRow.maxRr
+                    destRow.usarFiltroHtf = sourceRow.usarFiltroHtf
+                    destRow.accionCierre = sourceRow.accionCierre
+                    destRow.tipoCierre = sourceRow.tipoCierre
+                    destRow.usarBreakEven = sourceRow.usarBreakEven
+                    destRow.usarTSL = sourceRow.usarTSL
+                    destRow.multiplicadorRiesgo = sourceRow.multiplicadorRiesgo
+                    destRow.operar = sourceRow.operar
+                    destRow.origen = sourceRow.origen
+                    destRow.estadoRecomendacion = sourceRow.estadoRecomendacion
+                    destRow.fechaRecomendacion = sourceRow.fechaRecomendacion
+                    destRow.borrado = False
+                    updatedCount += 1
+                else:
+                    newRow = UserSilverBullet(
+                        idUsuario=payload.idUsuarioDestino,
+                        idCuenta=payload.idCuentaDestino,
+                        symbol=sym,
+                        Temporalidad=sourceRow.Temporalidad,
+                        periodo=sourceRow.periodo,
+                        ventana=sourceRow.ventana,
+                        fvgMinPct=sourceRow.fvgMinPct,
+                        minAdx=sourceRow.minAdx,
+                        minRr=sourceRow.minRr,
+                        maxRr=sourceRow.maxRr,
+                        usarFiltroHtf=sourceRow.usarFiltroHtf,
+                        operar=sourceRow.operar,
+                        accionCierre=sourceRow.accionCierre,
+                        tipoCierre=sourceRow.tipoCierre,
+                        usarBreakEven=sourceRow.usarBreakEven,
+                        usarTSL=sourceRow.usarTSL,
+                        multiplicadorRiesgo=sourceRow.multiplicadorRiesgo,
+                        origen=sourceRow.origen,
+                        estadoRecomendacion=sourceRow.estadoRecomendacion,
+                        fechaRecomendacion=sourceRow.fechaRecomendacion,
+                        borrado=False
+                    )
+                    db.add(newRow)
+                    insertedCount += 1
+                copiedCount += 1
+        elif strat == "QTREND":
+            for item in payload.items:
+                sym = str(item.get("symbol") or "").strip()
+                if not sym:
+                    continue
+                sourceRow = db.query(UserQTrend).filter(
+                    UserQTrend.idCuenta == payload.idCuentaOrigen,
+                    UserQTrend.symbol == sym,
+                    (UserQTrend.borrado == False) | (UserQTrend.borrado == None)
+                ).first()
+                if not sourceRow:
+                    continue
+                openCheck = db.execute(text("""
+                    SELECT 1 FROM trades
+                    WHERE idCuenta = :idc AND status = 'OPEN'
+                      AND UPPER(strategy) LIKE '%%QTREND%%'
+                      AND (symbol = :sym OR setup = :sym)
+                    LIMIT 1
+                """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()
+                if openCheck:
+                    omittedItems.append(sym)
+                    continue
+                destRow = db.query(UserQTrend).filter(
+                    UserQTrend.idCuenta == payload.idCuentaDestino,
+                    UserQTrend.symbol == sym
+                ).first()
+                if destRow:
+                    destRow.Temporalidad = sourceRow.Temporalidad
+                    destRow.periodo = sourceRow.periodo
+                    destRow.supertrendPeriod = sourceRow.supertrendPeriod
+                    destRow.supertrendMultiplier = sourceRow.supertrendMultiplier
+                    destRow.qtrendFast = sourceRow.qtrendFast
+                    destRow.qtrendSlow = sourceRow.qtrendSlow
+                    destRow.minRr = sourceRow.minRr
+                    destRow.maxCrossAge = sourceRow.maxCrossAge
+                    destRow.usarFiltroAtr = sourceRow.usarFiltroAtr
+                    destRow.accionCierre = sourceRow.accionCierre
+                    destRow.tipoCierre = sourceRow.tipoCierre
+                    destRow.usarBreakEven = sourceRow.usarBreakEven
+                    destRow.usarTSL = sourceRow.usarTSL
+                    destRow.multiplicadorRiesgo = sourceRow.multiplicadorRiesgo
+                    destRow.operar = sourceRow.operar
+                    destRow.origen = sourceRow.origen
+                    destRow.estadoRecomendacion = sourceRow.estadoRecomendacion
+                    destRow.fechaRecomendacion = sourceRow.fechaRecomendacion
+                    destRow.borrado = False
+                    updatedCount += 1
+                else:
+                    db.add(UserQTrend(
+                        idUsuario=payload.idUsuarioDestino,
+                        idCuenta=payload.idCuentaDestino,
+                        symbol=sym,
+                        Temporalidad=sourceRow.Temporalidad,
+                        periodo=sourceRow.periodo,
+                        supertrendPeriod=sourceRow.supertrendPeriod,
+                        supertrendMultiplier=sourceRow.supertrendMultiplier,
+                        qtrendFast=sourceRow.qtrendFast,
+                        qtrendSlow=sourceRow.qtrendSlow,
+                        minRr=sourceRow.minRr,
+                        maxCrossAge=sourceRow.maxCrossAge,
+                        usarFiltroAtr=sourceRow.usarFiltroAtr,
+                        operar=sourceRow.operar,
+                        accionCierre=sourceRow.accionCierre,
+                        tipoCierre=sourceRow.tipoCierre,
+                        usarBreakEven=sourceRow.usarBreakEven,
+                        usarTSL=sourceRow.usarTSL,
+                        multiplicadorRiesgo=sourceRow.multiplicadorRiesgo,
+                        origen=sourceRow.origen,
+                        estadoRecomendacion=sourceRow.estadoRecomendacion,
+                        fechaRecomendacion=sourceRow.fechaRecomendacion,
+                        borrado=False
+                    ))
+                    insertedCount += 1
+                copiedCount += 1
+        elif strat == "ICHIMOKU":
+            for item in payload.items:
+                sym = str(item.get("symbol") or "").strip()
+                if not sym:
+                    continue
+                sourceRow = db.query(UserIchimoku).filter(
+                    UserIchimoku.idCuenta == payload.idCuentaOrigen,
+                    UserIchimoku.symbol == sym,
+                    (UserIchimoku.borrado == False) | (UserIchimoku.borrado == None)
+                ).first()
+                if not sourceRow:
+                    continue
+                openCheck = db.execute(text("""
+                    SELECT 1 FROM trades
+                    WHERE idCuenta = :idc AND status = 'OPEN'
+                      AND UPPER(strategy) LIKE '%%ICHIMOKU%%'
+                      AND (symbol = :sym OR setup = :sym)
+                    LIMIT 1
+                """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()
+                if openCheck:
+                    omittedItems.append(sym)
+                    continue
+                destRow = db.query(UserIchimoku).filter(
+                    UserIchimoku.idCuenta == payload.idCuentaDestino,
+                    UserIchimoku.symbol == sym
+                ).first()
+                if destRow:
+                    destRow.Temporalidad = sourceRow.Temporalidad
+                    destRow.periodo = sourceRow.periodo
+                    destRow.tenkanPeriod = sourceRow.tenkanPeriod
+                    destRow.kijunPeriod = sourceRow.kijunPeriod
+                    destRow.senkouPeriod = sourceRow.senkouPeriod
+                    destRow.displacement = sourceRow.displacement
+                    destRow.minRr = sourceRow.minRr
+                    destRow.usarFiltroHtf = sourceRow.usarFiltroHtf
+                    destRow.usarFiltroBb = sourceRow.usarFiltroBb
+                    destRow.accionCierre = sourceRow.accionCierre
+                    destRow.tipoCierre = sourceRow.tipoCierre
+                    destRow.usarBreakEven = sourceRow.usarBreakEven
+                    destRow.usarTSL = sourceRow.usarTSL
+                    destRow.multiplicadorRiesgo = sourceRow.multiplicadorRiesgo
+                    destRow.operar = sourceRow.operar
+                    destRow.origen = sourceRow.origen
+                    destRow.estadoRecomendacion = sourceRow.estadoRecomendacion
+                    destRow.fechaRecomendacion = sourceRow.fechaRecomendacion
+                    destRow.borrado = False
+                    updatedCount += 1
+                else:
+                    db.add(UserIchimoku(
+                        idUsuario=payload.idUsuarioDestino,
+                        idCuenta=payload.idCuentaDestino,
+                        symbol=sym,
+                        Temporalidad=sourceRow.Temporalidad,
+                        periodo=sourceRow.periodo,
+                        tenkanPeriod=sourceRow.tenkanPeriod,
+                        kijunPeriod=sourceRow.kijunPeriod,
+                        senkouPeriod=sourceRow.senkouPeriod,
+                        displacement=sourceRow.displacement,
+                        minRr=sourceRow.minRr,
+                        usarFiltroHtf=sourceRow.usarFiltroHtf,
+                        usarFiltroBb=sourceRow.usarFiltroBb,
+                        operar=sourceRow.operar,
+                        accionCierre=sourceRow.accionCierre,
+                        tipoCierre=sourceRow.tipoCierre,
+                        usarBreakEven=sourceRow.usarBreakEven,
+                        usarTSL=sourceRow.usarTSL,
+                        multiplicadorRiesgo=sourceRow.multiplicadorRiesgo,
+                        origen=sourceRow.origen,
+                        estadoRecomendacion=sourceRow.estadoRecomendacion,
+                        fechaRecomendacion=sourceRow.fechaRecomendacion,
+                        borrado=False
+                    ))
                     insertedCount += 1
                 copiedCount += 1
         else:
@@ -10553,10 +10983,6 @@ async def getBreakoutAnalysis(
             currentPx = float(df["close"].iloc[-1])
             totalBarsCached = len(df)
             _store_analysis_cache(cache_key, {
-                "accountCap": accountCap,
-                "allocPct": allocPct,
-                "multRiesgoVal": multRiesgoVal,
-                "adaptiveCfg": adaptiveCfg,
                 "calcResult": calcResult,
                 "totalBars": totalBarsCached,
                 "historyList": historyList,
@@ -10685,6 +11111,1890 @@ async def optimizeAllBreakoutEndpoint(
         }
     except Exception as e:
         logger.error(f"Error optimizando universo BREAKOUT: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+# ==============================================================================
+# ENDPOINTS ESTRATEGIA 5: SILVER BULLET (ICT Liquidity Sweep + MSS + FVG)
+# ==============================================================================
+
+@router.get("/user-silverbullet/buscar")
+def findUserSilverBullet(
+    idUsuario: Optional[int] = None,
+    symbol: str = "",
+    idCuenta: Optional[int] = None,
+    db: Session = Depends(get_db)
+):
+    symbol = unquote(unquote(str(symbol or ""))).strip()
+    query = db.query(UserSilverBullet).filter(
+        (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+    )
+    if idCuenta:
+        query = query.filter(UserSilverBullet.idCuenta == idCuenta)
+    elif idUsuario:
+        query = query.filter(UserSilverBullet.idUsuario == idUsuario)
+
+    if symbol:
+        clean = symbol.replace("/", "").upper()
+        items = query.all()
+        matched = [r for r in items if r.symbol.replace("/", "").upper() == clean]
+        if matched:
+            r = matched[0]
+            return {
+                "id": r.id,
+                "idUsuario": r.idUsuario,
+                "idCuenta": r.idCuenta,
+                "symbol": r.symbol,
+                "Temporalidad": r.Temporalidad or "5min",
+                "periodo": r.periodo or 60,
+                "ventana": r.ventana or "ALL",
+                "fvgMinPct": float(r.fvgMinPct if r.fvgMinPct is not None else 0.0001),
+                "minAdx": float(r.minAdx if r.minAdx is not None else 15.0),
+                "minRr": float(r.minRr if r.minRr is not None else 1.5),
+                "maxRr": float(r.maxRr if r.maxRr is not None else 3.0),
+                "usarFiltroHtf": bool(r.usarFiltroHtf if r.usarFiltroHtf is not None else False),
+                "operar": bool(r.operar),
+                "accionCierre": r.accionCierre or "Continua",
+                "tipoCierre": r.tipoCierre or "Estructural",
+                "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+                "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+                "multiplicadorRiesgo": float(r.multiplicadorRiesgo or 1.0),
+                "origen": r.origen or "MANUAL",
+                "estadoRecomendacion": r.estadoRecomendacion or "MANUAL"
+            }
+    return None
+
+
+@router.get("/user-silverbullet/{idUsuario}")
+def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    if idCuenta:
+        query = db.query(UserSilverBullet).filter(
+            UserSilverBullet.idCuenta == idCuenta,
+            (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+        )
+    else:
+        query = db.query(UserSilverBullet).filter(
+            UserSilverBullet.idUsuario == idUsuario,
+            (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+        )
+    items = query.order_by(UserSilverBullet.symbol.asc()).all()
+
+    results = []
+    start_week_str = get_current_week_start_str()
+    for r in items:
+        target_account = r.idCuenta or idCuenta
+        try:
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="SILVERBULLET", startDate=start_week_str)
+            s_data = m_data.get("summary", {})
+            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            closed_cnt = int(s_data.get("closedTrades", 0) or 0)
+            open_cnt = int(s_data.get("openTrades", 0) or 0)
+            win_cnt = int(s_data.get("winningTrades", 0) or 0)
+            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
+            has_open = (open_cnt > 0)
+        except Exception:
+            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            closed_cnt = open_cnt = win_cnt = 0
+            has_open = False
+
+        results.append({
+            "id": r.id,
+            "idUsuario": r.idUsuario,
+            "idCuenta": r.idCuenta,
+            "symbol": r.symbol,
+            "numerador": r.symbol,
+            "denominador": "",
+            "Temporalidad": r.Temporalidad or "5min",
+            "temporalidad": r.Temporalidad or "5min",
+            "periodo": r.periodo or 60,
+            "dias": r.periodo or 60,
+            "ventana": r.ventana or "ALL",
+            "fvgMinPct": float(r.fvgMinPct if r.fvgMinPct is not None else 0.0001),
+            "minAdx": float(r.minAdx if r.minAdx is not None else 15.0),
+            "minRr": float(r.minRr if r.minRr is not None else 1.5),
+            "maxRr": float(r.maxRr if r.maxRr is not None else 3.0),
+            "usarFiltroHtf": bool(r.usarFiltroHtf if r.usarFiltroHtf is not None else False),
+            "operar": bool(r.operar),
+            "accionCierre": r.accionCierre or "Continua",
+            "tipoCierre": r.tipoCierre or "Estructural",
+            "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+            "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+            "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
+            "origen": r.origen or "MANUAL",
+            "estadoRecomendacion": r.estadoRecomendacion or "MANUAL",
+            "hasOpenTrades": has_open,
+            "pnlPct": pnl_pct,
+            "netProfit": net_profit,
+            "openPnl": open_pnl,
+            "closedTrades": closed_cnt,
+            "openTrades": open_cnt,
+            "winningTrades": win_cnt,
+            "winRate": win_rate
+        })
+    return results
+
+
+@router.post("/user-silverbullet/guardar")
+def saveUserSilverBullet(payload: UserSilverBulletCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("SILVERBULLET")
+    try:
+        payload.symbol = unquote(unquote(str(payload.symbol or ""))).strip()
+        cuentaId = payload.idCuenta
+        if not cuentaId:
+            uc = db.query(UsuarioCuenta).filter(
+                UsuarioCuenta.idUsuario == payload.idUsuario,
+                UsuarioCuenta.activo == True
+            ).order_by(UsuarioCuenta.idUsuarioCuenta.asc()).first()
+            cuentaId = uc.idCuenta if uc else 1
+
+        existing = db.query(UserSilverBullet).filter(
+            UserSilverBullet.idCuenta == cuentaId,
+            UserSilverBullet.symbol == payload.symbol
+        ).order_by(UserSilverBullet.id.desc()).first()
+
+        tf_val = payload.Temporalidad or "5min"
+        per_val = int(payload.periodo or 60)
+        vent_val = str(payload.ventana or "ALL").strip().upper()
+        fvg_val = float(payload.fvgMinPct if payload.fvgMinPct is not None else 0.0001)
+        adx_val = float(payload.minAdx if payload.minAdx is not None else 15.0)
+        min_rr = float(payload.minRr if payload.minRr is not None else 1.5)
+        max_rr = float(payload.maxRr if payload.maxRr is not None else 3.0)
+        usar_htf = bool(payload.usarFiltroHtf) if payload.usarFiltroHtf is not None else False
+        operar_val = bool(payload.operar) if payload.operar is not None else False
+        usar_be = bool(payload.usarBreakEven) if payload.usarBreakEven is not None else True
+        usar_tsl = bool(payload.usarTSL) if payload.usarTSL is not None else False
+        mult_r = float(payload.multiplicadorRiesgo if payload.multiplicadorRiesgo is not None else 1.0)
+
+        if existing:
+            existing.idUsuario = payload.idUsuario
+            existing.Temporalidad = tf_val
+            existing.periodo = per_val
+            existing.ventana = vent_val
+            existing.fvgMinPct = fvg_val
+            existing.minAdx = adx_val
+            existing.minRr = min_rr
+            existing.maxRr = max_rr
+            existing.usarFiltroHtf = usar_htf
+            existing.operar = operar_val
+            existing.accionCierre = str(payload.accionCierre or "Continua").strip()
+            existing.tipoCierre = str(payload.tipoCierre or "Estructural").strip()
+            existing.usarBreakEven = usar_be
+            existing.usarTSL = usar_tsl
+            existing.multiplicadorRiesgo = mult_r
+            existing.borrado = False
+            db.commit()
+            db.refresh(existing)
+            return {"status": "success", "message": f"Configuración SILVER BULLET actualizada para {payload.symbol}", "id": existing.id}
+        else:
+            new_item = UserSilverBullet(
+                idUsuario=payload.idUsuario,
+                idCuenta=cuentaId,
+                symbol=payload.symbol,
+                Temporalidad=tf_val,
+                periodo=per_val,
+                ventana=vent_val,
+                fvgMinPct=fvg_val,
+                minAdx=adx_val,
+                minRr=min_rr,
+                maxRr=max_rr,
+                usarFiltroHtf=usar_htf,
+                operar=operar_val,
+                accionCierre=str(payload.accionCierre or "Continua").strip(),
+                tipoCierre=str(payload.tipoCierre or "Estructural").strip(),
+                usarBreakEven=usar_be,
+                usarTSL=usar_tsl,
+                multiplicadorRiesgo=mult_r,
+                origen="MANUAL",
+                estadoRecomendacion="MANUAL",
+                borrado=False
+            )
+            db.add(new_item)
+            db.commit()
+            db.refresh(new_item)
+            return {"status": "success", "message": f"Par {payload.symbol} guardado en userSILVERBULLET", "id": new_item.id}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error guardando SILVER BULLET {payload.symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-silverbullet/borrar")
+def deleteUserSilverBullet(payload: UserSilverBulletDelete, db: Session = Depends(get_db)):
+    try:
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserSilverBullet).filter(
+            (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+        )
+        if payload.id:
+            query = query.filter(UserSilverBullet.id == payload.id)
+        elif payload.idCuenta:
+            query = query.filter(UserSilverBullet.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserSilverBullet.idUsuario == payload.idUsuario)
+
+        items = query.all()
+        matched = [r for r in items if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            return {"status": "not_found", "message": f"No se encontró {payload.symbol} para borrar"}
+
+        for r in matched:
+            r.borrado = True
+        db.commit()
+        return {"status": "success", "message": f"Par {payload.symbol} eliminado de userSILVERBULLET"}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error borrando {payload.symbol} de userSILVERBULLET: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-silverbullet/update-operar")
+def updateUserSilverBulletOperar(payload: UserSilverBulletOperarUpdate, db: Session = Depends(get_db)):
+    try:
+        if payload.id:
+            target = db.query(UserSilverBullet).filter(UserSilverBullet.id == payload.id).first()
+            if target:
+                target.operar = bool(payload.operar)
+                if getattr(target, "estadoRecomendacion", None) == "NUEVA":
+                    target.estadoRecomendacion = "REVISADA"
+                db.commit()
+                return {"status": "success", "message": f"Estado actualizado para {target.symbol}", "estadoRecomendacion": getattr(target, "estadoRecomendacion", "MANUAL")}
+
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserSilverBullet).filter(
+            (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+        )
+        if payload.idCuenta:
+            query = query.filter(UserSilverBullet.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserSilverBullet.idUsuario == payload.idUsuario)
+
+        items = query.all()
+        matched = [r for r in items if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            raise HTTPException(status_code=404, detail=f"No se encontró {payload.symbol}")
+
+        for r in matched:
+            r.operar = bool(payload.operar)
+            if getattr(r, "estadoRecomendacion", None) == "NUEVA":
+                r.estadoRecomendacion = "REVISADA"
+        db.commit()
+        return {"status": "success", "message": f"Estado actualizado para {payload.symbol}", "estadoRecomendacion": getattr(matched[0], "estadoRecomendacion", "MANUAL")}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error actualizando operar SILVERBULLET para {payload.symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-silverbullet/update-be-tsl")
+def updateUserSilverBulletBeTsl(payload: UserSilverBulletBeTslUpdate, db: Session = Depends(get_db)):
+    try:
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserSilverBullet).filter(
+            (UserSilverBullet.borrado == False) | (UserSilverBullet.borrado == None)
+        )
+        if payload.idCuenta:
+            query = query.filter(UserSilverBullet.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserSilverBullet.idUsuario == payload.idUsuario)
+
+        items = query.all()
+        matched = [r for r in items if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            raise HTTPException(status_code=404, detail=f"No se encontró {payload.symbol}")
+
+        for r in matched:
+            if payload.usarBreakEven is not None:
+                r.usarBreakEven = bool(payload.usarBreakEven)
+            if payload.usarTSL is not None:
+                r.usarTSL = bool(payload.usarTSL)
+        db.commit()
+        return {"status": "success", "message": f"BE/TSL actualizados para {payload.symbol}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error actualizando BE/TSL SILVERBULLET: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/trades/active-summary-silverbullet/{idCuenta}")
+def getActiveSilverBulletTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
+    sql = text("""
+        SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
+               openTime, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+               margin_used, pnl, intervalo, candleTime, status, ticketId
+        FROM trades
+        WHERE idCuenta = :idc
+          AND status = 'OPEN'
+          AND (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
+        ORDER BY symbol, openTime ASC, idTrade ASC
+    """)
+    rows = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+    if not rows:
+        return []
+
+    excent_positions = get_excent_positions_map(idCuenta, db)
+    by_symbol = {}
+    for r in rows:
+        sym = r["symbol"] or r["setup"] or "SILVERBULLET"
+        by_symbol.setdefault(sym, []).append(r)
+
+    results = []
+    for sym, t_list in by_symbol.items():
+        clean = sym.replace("/", "").upper()
+        row_s = db.execute(text("SELECT quote_currency, pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+        pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
+        p_offset = float(row_s[2]) if row_s and len(row_s) > 2 and row_s[2] is not None else 0.0
+
+        tot_margin = tot_pnl = tot_size = w_entry = 0.0
+        open_dates = []
+        dir_str = ""
+        trade_items = []
+        last_px = None
+
+        for t in t_list:
+            sz = float(t["size"] or 0.0)
+            ep = float(t["entryPrice"] or 0.0)
+            mg = float(t["margin_used"] or 0.0)
+            d_str = str(t["direction"] or "LARGO").upper()
+            dir_str = d_str
+            ticket = str(t.get("ticketId") or "").strip()
+            ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
+
+            if ex_pos:
+                cur_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else float(ep or 1.0)
+                item_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
+                if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
+                    mg = float(ex_pos["marginRequired"])
+            else:
+                live_px = get_live_price_from_mt5(sym, direction=d_str)
+                if live_px is not None:
+                    cur_px = float(live_px)
+                else:
+                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                    cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
+                if p_offset != 0.0:
+                    cur_px = cur_px + p_offset
+                item_pnl, _, _, _ = calculate_unrealized_pnl(symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size)
+                item_pnl = round(float(item_pnl or 0.0), 2)
+
+            last_px = cur_px
+            tot_size += sz
+            tot_margin += mg
+            tot_pnl += item_pnl
+            w_entry += (ep * sz)
+            if t["openTime"]:
+                open_dates.append(t["openTime"])
+
+            trade_items.append({
+                "idTrade": t["idTrade"],
+                "ticketId": ticket,
+                "direction": d_str,
+                "size": sz,
+                "entryPrice": ep,
+                "currentPrice": cur_px,
+                "stopLoss": float(t["stopLoss"]) if t.get("stopLoss") is not None else None,
+                "takeProfit": float(t["takeProfit"]) if t.get("takeProfit") is not None else None,
+                "pnl": item_pnl,
+                "margin": mg,
+                "openTime": str(t["openTime"] or "")
+            })
+
+        avg_entry = round(w_entry / tot_size, 5) if tot_size > 0 else 0.0
+        earliest_open = min(open_dates) if open_dates else ""
+        results.append({
+            "idTrade": t_list[0]["idTrade"],
+            "idCuenta": idCuenta,
+            "strategy": "SILVERBULLET",
+            "symbol": sym,
+            "direction": dir_str,
+            "size": round(tot_size, 2),
+            "entryPrice": avg_entry,
+            "currentPrice": last_px,
+            "margin": round(tot_margin, 2),
+            "pnl": round(tot_pnl, 2),
+            "openTime": str(earliest_open).split(".")[0] if earliest_open else "",
+            "tradesCount": len(t_list),
+            "trades": trade_items
+        })
+    return results
+
+
+@router.post("/trades/close-silverbullet/{idCuenta}")
+async def manual_close_silverbullet(
+    idCuenta: int,
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.trade_executor import execute_single_asset_close
+        symbol = str(payload.get("symbol") or "").strip()
+        if not symbol:
+            raise HTTPException(status_code=400, detail="Falta el símbolo para cerrar posición SILVER BULLET")
+
+        sql = text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
+            FROM trades
+            WHERE idCuenta = :idc
+              AND status = 'OPEN'
+              AND (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
+              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
+        """)
+        rows = db.execute(sql, {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        if not rows:
+            return {"status": "ok", "message": f"No hay posiciones abiertas de SILVER BULLET para {symbol}"}
+
+        closed_count = 0
+        for r in rows:
+            direction = str(r["direction"] or "LARGO").upper()
+            close_dir = "SELL" if "LARG" in direction or "BUY" in direction else "BUY"
+            success = await asyncio.to_thread(
+                execute_single_asset_close,
+                idCuenta=idCuenta,
+                symbol=symbol,
+                direction=close_dir,
+                size=float(r["size"] or 0.0),
+                ticketId=r["ticketId"],
+                tradeId=r["idTrade"],
+                strategy="SILVERBULLET"
+            )
+            if success:
+                closed_count += 1
+        return {"status": "success", "message": f"Cierre ejecutado: {closed_count} posición(es) SILVER BULLET cerradas para {symbol}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error cerrando SILVERBULLET {payload}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/silverbullet/analysis/{symbol:path}")
+async def getSilverBulletAnalysis(
+    symbol: str,
+    timeframe: str = "5min",
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    multiplicadorRiesgo: Optional[float] = None,
+    ventana: Optional[str] = None,
+    fvgMinPct: Optional[float] = None,
+    minAdx: Optional[float] = None,
+    minRr: Optional[float] = None,
+    maxRr: Optional[float] = None,
+    usarFiltroHtf: Optional[bool] = None,
+    usarBreakEven: Optional[bool] = None,
+    live_only: bool = False,
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    try:
+        import pytz
+        from backend.services.microSilverBullet import (
+            fetchSilverBulletCandlesHistory,
+            calculateSilverBulletAnalysis,
+            getAdaptiveConfigForSilverBullet
+        )
+
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        tf_lower = str(timeframe or "5min").lower().strip()
+        if ventana is not None:
+            ventana = unquote(unquote(str(ventana))).strip().upper() or None
+
+        cache_key = (
+            "SILVERBULLET", symbol.upper(), tf_lower, int(days or 60), idCuenta,
+            round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
+            ventana,
+            round(float(fvgMinPct), 6) if fvgMinPct is not None else None,
+            round(float(minAdx), 2) if minAdx is not None else None,
+            round(float(minRr), 2) if minRr is not None else None,
+            round(float(maxRr), 2) if maxRr is not None else None,
+            usarFiltroHtf, usarBreakEven
+        )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
+
+        if cached_entry and (now_ts - cached_entry[0] < 45.0):
+            base = cached_entry[1]
+            accountCap = base["accountCap"]
+            allocPct = base["allocPct"]
+            multRiesgoVal = base["multRiesgoVal"]
+            adaptiveCfg = base["adaptiveCfg"]
+            calcResult = dict(base["calcResult"])
+            totalBarsCached = base["totalBars"]
+            historyList = list(base["historyList"])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else base["lastClose"]
+        else:
+            limitCandles = max(500, min(3500, int(days or 60) * 150))
+            df = await asyncio.to_thread(fetchSilverBulletCandlesHistory, symbol, tf_lower, max(15, int(days or 60)), limitCandles)
+            if df.empty or len(df) < 35:
+                raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en temporalidad {timeframe}")
+
+            adaptiveCfg = getAdaptiveConfigForSilverBullet(db, symbol)
+            ventanaVal = str(adaptiveCfg.get("ventana", "ALL")).upper()
+            fvgMinVal = float(adaptiveCfg.get("fvgMinPct", 0.0001))
+            minAdxVal = float(adaptiveCfg.get("minAdx", 15.0))
+            minRrVal = float(adaptiveCfg.get("minRr", 1.5))
+            maxRrVal = float(adaptiveCfg.get("maxRr", 3.0))
+            usarHtfVal = bool(adaptiveCfg.get("usarFiltroHtf", False))
+            usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
+
+            accountCap = 1000.0
+            allocPct = 1.0
+            multRiesgoVal = 1.0
+
+            if idCuenta:
+                accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
+                baseRiesgo = 1.0
+                if accRow:
+                    if accRow[0]:
+                        accountCap = float(accRow[0])
+                    if accRow[1] is not None and float(accRow[1]) > 0:
+                        baseRiesgo = float(accRow[1])
+
+                userCfgRow = db.execute(text("""
+                    SELECT ventana, fvgMinPct, minAdx, minRr, maxRr, usarFiltroHtf, usarBreakEven, multiplicadorRiesgo
+                    FROM userSILVERBULLET
+                    WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
+                      AND (borrado = 0 OR borrado IS NULL)
+                    LIMIT 1
+                """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
+                if userCfgRow:
+                    if userCfgRow.get("ventana"): ventanaVal = str(userCfgRow["ventana"]).upper()
+                    if userCfgRow.get("fvgMinPct") is not None: fvgMinVal = float(userCfgRow["fvgMinPct"])
+                    if userCfgRow.get("minAdx") is not None: minAdxVal = float(userCfgRow["minAdx"])
+                    if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
+                    if userCfgRow.get("maxRr") is not None: maxRrVal = float(userCfgRow["maxRr"])
+                    if userCfgRow.get("usarFiltroHtf") is not None: usarHtfVal = bool(userCfgRow["usarFiltroHtf"])
+                    if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
+                    if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+
+                if multiplicadorRiesgo is not None:
+                    multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
+                allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            if ventana: ventanaVal = ventana
+            if fvgMinPct is not None and float(fvgMinPct) > 0: fvgMinVal = float(fvgMinPct)
+            if minAdx is not None and float(minAdx) >= 0: minAdxVal = float(minAdx)
+            if minRr is not None and float(minRr) > 0: minRrVal = float(minRr)
+            if maxRr is not None and float(maxRr) > 0: maxRrVal = float(maxRr)
+            if usarFiltroHtf is not None: usarHtfVal = bool(usarFiltroHtf)
+            if usarBreakEven is not None: usarBeVal = bool(usarBreakEven)
+
+            calcResult = await asyncio.to_thread(
+                calculateSilverBulletAnalysis,
+                df=df,
+                symbol=symbol,
+                ventana=ventanaVal,
+                fvgMinPct=fvgMinVal,
+                minAdx=minAdxVal,
+                minRr=minRrVal,
+                maxRr=maxRrVal,
+                usarFiltroHtf=usarHtfVal,
+                usarBreakEven=usarBeVal,
+                initialCapital=accountCap,
+                riskPct=allocPct
+            )
+
+            df_live = df.tail(360)
+            historyList = []
+            localTz = pytz.timezone("America/Mexico_City")
+            for idx, row in df_live.iterrows():
+                ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
+                time_ms = None
+                if hasattr(idx, "timestamp"):
+                    if getattr(idx, "tzinfo", None) is None:
+                        time_ms = int(localTz.localize(idx).timestamp() * 1000)
+                    else:
+                        time_ms = int(idx.timestamp() * 1000)
+                historyList.append({
+                    "datetime": ts_str,
+                    "timeMs": time_ms,
+                    "open": round(float(row["open"]), 5),
+                    "high": round(float(row["high"]), 5),
+                    "low": round(float(row["low"]), 5),
+                    "close": round(float(row["close"]), 5),
+                    "volume": float(row.get("volume", 0.0) or 0.0)
+                })
+            currentPx = float(df["close"].iloc[-1])
+            totalBarsCached = len(df)
+            _store_analysis_cache(cache_key, {
+                "accountCap": accountCap,
+                "allocPct": allocPct,
+                "multRiesgoVal": multRiesgoVal,
+                "adaptiveCfg": adaptiveCfg,
+                "calcResult": calcResult,
+                "totalBars": totalBarsCached,
+                "historyList": historyList,
+                "lastClose": currentPx
+            })
+
+        activeTrade = None
+        activeTradesList = []
+        if idCuenta:
+            openTradeRows = db.execute(text("""
+                SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                       margin_used, pnl, openTime, candleTime, status, ticketId
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
+                  AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+                  AND status = 'OPEN'
+                ORDER BY idTrade ASC
+            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+            for row in openTradeRows:
+                rDir = str(row["direction"] or "LARGO").upper()
+                dt_val = row["openTime"] or row["candleTime"]
+                activeTradesList.append({
+                    "idTrade": row["idTrade"],
+                    "symbol": symbol,
+                    "direction": rDir,
+                    "isLong": ("LARG" in rDir or "BUY" in rDir),
+                    "entryPrice": float(row["entryPrice"] or currentPx),
+                    "currentPrice": currentPx,
+                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
+                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
+                    "isBreakEven": bool(row.get("isBreakEven", 0)),
+                    "size": float(row["size"] or 0.0),
+                    "margin": float(row["margin_used"] or 0.0),
+                    "pnl": round(float(row.get("pnl") or 0.0), 2),
+                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
+                    "ticketId": str(row.get("ticketId") or "")
+                })
+            if activeTradesList:
+                activeTrade = activeTradesList[0]
+
+        return {
+            "status": "success",
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "currentPrice": currentPx,
+            "initialCapital": accountCap,
+            "allocationPct": allocPct,
+            "multiplicadorRiesgo": multRiesgoVal,
+            "history": historyList,
+            "currentWindow": calcResult.get("currentWindow"),
+            "sessionZoom": calcResult.get("sessionZoom"),
+            "signals": calcResult.get("signals", []),
+            "backtest": None if live_only else {
+                "metrics": calcResult.get("metrics", {}),
+                "trades": calcResult.get("trades", []),
+                "equityCurve": calcResult.get("equityCurve", []),
+                "totalBars": totalBarsCached,
+                "totalDays": int(days or 60),
+                "initialCapital": accountCap
+            },
+            "adaptiveConfig": adaptiveCfg,
+            "activeTrade": activeTrade,
+            "activeTrades": activeTradesList
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error en getSilverBulletAnalysis para {symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/silverbullet/optimize/{symbol:path}")
+async def optimizeSilverBulletSymbolEndpoint(
+    symbol: str,
+    payload: Dict[str, Any] = {},
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microSilverBulletOptimizer import optimizeSilverBulletForSymbol
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        effAccId = idCuenta or payload.get("idCuenta")
+        return await asyncio.to_thread(optimizeSilverBulletForSymbol, symbol=symbol, days=days, idCuenta=effAccId)
+    except Exception as e:
+        logger.error(f"Error optimizando {symbol} para SILVERBULLET: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/silverbullet/optimize-all")
+async def optimizeAllSilverBulletEndpoint(
+    payload: Dict[str, Any] = {},
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microSilverBulletOptimizer import optimizeAllSilverBullet
+        effAccId = idCuenta or payload.get("idCuenta")
+        res = await asyncio.to_thread(optimizeAllSilverBullet, days=days, idCuenta=effAccId)
+        return {"status": "success", "totalAnalyzed": len(res), "recommendations": res}
+    except Exception as e:
+        logger.error(f"Error optimizando universo SILVERBULLET: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==============================================================================
+# ENDPOINTS ESTRATEGIA 6: QTREND (SuperTrend ATR Stop + Q-Trend EMAs)
+# ==============================================================================
+
+@router.get("/user-qtrend/buscar")
+def findUserQTrend(
+    idUsuario: Optional[int] = None,
+    symbol: str = "",
+    idCuenta: Optional[int] = None,
+    db: Session = Depends(get_db)
+):
+    symbol = unquote(unquote(str(symbol or ""))).strip()
+    query = db.query(UserQTrend).filter(
+        (UserQTrend.borrado == False) | (UserQTrend.borrado == None)
+    )
+    if idCuenta:
+        query = query.filter(UserQTrend.idCuenta == idCuenta)
+    elif idUsuario:
+        query = query.filter(UserQTrend.idUsuario == idUsuario)
+
+    if symbol:
+        clean = symbol.replace("/", "").upper()
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if matched:
+            r = matched[0]
+            return {
+                "id": r.id,
+                "idUsuario": r.idUsuario,
+                "idCuenta": r.idCuenta,
+                "symbol": r.symbol,
+                "Temporalidad": r.Temporalidad or "15min",
+                "periodo": r.periodo or 60,
+                "supertrendPeriod": int(r.supertrendPeriod or 10),
+                "supertrendMultiplier": float(r.supertrendMultiplier or 3.0),
+                "qtrendFast": int(r.qtrendFast or 11),
+                "qtrendSlow": int(r.qtrendSlow or 26),
+                "minRr": float(r.minRr if r.minRr is not None else 1.5),
+                "maxCrossAge": int(r.maxCrossAge or 3),
+                "usarFiltroAtr": bool(r.usarFiltroAtr if r.usarFiltroAtr is not None else True),
+                "operar": bool(r.operar),
+                "accionCierre": r.accionCierre or "Continua",
+                "tipoCierre": r.tipoCierre or "Estructural",
+                "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+                "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+                "multiplicadorRiesgo": float(r.multiplicadorRiesgo or 1.0),
+                "origen": r.origen or "MANUAL",
+                "estadoRecomendacion": r.estadoRecomendacion or "MANUAL"
+            }
+    return None
+
+
+@router.get("/user-qtrend/{idUsuario}")
+def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    if idCuenta:
+        query = db.query(UserQTrend).filter(
+            UserQTrend.idCuenta == idCuenta,
+            (UserQTrend.borrado == False) | (UserQTrend.borrado == None)
+        )
+    else:
+        query = db.query(UserQTrend).filter(
+            UserQTrend.idUsuario == idUsuario,
+            (UserQTrend.borrado == False) | (UserQTrend.borrado == None)
+        )
+    items = query.order_by(UserQTrend.symbol.asc()).all()
+
+    results = []
+    start_week_str = get_current_week_start_str()
+    for r in items:
+        target_account = r.idCuenta or idCuenta
+        try:
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="QTREND", startDate=start_week_str)
+            s_data = m_data.get("summary", {})
+            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            closed_cnt = int(s_data.get("closedTrades", 0) or 0)
+            open_cnt = int(s_data.get("openTrades", 0) or 0)
+            win_cnt = int(s_data.get("winningTrades", 0) or 0)
+            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
+            has_open = (open_cnt > 0)
+        except Exception:
+            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            closed_cnt = open_cnt = win_cnt = 0
+            has_open = False
+
+        results.append({
+            "id": r.id,
+            "idUsuario": r.idUsuario,
+            "idCuenta": r.idCuenta,
+            "symbol": r.symbol,
+            "numerador": r.symbol,
+            "denominador": "",
+            "Temporalidad": r.Temporalidad or "15min",
+            "temporalidad": r.Temporalidad or "15min",
+            "periodo": r.periodo or 60,
+            "dias": r.periodo or 60,
+            "supertrendPeriod": int(r.supertrendPeriod or 10),
+            "supertrendMultiplier": float(r.supertrendMultiplier or 3.0),
+            "qtrendFast": int(r.qtrendFast or 11),
+            "qtrendSlow": int(r.qtrendSlow or 26),
+            "minRr": float(r.minRr if r.minRr is not None else 1.5),
+            "maxCrossAge": int(r.maxCrossAge or 3),
+            "usarFiltroAtr": bool(r.usarFiltroAtr if r.usarFiltroAtr is not None else True),
+            "operar": bool(r.operar),
+            "accionCierre": r.accionCierre or "Continua",
+            "tipoCierre": r.tipoCierre or "Estructural",
+            "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+            "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+            "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
+            "origen": r.origen or "MANUAL",
+            "estadoRecomendacion": r.estadoRecomendacion or "MANUAL",
+            "hasOpenTrades": has_open,
+            "pnlPct": pnl_pct,
+            "netProfit": net_profit,
+            "openPnl": open_pnl,
+            "closedTrades": closed_cnt,
+            "openTrades": open_cnt,
+            "winningTrades": win_cnt,
+            "winRate": win_rate
+        })
+    return results
+
+
+@router.post("/user-qtrend/guardar")
+def saveUserQTrend(payload: UserQTrendCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("QTREND")
+    try:
+        payload.symbol = unquote(unquote(str(payload.symbol or ""))).strip()
+        cuentaId = payload.idCuenta
+        if not cuentaId:
+            uc = db.query(UsuarioCuenta).filter(
+                UsuarioCuenta.idUsuario == payload.idUsuario,
+                UsuarioCuenta.activo == True
+            ).order_by(UsuarioCuenta.idUsuarioCuenta.asc()).first()
+            cuentaId = uc.idCuenta if uc else 1
+
+        existing = db.query(UserQTrend).filter(
+            UserQTrend.idCuenta == cuentaId,
+            UserQTrend.symbol == payload.symbol
+        ).order_by(UserQTrend.id.desc()).first()
+
+        tf_val = payload.Temporalidad or "15min"
+        per_val = int(payload.periodo or 60)
+        st_per = int(payload.supertrendPeriod or 10)
+        st_mult = float(payload.supertrendMultiplier or 3.0)
+        q_fast = int(payload.qtrendFast or 11)
+        q_slow = max(q_fast + 2, int(payload.qtrendSlow or 26))
+        min_rr = float(payload.minRr if payload.minRr is not None else 1.5)
+        max_age = int(payload.maxCrossAge or 3)
+        usar_atr = bool(payload.usarFiltroAtr) if payload.usarFiltroAtr is not None else True
+        operar_val = bool(payload.operar) if payload.operar is not None else False
+        usar_be = bool(payload.usarBreakEven) if payload.usarBreakEven is not None else True
+        usar_tsl = bool(payload.usarTSL) if payload.usarTSL is not None else False
+        mult_r = float(payload.multiplicadorRiesgo if payload.multiplicadorRiesgo is not None else 1.0)
+
+        if existing:
+            existing.idUsuario = payload.idUsuario
+            existing.Temporalidad = tf_val
+            existing.periodo = per_val
+            existing.supertrendPeriod = st_per
+            existing.supertrendMultiplier = st_mult
+            existing.qtrendFast = q_fast
+            existing.qtrendSlow = q_slow
+            existing.minRr = min_rr
+            existing.maxCrossAge = max_age
+            existing.usarFiltroAtr = usar_atr
+            existing.operar = operar_val
+            existing.accionCierre = str(payload.accionCierre or "Continua").strip()
+            existing.tipoCierre = str(payload.tipoCierre or "Estructural").strip()
+            existing.usarBreakEven = usar_be
+            existing.usarTSL = usar_tsl
+            existing.multiplicadorRiesgo = mult_r
+            existing.borrado = False
+            db.commit()
+            db.refresh(existing)
+            return {"status": "success", "message": f"Configuración QTREND actualizada para {payload.symbol}", "id": existing.id}
+        else:
+            new_item = UserQTrend(
+                idUsuario=payload.idUsuario,
+                idCuenta=cuentaId,
+                symbol=payload.symbol,
+                Temporalidad=tf_val,
+                periodo=per_val,
+                supertrendPeriod=st_per,
+                supertrendMultiplier=st_mult,
+                qtrendFast=q_fast,
+                qtrendSlow=q_slow,
+                minRr=min_rr,
+                maxCrossAge=max_age,
+                usarFiltroAtr=usar_atr,
+                operar=operar_val,
+                accionCierre=str(payload.accionCierre or "Continua").strip(),
+                tipoCierre=str(payload.tipoCierre or "Estructural").strip(),
+                usarBreakEven=usar_be,
+                usarTSL=usar_tsl,
+                multiplicadorRiesgo=mult_r,
+                origen="MANUAL",
+                estadoRecomendacion="MANUAL",
+                borrado=False
+            )
+            db.add(new_item)
+            db.commit()
+            db.refresh(new_item)
+            return {"status": "success", "message": f"Par {payload.symbol} guardado en userQTREND", "id": new_item.id}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error guardando QTREND {payload.symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-qtrend/borrar")
+def deleteUserQTrend(payload: UserQTrendDelete, db: Session = Depends(get_db)):
+    try:
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserQTrend).filter((UserQTrend.borrado == False) | (UserQTrend.borrado == None))
+        if payload.id:
+            query = query.filter(UserQTrend.id == payload.id)
+        elif payload.idCuenta:
+            query = query.filter(UserQTrend.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserQTrend.idUsuario == payload.idUsuario)
+
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            return {"status": "not_found", "message": f"No se encontró {payload.symbol}"}
+        for r in matched:
+            r.borrado = True
+        db.commit()
+        return {"status": "success", "message": f"Par {payload.symbol} eliminado de userQTREND"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-qtrend/update-operar")
+def updateUserQTrendOperar(payload: UserQTrendOperarUpdate, db: Session = Depends(get_db)):
+    try:
+        if payload.id:
+            target = db.query(UserQTrend).filter(UserQTrend.id == payload.id).first()
+            if target:
+                target.operar = bool(payload.operar)
+                db.commit()
+                return {"status": "success", "message": f"Estado QTREND actualizado para {target.symbol}"}
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserQTrend).filter((UserQTrend.borrado == False) | (UserQTrend.borrado == None))
+        if payload.idCuenta:
+            query = query.filter(UserQTrend.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserQTrend.idUsuario == payload.idUsuario)
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            raise HTTPException(status_code=404, detail=f"No se encontró {payload.symbol}")
+        for r in matched:
+            r.operar = bool(payload.operar)
+        db.commit()
+        return {"status": "success", "message": f"Estado QTREND actualizado para {payload.symbol}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/trades/active-summary-qtrend/{idCuenta}")
+def getActiveQTrendTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
+    sql = text("""
+        SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
+               openTime, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+               margin_used, pnl, intervalo, candleTime, status, ticketId
+        FROM trades
+        WHERE idCuenta = :idc
+          AND status = 'OPEN'
+          AND UPPER(strategy) LIKE '%%QTREND%%'
+        ORDER BY symbol, openTime ASC, idTrade ASC
+    """)
+    rows = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+    if not rows:
+        return []
+    return [
+        {
+            "idTrade": r["idTrade"],
+            "symbol": r["symbol"] or r["setup"],
+            "direction": str(r["direction"] or "LARGO").upper(),
+            "size": float(r["size"] or 0.0),
+            "entryPrice": float(r["entryPrice"] or 0.0),
+            "stopLoss": float(r["stopLoss"]) if r.get("stopLoss") is not None else None,
+            "takeProfit": float(r["takeProfit"]) if r.get("takeProfit") is not None else None,
+            "pnl": round(float(r.get("pnl") or 0.0), 2),
+            "openTime": str(r["openTime"] or "")
+        }
+        for r in rows
+    ]
+
+
+@router.post("/trades/close-qtrend/{idCuenta}")
+async def manual_close_qtrend(idCuenta: int, payload: Dict[str, Any], db: Session = Depends(get_db)):
+    try:
+        from backend.services.trade_executor import execute_single_asset_close
+        symbol = str(payload.get("symbol") or "").strip()
+        if not symbol:
+            raise HTTPException(status_code=400, detail="Falta el símbolo para cerrar posición QTREND")
+        rows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND status = 'OPEN' AND UPPER(strategy) LIKE '%%QTREND%%'
+              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
+        """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        if not rows:
+            return {"status": "ok", "message": f"No hay posiciones abiertas de QTREND para {symbol}"}
+        closed_count = 0
+        for r in rows:
+            d = str(r["direction"] or "LARGO").upper()
+            close_dir = "SELL" if "LARG" in d or "BUY" in d else "BUY"
+            ok = await asyncio.to_thread(
+                execute_single_asset_close,
+                idCuenta=idCuenta, symbol=symbol, direction=close_dir,
+                size=float(r["size"] or 0.0), ticketId=r["ticketId"],
+                tradeId=r["idTrade"], strategy="QTREND"
+            )
+            if ok:
+                closed_count += 1
+        return {"status": "success", "message": f"Cierre QTREND ejecutado: {closed_count} posición(es) cerradas"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/qtrend/analysis/{symbol:path}")
+async def getQTrendAnalysis(
+    symbol: str,
+    timeframe: str = "15min",
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    multiplicadorRiesgo: Optional[float] = None,
+    supertrendPeriod: Optional[int] = None,
+    supertrendMultiplier: Optional[float] = None,
+    qtrendFast: Optional[int] = None,
+    qtrendSlow: Optional[int] = None,
+    minRr: Optional[float] = None,
+    maxCrossAge: Optional[int] = None,
+    usarFiltroAtr: Optional[bool] = None,
+    usarBreakEven: Optional[bool] = None,
+    live_only: bool = False,
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    try:
+        import pytz
+        from backend.services.microQTrend import (
+            fetchQTrendCandlesHistory,
+            calculateQTrendAnalysis,
+            getAdaptiveConfigForQTrend
+        )
+
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        tf_lower = str(timeframe or "15min").lower().strip()
+
+        cache_key = (
+            "QTREND", symbol.upper(), tf_lower, int(days or 60), idCuenta,
+            round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
+            supertrendPeriod,
+            round(float(supertrendMultiplier), 2) if supertrendMultiplier is not None else None,
+            qtrendFast, qtrendSlow,
+            round(float(minRr), 2) if minRr is not None else None,
+            maxCrossAge, usarFiltroAtr, usarBreakEven
+        )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
+
+        if cached_entry and (now_ts - cached_entry[0] < 45.0):
+            base = cached_entry[1]
+            accountCap = base["accountCap"]
+            allocPct = base["allocPct"]
+            multRiesgoVal = base["multRiesgoVal"]
+            adaptiveCfg = base["adaptiveCfg"]
+            calcResult = dict(base["calcResult"])
+            totalBarsCached = base["totalBars"]
+            historyList = list(base["historyList"])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else base["lastClose"]
+        else:
+            limitCandles = max(500, min(3500, int(days or 60) * 100))
+            df = await asyncio.to_thread(fetchQTrendCandlesHistory, symbol, tf_lower, max(20, int(days or 60)), limitCandles)
+            if df.empty or len(df) < 40:
+                raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en {timeframe}")
+
+            adaptiveCfg = getAdaptiveConfigForQTrend(db, symbol)
+            stPerVal = int(adaptiveCfg.get("supertrendPeriod", 10))
+            stMultVal = float(adaptiveCfg.get("supertrendMultiplier", 3.0))
+            qFastVal = int(adaptiveCfg.get("qtrendFast", 11))
+            qSlowVal = int(adaptiveCfg.get("qtrendSlow", 26))
+            minRrVal = float(adaptiveCfg.get("minRr", 1.5))
+            maxAgeVal = int(adaptiveCfg.get("maxCrossAge", 3))
+            usarAtrVal = bool(adaptiveCfg.get("usarFiltroAtr", True))
+            usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
+
+            accountCap = 1000.0
+            allocPct = 1.0
+            multRiesgoVal = 1.0
+
+            if idCuenta:
+                accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
+                baseRiesgo = 1.0
+                if accRow:
+                    if accRow[0]: accountCap = float(accRow[0])
+                    if accRow[1] is not None and float(accRow[1]) > 0: baseRiesgo = float(accRow[1])
+
+                userCfgRow = db.execute(text("""
+                    SELECT supertrendPeriod, supertrendMultiplier, qtrendFast, qtrendSlow,
+                           minRr, maxCrossAge, usarFiltroAtr, usarBreakEven, multiplicadorRiesgo
+                    FROM userQTREND
+                    WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
+                      AND (borrado = 0 OR borrado IS NULL)
+                    LIMIT 1
+                """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
+                if userCfgRow:
+                    if userCfgRow.get("supertrendPeriod"): stPerVal = int(userCfgRow["supertrendPeriod"])
+                    if userCfgRow.get("supertrendMultiplier") is not None: stMultVal = float(userCfgRow["supertrendMultiplier"])
+                    if userCfgRow.get("qtrendFast"): qFastVal = int(userCfgRow["qtrendFast"])
+                    if userCfgRow.get("qtrendSlow"): qSlowVal = int(userCfgRow["qtrendSlow"])
+                    if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
+                    if userCfgRow.get("maxCrossAge"): maxAgeVal = int(userCfgRow["maxCrossAge"])
+                    if userCfgRow.get("usarFiltroAtr") is not None: usarAtrVal = bool(userCfgRow["usarFiltroAtr"])
+                    if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
+                    if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+
+                if multiplicadorRiesgo is not None:
+                    multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
+                allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            if supertrendPeriod is not None and int(supertrendPeriod) > 0: stPerVal = int(supertrendPeriod)
+            if supertrendMultiplier is not None and float(supertrendMultiplier) > 0: stMultVal = float(supertrendMultiplier)
+            if qtrendFast is not None and int(qtrendFast) > 0: qFastVal = int(qtrendFast)
+            if qtrendSlow is not None and int(qtrendSlow) > 0: qSlowVal = max(qFastVal + 2, int(qtrendSlow))
+            if minRr is not None and float(minRr) > 0: minRrVal = float(minRr)
+            if maxCrossAge is not None and int(maxCrossAge) > 0: maxAgeVal = int(maxCrossAge)
+            if usarFiltroAtr is not None: usarAtrVal = bool(usarFiltroAtr)
+            if usarBreakEven is not None: usarBeVal = bool(usarBreakEven)
+
+            calcResult = await asyncio.to_thread(
+                calculateQTrendAnalysis,
+                df=df, symbol=symbol,
+                supertrendPeriod=stPerVal, supertrendMultiplier=stMultVal,
+                qtrendFast=qFastVal, qtrendSlow=qSlowVal,
+                minRr=minRrVal, maxCrossAge=maxAgeVal,
+                usarFiltroAtr=usarAtrVal, usarBreakEven=usarBeVal,
+                initialCapital=accountCap, riskPct=allocPct
+            )
+
+            df_live = df.tail(360)
+            historyList = []
+            localTz = pytz.timezone("America/Mexico_City")
+            ind = calcResult.get("indicators", {})
+            emaFList = ind.get("emaFast", [])
+            emaSList = ind.get("emaSlow", [])
+            stTrList = ind.get("stTrail", [])
+            stDirList = ind.get("stTrend", [])
+
+            for pos_i, (idx, row) in enumerate(df_live.iterrows()):
+                ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
+                time_ms = None
+                if hasattr(idx, "timestamp"):
+                    if getattr(idx, "tzinfo", None) is None:
+                        time_ms = int(localTz.localize(idx).timestamp() * 1000)
+                    else:
+                        time_ms = int(idx.timestamp() * 1000)
+                historyList.append({
+                    "datetime": ts_str,
+                    "timeMs": time_ms,
+                    "open": round(float(row["open"]), 5),
+                    "high": round(float(row["high"]), 5),
+                    "low": round(float(row["low"]), 5),
+                    "close": round(float(row["close"]), 5),
+                    "volume": float(row.get("volume", 0.0) or 0.0),
+                    "emaFast": emaFList[pos_i] if pos_i < len(emaFList) else None,
+                    "emaSlow": emaSList[pos_i] if pos_i < len(emaSList) else None,
+                    "stTrail": stTrList[pos_i] if pos_i < len(stTrList) else None,
+                    "stTrend": stDirList[pos_i] if pos_i < len(stDirList) else 1
+                })
+            currentPx = float(df["close"].iloc[-1])
+            totalBarsCached = len(df)
+            _store_analysis_cache(cache_key, {
+                "accountCap": accountCap, "allocPct": allocPct, "multRiesgoVal": multRiesgoVal,
+                "adaptiveCfg": adaptiveCfg, "calcResult": calcResult,
+                "totalBars": totalBarsCached, "historyList": historyList, "lastClose": currentPx
+            })
+
+        activeTrade = None
+        activeTradesList = []
+        if idCuenta:
+            openTradeRows = db.execute(text("""
+                SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                       margin_used, pnl, openTime, candleTime, status, ticketId
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND UPPER(strategy) LIKE '%%QTREND%%'
+                  AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+                  AND status = 'OPEN'
+                ORDER BY idTrade ASC
+            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+            for row in openTradeRows:
+                rDir = str(row["direction"] or "LARGO").upper()
+                dt_val = row["openTime"] or row["candleTime"]
+                activeTradesList.append({
+                    "idTrade": row["idTrade"],
+                    "symbol": symbol,
+                    "direction": rDir,
+                    "isLong": ("LARG" in rDir or "BUY" in rDir),
+                    "entryPrice": float(row["entryPrice"] or currentPx),
+                    "currentPrice": currentPx,
+                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
+                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
+                    "isBreakEven": bool(row.get("isBreakEven", 0)),
+                    "size": float(row["size"] or 0.0),
+                    "margin": float(row["margin_used"] or 0.0),
+                    "pnl": round(float(row.get("pnl") or 0.0), 2),
+                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
+                    "ticketId": str(row.get("ticketId") or "")
+                })
+            if activeTradesList:
+                activeTrade = activeTradesList[0]
+
+        return {
+            "status": "success",
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "currentPrice": currentPx,
+            "initialCapital": accountCap,
+            "allocationPct": allocPct,
+            "multiplicadorRiesgo": multRiesgoVal,
+            "history": historyList,
+            "currentState": calcResult.get("currentState"),
+            "signals": calcResult.get("signals", []),
+            "backtest": None if live_only else {
+                "metrics": calcResult.get("metrics", {}),
+                "trades": calcResult.get("trades", []),
+                "equityCurve": calcResult.get("equityCurve", []),
+                "totalBars": totalBarsCached,
+                "totalDays": int(days or 60),
+                "initialCapital": accountCap
+            },
+            "adaptiveConfig": adaptiveCfg,
+            "activeTrade": activeTrade,
+            "activeTrades": activeTradesList
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error en getQTrendAnalysis para {symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/qtrend/optimize/{symbol:path}")
+async def optimizeQTrendSymbolEndpoint(
+    symbol: str,
+    payload: Dict[str, Any] = {},
+    timeframe: str = "15min",
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microQTrendOptimizer import optimizeQTrendForSymbol
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        effAccId = idCuenta or payload.get("idCuenta")
+        return await asyncio.to_thread(optimizeQTrendForSymbol, symbol=symbol, timeframe=timeframe, days=days, idCuenta=effAccId)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/qtrend/optimize-all")
+async def optimizeAllQTrendEndpoint(
+    payload: Dict[str, Any] = {},
+    timeframe: str = "15min",
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microQTrendOptimizer import optimizeAllQTrend
+        effAccId = idCuenta or payload.get("idCuenta")
+        res = await asyncio.to_thread(optimizeAllQTrend, timeframe=timeframe, days=days, idCuenta=effAccId)
+        return {"status": "success", "totalAnalyzed": len(res), "recommendations": res}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==============================================================================
+# ENDPOINTS ESTRATEGIA 7: ICHIMOKU (Sentinel Ichimoku Kinko Hyo Cloud + Doble Kumo HTF)
+# ==============================================================================
+
+@router.get("/user-ichimoku/buscar")
+def findUserIchimoku(
+    idUsuario: Optional[int] = None,
+    symbol: str = "",
+    idCuenta: Optional[int] = None,
+    db: Session = Depends(get_db)
+):
+    symbol = unquote(unquote(str(symbol or ""))).strip()
+    query = db.query(UserIchimoku).filter(
+        (UserIchimoku.borrado == False) | (UserIchimoku.borrado == None)
+    )
+    if idCuenta:
+        query = query.filter(UserIchimoku.idCuenta == idCuenta)
+    elif idUsuario:
+        query = query.filter(UserIchimoku.idUsuario == idUsuario)
+
+    if symbol:
+        clean = symbol.replace("/", "").upper()
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if matched:
+            r = matched[0]
+            return {
+                "id": r.id,
+                "idUsuario": r.idUsuario,
+                "idCuenta": r.idCuenta,
+                "symbol": r.symbol,
+                "Temporalidad": r.Temporalidad or "15min",
+                "periodo": r.periodo or 60,
+                "tenkanPeriod": int(r.tenkanPeriod or 9),
+                "kijunPeriod": int(r.kijunPeriod or 26),
+                "senkouPeriod": int(r.senkouPeriod or 52),
+                "displacement": int(r.displacement or 26),
+                "minRr": float(r.minRr if r.minRr is not None else 1.5),
+                "usarFiltroHtf": bool(r.usarFiltroHtf if r.usarFiltroHtf is not None else True),
+                "usarFiltroBb": bool(r.usarFiltroBb if r.usarFiltroBb is not None else False),
+                "operar": bool(r.operar),
+                "accionCierre": r.accionCierre or "Continua",
+                "tipoCierre": r.tipoCierre or "Estructural",
+                "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+                "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+                "multiplicadorRiesgo": float(r.multiplicadorRiesgo or 1.0),
+                "origen": r.origen or "MANUAL",
+                "estadoRecomendacion": r.estadoRecomendacion or "MANUAL"
+            }
+    return None
+
+
+@router.get("/user-ichimoku/{idUsuario}")
+def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    if idCuenta:
+        query = db.query(UserIchimoku).filter(
+            UserIchimoku.idCuenta == idCuenta,
+            (UserIchimoku.borrado == False) | (UserIchimoku.borrado == None)
+        )
+    else:
+        query = db.query(UserIchimoku).filter(
+            UserIchimoku.idUsuario == idUsuario,
+            (UserIchimoku.borrado == False) | (UserIchimoku.borrado == None)
+        )
+    items = query.order_by(UserIchimoku.symbol.asc()).all()
+
+    results = []
+    start_week_str = get_current_week_start_str()
+    for r in items:
+        target_account = r.idCuenta or idCuenta
+        try:
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="ICHIMOKU", startDate=start_week_str)
+            s_data = m_data.get("summary", {})
+            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            closed_cnt = int(s_data.get("closedTrades", 0) or 0)
+            open_cnt = int(s_data.get("openTrades", 0) or 0)
+            win_cnt = int(s_data.get("winningTrades", 0) or 0)
+            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
+            has_open = (open_cnt > 0)
+        except Exception:
+            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            closed_cnt = open_cnt = win_cnt = 0
+            has_open = False
+
+        results.append({
+            "id": r.id,
+            "idUsuario": r.idUsuario,
+            "idCuenta": r.idCuenta,
+            "symbol": r.symbol,
+            "numerador": r.symbol,
+            "denominador": "",
+            "Temporalidad": r.Temporalidad or "15min",
+            "temporalidad": r.Temporalidad or "15min",
+            "periodo": r.periodo or 60,
+            "dias": r.periodo or 60,
+            "tenkanPeriod": int(r.tenkanPeriod or 9),
+            "kijunPeriod": int(r.kijunPeriod or 26),
+            "senkouPeriod": int(r.senkouPeriod or 52),
+            "displacement": int(r.displacement or 26),
+            "minRr": float(r.minRr if r.minRr is not None else 1.5),
+            "usarFiltroHtf": bool(r.usarFiltroHtf if r.usarFiltroHtf is not None else True),
+            "usarFiltroBb": bool(r.usarFiltroBb if r.usarFiltroBb is not None else False),
+            "operar": bool(r.operar),
+            "accionCierre": r.accionCierre or "Continua",
+            "tipoCierre": r.tipoCierre or "Estructural",
+            "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
+            "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
+            "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
+            "origen": r.origen or "MANUAL",
+            "estadoRecomendacion": r.estadoRecomendacion or "MANUAL",
+            "hasOpenTrades": has_open,
+            "pnlPct": pnl_pct,
+            "netProfit": net_profit,
+            "openPnl": open_pnl,
+            "closedTrades": closed_cnt,
+            "openTrades": open_cnt,
+            "winningTrades": win_cnt,
+            "winRate": win_rate
+        })
+    return results
+
+
+@router.post("/user-ichimoku/guardar")
+def saveUserIchimoku(payload: UserIchimokuCreate, db: Session = Depends(get_db)):
+    _invalidate_analysis_cache("ICHIMOKU")
+    try:
+        payload.symbol = unquote(unquote(str(payload.symbol or ""))).strip()
+        cuentaId = payload.idCuenta
+        if not cuentaId:
+            uc = db.query(UsuarioCuenta).filter(
+                UsuarioCuenta.idUsuario == payload.idUsuario,
+                UsuarioCuenta.activo == True
+            ).order_by(UsuarioCuenta.idUsuarioCuenta.asc()).first()
+            cuentaId = uc.idCuenta if uc else 1
+
+        existing = db.query(UserIchimoku).filter(
+            UserIchimoku.idCuenta == cuentaId,
+            UserIchimoku.symbol == payload.symbol
+        ).order_by(UserIchimoku.id.desc()).first()
+
+        tf_val = payload.Temporalidad or "15min"
+        per_val = int(payload.periodo or 60)
+        t_per = max(3, int(payload.tenkanPeriod or 9))
+        k_per = max(t_per + 2, int(payload.kijunPeriod or 26))
+        s_per = max(k_per + 4, int(payload.senkouPeriod or 52))
+        disp_val = max(10, int(payload.displacement or 26))
+        min_rr = float(payload.minRr if payload.minRr is not None else 1.5)
+        usar_htf = bool(payload.usarFiltroHtf) if payload.usarFiltroHtf is not None else True
+        usar_bb = bool(payload.usarFiltroBb) if payload.usarFiltroBb is not None else False
+        operar_val = bool(payload.operar) if payload.operar is not None else False
+        usar_be = bool(payload.usarBreakEven) if payload.usarBreakEven is not None else True
+        usar_tsl = bool(payload.usarTSL) if payload.usarTSL is not None else False
+        mult_r = float(payload.multiplicadorRiesgo if payload.multiplicadorRiesgo is not None else 1.0)
+
+        if existing:
+            existing.idUsuario = payload.idUsuario
+            existing.Temporalidad = tf_val
+            existing.periodo = per_val
+            existing.tenkanPeriod = t_per
+            existing.kijunPeriod = k_per
+            existing.senkouPeriod = s_per
+            existing.displacement = disp_val
+            existing.minRr = min_rr
+            existing.usarFiltroHtf = usar_htf
+            existing.usarFiltroBb = usar_bb
+            existing.operar = operar_val
+            existing.accionCierre = str(payload.accionCierre or "Continua").strip()
+            existing.tipoCierre = str(payload.tipoCierre or "Estructural").strip()
+            existing.usarBreakEven = usar_be
+            existing.usarTSL = usar_tsl
+            existing.multiplicadorRiesgo = mult_r
+            existing.borrado = False
+            db.commit()
+            db.refresh(existing)
+            return {"status": "success", "message": f"Configuración ICHIMOKU actualizada para {payload.symbol}", "id": existing.id}
+        else:
+            new_item = UserIchimoku(
+                idUsuario=payload.idUsuario,
+                idCuenta=cuentaId,
+                symbol=payload.symbol,
+                Temporalidad=tf_val,
+                periodo=per_val,
+                tenkanPeriod=t_per,
+                kijunPeriod=k_per,
+                senkouPeriod=s_per,
+                displacement=disp_val,
+                minRr=min_rr,
+                usarFiltroHtf=usar_htf,
+                usarFiltroBb=usar_bb,
+                operar=operar_val,
+                accionCierre=str(payload.accionCierre or "Continua").strip(),
+                tipoCierre=str(payload.tipoCierre or "Estructural").strip(),
+                usarBreakEven=usar_be,
+                usarTSL=usar_tsl,
+                multiplicadorRiesgo=mult_r,
+                origen="MANUAL",
+                estadoRecomendacion="MANUAL",
+                borrado=False
+            )
+            db.add(new_item)
+            db.commit()
+            db.refresh(new_item)
+            return {"status": "success", "message": f"Par {payload.symbol} guardado en userICHIMOKU", "id": new_item.id}
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error guardando ICHIMOKU {payload.symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-ichimoku/borrar")
+def deleteUserIchimoku(payload: UserIchimokuDelete, db: Session = Depends(get_db)):
+    try:
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserIchimoku).filter((UserIchimoku.borrado == False) | (UserIchimoku.borrado == None))
+        if payload.id:
+            query = query.filter(UserIchimoku.id == payload.id)
+        elif payload.idCuenta:
+            query = query.filter(UserIchimoku.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserIchimoku.idUsuario == payload.idUsuario)
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            return {"status": "not_found", "message": f"No se encontró {payload.symbol} para borrar"}
+        for item in matched:
+            item.borrado = True
+            item.operar = False
+        db.commit()
+        return {"status": "success", "message": f"Par {payload.symbol} eliminado de userICHIMOKU"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/user-ichimoku/update-operar")
+def updateUserIchimokuOperar(payload: UserIchimokuOperarUpdate, db: Session = Depends(get_db)):
+    try:
+        if payload.id:
+            target = db.query(UserIchimoku).filter(UserIchimoku.id == payload.id).first()
+            if target:
+                target.operar = bool(payload.operar)
+                db.commit()
+                return {"status": "success", "message": f"Estado ICHIMOKU actualizado para {target.symbol}"}
+        clean = unquote(unquote(str(payload.symbol or ""))).strip().replace("/", "").upper()
+        query = db.query(UserIchimoku).filter((UserIchimoku.borrado == False) | (UserIchimoku.borrado == None))
+        if payload.idCuenta:
+            query = query.filter(UserIchimoku.idCuenta == payload.idCuenta)
+        else:
+            query = query.filter(UserIchimoku.idUsuario == payload.idUsuario)
+        matched = [r for r in query.all() if r.symbol.replace("/", "").upper() == clean]
+        if not matched:
+            raise HTTPException(status_code=404, detail=f"No se encontró {payload.symbol} en userICHIMOKU")
+        for r in matched:
+            r.operar = bool(payload.operar)
+        db.commit()
+        return {"status": "success", "message": f"Estado ICHIMOKU actualizado para {payload.symbol}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/trades/active-summary-ichimoku/{idCuenta}")
+def getActiveSummaryIchimoku(idCuenta: int, db: Session = Depends(get_db)):
+    try:
+        rows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit,
+                   isBreakEven, margin_used, pnl, openTime, candleTime, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND status = 'OPEN'
+            ORDER BY idTrade ASC
+        """), {"idc": idCuenta}).mappings().fetchall()
+        out = []
+        for r in rows:
+            sym = str(r["symbol"] or "")
+            cur_px = get_live_price_from_mt5(sym, direction=str(r["direction"] or "LARGO")) or float(r["entryPrice"] or 0.0)
+            dt_v = r["openTime"] or r["candleTime"]
+            out.append({
+                "idTrade": r["idTrade"], "symbol": sym, "direction": str(r["direction"] or ""),
+                "size": float(r["size"] or 0.0), "entryPrice": float(r["entryPrice"] or 0.0),
+                "currentPrice": float(cur_px or 0.0),
+                "stopLoss": float(r["stopLoss"]) if r.get("stopLoss") is not None else None,
+                "takeProfit": float(r["takeProfit"]) if r.get("takeProfit") is not None else None,
+                "isBreakEven": bool(r.get("isBreakEven", 0)), "margin": float(r.get("margin_used") or 0.0),
+                "pnl": round(float(r.get("pnl") or 0.0), 2),
+                "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or ""),
+                "ticketId": str(r.get("ticketId") or "")
+            })
+        return {"status": "success", "count": len(out), "trades": out}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/trades/close-ichimoku/{idCuenta}")
+def closeIchimokuManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        from backend.services.trade_executor import execute_single_asset_close
+        sym = unquote(unquote(str(payload.get("symbol") or ""))).strip()
+        idTrade = payload.get("idTrade")
+        if idTrade:
+            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND idTrade = :idt AND status = 'OPEN'"), {"idc": idCuenta, "idt": int(idTrade)}).mappings().fetchall()
+        elif sym:
+            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND (REPLACE(symbol,'/','') = REPLACE(:sym,'/','') OR setup = :sym) AND status = 'OPEN'"), {"idc": idCuenta, "sym": sym}).mappings().fetchall()
+        else:
+            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND status = 'OPEN'"), {"idc": idCuenta}).mappings().fetchall()
+        closed_n = 0
+        for tr in rows:
+            t_sym = str(tr["symbol"] or sym)
+            px = get_live_price_from_mt5(t_sym, direction=str(tr["direction"] or "LARGO")) or float(tr["entryPrice"] or 0.0)
+            res = execute_single_asset_close(dbSession=db, idCuenta=idCuenta, tradeRow=dict(tr), strategy="ICHIMOKU", exitPrice=px, closeReason="Cierre Manual Dashboard ICHIMOKU")
+            if res.get("success"):
+                closed_n += 1
+        return {"status": "success", "closed": closed_n, "message": f"{closed_n} operación(es) ICHIMOKU cerradas."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/ichimoku/analysis/{symbol:path}")
+async def getIchimokuAnalysis(
+    symbol: str,
+    timeframe: str = "15min",
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    multiplicadorRiesgo: Optional[float] = None,
+    tenkanPeriod: Optional[int] = None,
+    kijunPeriod: Optional[int] = None,
+    senkouPeriod: Optional[int] = None,
+    displacement: Optional[int] = None,
+    minRr: Optional[float] = None,
+    usarFiltroHtf: Optional[bool] = None,
+    usarFiltroBb: Optional[bool] = None,
+    usarBreakEven: Optional[bool] = None,
+    usarTSL: Optional[bool] = None,
+    live_only: bool = False,
+    db: Session = Depends(get_db)
+) -> Dict[str, Any]:
+    try:
+        import pytz
+        from backend.services.microIchimoku import (
+            fetchIchimokuCandlesHistory,
+            calculateIchimokuAnalysis,
+            getAdaptiveConfigForIchimoku
+        )
+
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        tf_lower = str(timeframe or "15min").lower().strip()
+
+        cache_key = (
+            "ICHIMOKU", symbol.upper(), tf_lower, int(days or 60), idCuenta,
+            round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
+            tenkanPeriod, kijunPeriod, senkouPeriod, displacement,
+            round(float(minRr), 2) if minRr is not None else None,
+            usarFiltroHtf, usarFiltroBb, usarBreakEven, usarTSL
+        )
+        now_ts = time.time()
+        cached_entry = _analysis_cache.get(cache_key)
+
+        if cached_entry and (now_ts - cached_entry[0] < 45.0):
+            base = cached_entry[1]
+            accountCap = base["accountCap"]
+            allocPct = base["allocPct"]
+            multRiesgoVal = base["multRiesgoVal"]
+            adaptiveCfg = base["adaptiveCfg"]
+            calcResult = dict(base["calcResult"])
+            totalBarsCached = base["totalBars"]
+            historyList = list(base["historyList"])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else base["lastClose"]
+        else:
+            limitCandles = max(600, min(3500, int(days or 60) * 100))
+            df = await asyncio.to_thread(fetchIchimokuCandlesHistory, symbol, tf_lower, max(20, int(days or 60)), limitCandles)
+            if df.empty or len(df) < 80:
+                raise HTTPException(status_code=404, detail=f"Sin velas suficientes para {symbol} en {timeframe}")
+
+            adaptiveCfg = getAdaptiveConfigForIchimoku(db, symbol)
+            tPerVal = int(adaptiveCfg.get("tenkanPeriod", 9))
+            kPerVal = int(adaptiveCfg.get("kijunPeriod", 26))
+            sPerVal = int(adaptiveCfg.get("senkouPeriod", 52))
+            dispVal = int(adaptiveCfg.get("displacement", 26))
+            minRrVal = float(adaptiveCfg.get("minRr", 1.5))
+            usarHtfVal = bool(adaptiveCfg.get("usarFiltroHtf", True))
+            usarBbVal = bool(adaptiveCfg.get("usarFiltroBb", False))
+            usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
+            usarTslVal = bool(adaptiveCfg.get("usarTSL", False))
+
+            accountCap = 1000.0
+            allocPct = 1.0
+            multRiesgoVal = 1.0
+
+            if idCuenta:
+                accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
+                baseRiesgo = 1.0
+                if accRow:
+                    if accRow[0]: accountCap = float(accRow[0])
+                    if accRow[1] is not None and float(accRow[1]) > 0: baseRiesgo = float(accRow[1])
+
+                userCfgRow = db.execute(text("""
+                    SELECT tenkanPeriod, kijunPeriod, senkouPeriod, displacement,
+                           minRr, usarFiltroHtf, usarFiltroBb, usarBreakEven, usarTSL, multiplicadorRiesgo
+                    FROM userICHIMOKU
+                    WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
+                      AND (borrado = 0 OR borrado IS NULL)
+                    LIMIT 1
+                """), {"idc": idCuenta, "sym": symbol}).mappings().fetchone()
+                if userCfgRow:
+                    if userCfgRow.get("tenkanPeriod"): tPerVal = int(userCfgRow["tenkanPeriod"])
+                    if userCfgRow.get("kijunPeriod"): kPerVal = int(userCfgRow["kijunPeriod"])
+                    if userCfgRow.get("senkouPeriod"): sPerVal = int(userCfgRow["senkouPeriod"])
+                    if userCfgRow.get("displacement"): dispVal = int(userCfgRow["displacement"])
+                    if userCfgRow.get("minRr") is not None: minRrVal = float(userCfgRow["minRr"])
+                    if userCfgRow.get("usarFiltroHtf") is not None: usarHtfVal = bool(userCfgRow["usarFiltroHtf"])
+                    if userCfgRow.get("usarFiltroBb") is not None: usarBbVal = bool(userCfgRow["usarFiltroBb"])
+                    if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
+                    if userCfgRow.get("usarTSL") is not None: usarTslVal = bool(userCfgRow["usarTSL"])
+                    if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+
+                if multiplicadorRiesgo is not None:
+                    multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
+                allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            if tenkanPeriod is not None and int(tenkanPeriod) > 0: tPerVal = int(tenkanPeriod)
+            if kijunPeriod is not None and int(kijunPeriod) > 0: kPerVal = max(tPerVal + 2, int(kijunPeriod))
+            if senkouPeriod is not None and int(senkouPeriod) > 0: sPerVal = max(kPerVal + 4, int(senkouPeriod))
+            if displacement is not None and int(displacement) > 0: dispVal = int(displacement)
+            if minRr is not None and float(minRr) > 0: minRrVal = float(minRr)
+            if usarFiltroHtf is not None: usarHtfVal = bool(usarFiltroHtf)
+            if usarFiltroBb is not None: usarBbVal = bool(usarFiltroBb)
+            if usarBreakEven is not None: usarBeVal = bool(usarBreakEven)
+            if usarTSL is not None: usarTslVal = bool(usarTSL)
+
+            calcResult = await asyncio.to_thread(
+                calculateIchimokuAnalysis,
+                df=df, symbol=symbol, timeframe=tf_lower,
+                tenkanPeriod=tPerVal, kijunPeriod=kPerVal,
+                senkouPeriod=sPerVal, displacement=dispVal,
+                minRr=minRrVal, usarFiltroHtf=usarHtfVal,
+                usarFiltroBb=usarBbVal, usarBreakEven=usarBeVal, usarTSL=usarTslVal,
+                initialCapital=accountCap, riskPct=allocPct
+            )
+
+            liveLen = min(360, len(df))
+            df_live = df.tail(liveLen)
+            historyList = []
+            localTz = pytz.timezone("America/Mexico_City")
+            ind = calcResult.get("indicators", {})
+            tenkanList = (ind.get("tenkan", []) or [])[-liveLen:]
+            kijunList = (ind.get("kijun", []) or [])[-liveLen:]
+            spanAList = (ind.get("spanA", []) or [])[-liveLen:]
+            spanBList = (ind.get("spanB", []) or [])[-liveLen:]
+
+            for pos_i, (idx, row) in enumerate(df_live.iterrows()):
+                ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
+                time_ms = None
+                if hasattr(idx, "timestamp"):
+                    if getattr(idx, "tzinfo", None) is None:
+                        time_ms = int(localTz.localize(idx).timestamp() * 1000)
+                    else:
+                        time_ms = int(idx.timestamp() * 1000)
+                historyList.append({
+                    "datetime": ts_str,
+                    "timeMs": time_ms,
+                    "open": round(float(row["open"]), 5),
+                    "high": round(float(row["high"]), 5),
+                    "low": round(float(row["low"]), 5),
+                    "close": round(float(row["close"]), 5),
+                    "volume": float(row.get("volume", 0.0) or 0.0),
+                    "tenkan": tenkanList[pos_i] if pos_i < len(tenkanList) else None,
+                    "kijun": kijunList[pos_i] if pos_i < len(kijunList) else None,
+                    "spanA": spanAList[pos_i] if pos_i < len(spanAList) else None,
+                    "spanB": spanBList[pos_i] if pos_i < len(spanBList) else None
+                })
+            currentPx = float(df["close"].iloc[-1])
+            totalBarsCached = len(df)
+            _store_analysis_cache(cache_key, {
+                "accountCap": accountCap, "allocPct": allocPct, "multRiesgoVal": multRiesgoVal,
+                "adaptiveCfg": adaptiveCfg, "calcResult": calcResult,
+                "totalBars": totalBarsCached, "historyList": historyList, "lastClose": currentPx
+            })
+
+        activeTrade = None
+        activeTradesList = []
+        if idCuenta:
+            openTradeRows = db.execute(text("""
+                SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                       margin_used, pnl, openTime, candleTime, status, ticketId
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND UPPER(strategy) LIKE '%%ICHIMOKU%%'
+                  AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+                  AND status = 'OPEN'
+                ORDER BY idTrade ASC
+            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+            for row in openTradeRows:
+                rDir = str(row["direction"] or "LARGO").upper()
+                dt_val = row["openTime"] or row["candleTime"]
+                activeTradesList.append({
+                    "idTrade": row["idTrade"],
+                    "symbol": symbol,
+                    "direction": rDir,
+                    "isLong": ("LARG" in rDir or "BUY" in rDir),
+                    "entryPrice": float(row["entryPrice"] or currentPx),
+                    "currentPrice": currentPx,
+                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
+                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
+                    "isBreakEven": bool(row.get("isBreakEven", 0)),
+                    "size": float(row["size"] or 0.0),
+                    "margin": float(row["margin_used"] or 0.0),
+                    "pnl": round(float(row.get("pnl") or 0.0), 2),
+                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
+                    "ticketId": str(row.get("ticketId") or "")
+                })
+            if activeTradesList:
+                activeTrade = activeTradesList[0]
+
+        return {
+            "status": "success",
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "currentPrice": currentPx,
+            "initialCapital": accountCap,
+            "allocationPct": allocPct,
+            "multiplicadorRiesgo": multRiesgoVal,
+            "history": historyList,
+            "currentState": calcResult.get("currentState"),
+            "signals": calcResult.get("signals", []),
+            "backtest": None if live_only else {
+                "metrics": calcResult.get("metrics", {}),
+                "trades": calcResult.get("trades", []),
+                "equityCurve": calcResult.get("equityCurve", []),
+                "totalBars": totalBarsCached,
+                "totalDays": int(days or 60),
+                "initialCapital": accountCap
+            },
+            "adaptiveConfig": adaptiveCfg,
+            "activeTrade": activeTrade,
+            "activeTrades": activeTradesList
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error en getIchimokuAnalysis para {symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/ichimoku/optimize/{symbol:path}")
+async def optimizeIchimokuSymbolEndpoint(
+    symbol: str,
+    payload: Dict[str, Any] = {},
+    timeframe: str = "15min",
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microIchimokuOptimizer import optimizeIchimokuForSymbol
+        symbol = unquote(unquote(str(symbol or ""))).strip()
+        effAccId = idCuenta or payload.get("idCuenta")
+        return await asyncio.to_thread(optimizeIchimokuForSymbol, symbol=symbol, timeframe=timeframe, days=days, idCuenta=effAccId)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/ichimoku/optimize-all")
+async def optimizeAllIchimokuEndpoint(
+    payload: Dict[str, Any] = {},
+    timeframe: str = "15min",
+    idCuenta: Optional[int] = None,
+    days: int = 60,
+    db: Session = Depends(get_db)
+):
+    try:
+        from backend.services.microIchimokuOptimizer import optimizeAllIchimoku
+        effAccId = idCuenta or payload.get("idCuenta")
+        res = await asyncio.to_thread(optimizeAllIchimoku, timeframe=timeframe, days=days, idCuenta=effAccId)
+        return {"status": "success", "totalAnalyzed": len(res), "recommendations": res}
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 

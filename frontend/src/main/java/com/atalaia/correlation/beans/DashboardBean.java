@@ -2879,6 +2879,12 @@ public class DashboardBean implements Serializable {
                     loadUserSniperList();
                 } else if ("BREAKOUT".equals(strat) || "BREAKOUTNY".equals(strat)) {
                     loadUserBreakoutList();
+                } else if ("SILVERBULLET".equals(strat) || "SILVER_BULLET".equals(strat)) {
+                    loadUserSilverBulletList();
+                } else if ("QTREND".equals(strat)) {
+                    loadUserQTrendList();
+                } else if ("ICHIMOKU".equals(strat)) {
+                    loadUserIchimokuList();
                 }
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('dlgCopiarEstrategia').hide();");
@@ -3528,6 +3534,71 @@ public class DashboardBean implements Serializable {
         public Double getCuerpoVelaMin() { return cuerpoVelaMin != null ? cuerpoVelaMin : 0.60; }
         public void setCuerpoVelaMin(Double cuerpoVelaMin) { this.cuerpoVelaMin = cuerpoVelaMin; }
 
+        // --- CAMPOS SILVER BULLET (Sentinel ICT: Sweep + MSS + FVG) ---
+        private String ventana = "ALL";
+        private Double fvgMinPct = 0.0001;
+        private Double minAdx = 15.0;
+        private Boolean usarFiltroHtf = false;
+
+        public String getVentana() { return ventana != null ? ventana : "ALL"; }
+        public void setVentana(String ventana) { this.ventana = ventana; }
+        public String getVentanaShort() {
+            String v = getVentana().toUpperCase();
+            if ("LONDON_OPEN".equals(v)) return "LDN";
+            if ("NY_OPENING".equals(v)) return "NY Open";
+            if ("NY_AM".equals(v)) return "NY AM";
+            if ("NY_PM".equals(v)) return "NY PM";
+            return "TODAS";
+        }
+        public Double getFvgMinPct() { return fvgMinPct != null ? fvgMinPct : 0.0001; }
+        public void setFvgMinPct(Double fvgMinPct) { this.fvgMinPct = fvgMinPct; }
+        public Double getMinAdx() { return minAdx != null ? minAdx : 15.0; }
+        public void setMinAdx(Double minAdx) { this.minAdx = minAdx; }
+        public Boolean getUsarFiltroHtf() { return usarFiltroHtf != null ? usarFiltroHtf : false; }
+        public Boolean isUsarFiltroHtf() { return getUsarFiltroHtf(); }
+        public void setUsarFiltroHtf(Boolean usarFiltroHtf) { this.usarFiltroHtf = usarFiltroHtf; }
+
+        // --- CAMPOS QTREND (Sentinel SuperTrend + Q-Trend EMAs) ---
+        private Integer supertrendPeriod = 10;
+        private Double supertrendMultiplier = 3.0;
+        private Integer qtrendFast = 11;
+        private Integer qtrendSlow = 26;
+        private Integer maxCrossAge = 3;
+        private Boolean usarFiltroAtr = true;
+
+        public Integer getSupertrendPeriod() { return supertrendPeriod != null ? supertrendPeriod : 10; }
+        public void setSupertrendPeriod(Integer supertrendPeriod) { this.supertrendPeriod = supertrendPeriod; }
+        public Double getSupertrendMultiplier() { return supertrendMultiplier != null ? supertrendMultiplier : 3.0; }
+        public void setSupertrendMultiplier(Double supertrendMultiplier) { this.supertrendMultiplier = supertrendMultiplier; }
+        public Integer getQtrendFast() { return qtrendFast != null ? qtrendFast : 11; }
+        public void setQtrendFast(Integer qtrendFast) { this.qtrendFast = qtrendFast; }
+        public Integer getQtrendSlow() { return qtrendSlow != null ? qtrendSlow : 26; }
+        public void setQtrendSlow(Integer qtrendSlow) { this.qtrendSlow = qtrendSlow; }
+        public Integer getMaxCrossAge() { return maxCrossAge != null ? maxCrossAge : 3; }
+        public void setMaxCrossAge(Integer maxCrossAge) { this.maxCrossAge = maxCrossAge; }
+        public Boolean getUsarFiltroAtr() { return usarFiltroAtr != null ? usarFiltroAtr : true; }
+        public Boolean isUsarFiltroAtr() { return getUsarFiltroAtr(); }
+        public void setUsarFiltroAtr(Boolean usarFiltroAtr) { this.usarFiltroAtr = usarFiltroAtr; }
+
+        // --- CAMPOS ICHIMOKU (Sentinel Kinko Hyo Cloud + Doble Kumo HTF) ---
+        private Integer tenkanPeriod = 9;
+        private Integer kijunPeriod = 26;
+        private Integer senkouPeriod = 52;
+        private Integer displacement = 26;
+        private Boolean usarFiltroBb = false;
+
+        public Integer getTenkanPeriod() { return tenkanPeriod != null ? tenkanPeriod : 9; }
+        public void setTenkanPeriod(Integer tenkanPeriod) { this.tenkanPeriod = tenkanPeriod; }
+        public Integer getKijunPeriod() { return kijunPeriod != null ? kijunPeriod : 26; }
+        public void setKijunPeriod(Integer kijunPeriod) { this.kijunPeriod = kijunPeriod; }
+        public Integer getSenkouPeriod() { return senkouPeriod != null ? senkouPeriod : 52; }
+        public void setSenkouPeriod(Integer senkouPeriod) { this.senkouPeriod = senkouPeriod; }
+        public Integer getDisplacement() { return displacement != null ? displacement : 26; }
+        public void setDisplacement(Integer displacement) { this.displacement = displacement; }
+        public Boolean getUsarFiltroBb() { return usarFiltroBb != null ? usarFiltroBb : false; }
+        public Boolean isUsarFiltroBb() { return getUsarFiltroBb(); }
+        public void setUsarFiltroBb(Boolean usarFiltroBb) { this.usarFiltroBb = usarFiltroBb; }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
@@ -3577,6 +3648,135 @@ public class DashboardBean implements Serializable {
         public void setMinRr(Double minRr) { this.minRr = minRr; }
         public Boolean getUsarEma200() { return usarEma200; }
         public void setUsarEma200(Boolean usarEma200) { this.usarEma200 = usarEma200; }
+        public Double getWinRate() { return winRate; }
+        public void setWinRate(Double winRate) { this.winRate = winRate; }
+        public Double getProfitFactor() { return profitFactor; }
+        public void setProfitFactor(Double profitFactor) { this.profitFactor = profitFactor; }
+        public Double getNetProfit() { return netProfit; }
+        public void setNetProfit(Double netProfit) { this.netProfit = netProfit; }
+        public Double getMaxDrawdownPct() { return maxDrawdownPct; }
+        public void setMaxDrawdownPct(Double maxDrawdownPct) { this.maxDrawdownPct = maxDrawdownPct; }
+        public Integer getTotalTrades() { return totalTrades; }
+        public void setTotalTrades(Integer totalTrades) { this.totalTrades = totalTrades; }
+        public Double getScore() { return score; }
+        public void setScore(Double score) { this.score = score; }
+        public boolean isRecomendada() { return "RECOMENDADA".equalsIgnoreCase(recommendation); }
+    }
+
+    public static class SilverBulletOptimizerDto implements java.io.Serializable {
+        private String symbol;
+        private String recommendation = "NEUTRAL";
+        private String ventana = "ALL";
+        private Double fvgMinPct = 0.0001;
+        private Double minAdx = 15.0;
+        private Double minRr = 1.5;
+        private Boolean usarFiltroHtf = false;
+        private Double winRate = 0.0;
+        private Double profitFactor = 0.0;
+        private Double netProfit = 0.0;
+        private Double maxDrawdownPct = 0.0;
+        private Integer totalTrades = 0;
+        private Double score = 0.0;
+
+        public String getSymbol() { return symbol; }
+        public void setSymbol(String symbol) { this.symbol = symbol; }
+        public String getRecommendation() { return recommendation; }
+        public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
+        public String getVentana() { return ventana; }
+        public void setVentana(String ventana) { this.ventana = ventana; }
+        public Double getFvgMinPct() { return fvgMinPct; }
+        public void setFvgMinPct(Double fvgMinPct) { this.fvgMinPct = fvgMinPct; }
+        public Double getMinAdx() { return minAdx; }
+        public void setMinAdx(Double minAdx) { this.minAdx = minAdx; }
+        public Double getMinRr() { return minRr; }
+        public void setMinRr(Double minRr) { this.minRr = minRr; }
+        public Boolean getUsarFiltroHtf() { return usarFiltroHtf; }
+        public void setUsarFiltroHtf(Boolean usarFiltroHtf) { this.usarFiltroHtf = usarFiltroHtf; }
+        public Double getWinRate() { return winRate; }
+        public void setWinRate(Double winRate) { this.winRate = winRate; }
+        public Double getProfitFactor() { return profitFactor; }
+        public void setProfitFactor(Double profitFactor) { this.profitFactor = profitFactor; }
+        public Double getNetProfit() { return netProfit; }
+        public void setNetProfit(Double netProfit) { this.netProfit = netProfit; }
+        public Double getMaxDrawdownPct() { return maxDrawdownPct; }
+        public void setMaxDrawdownPct(Double maxDrawdownPct) { this.maxDrawdownPct = maxDrawdownPct; }
+        public Integer getTotalTrades() { return totalTrades; }
+        public void setTotalTrades(Integer totalTrades) { this.totalTrades = totalTrades; }
+        public Double getScore() { return score; }
+        public void setScore(Double score) { this.score = score; }
+        public boolean isRecomendada() { return "RECOMENDADA".equalsIgnoreCase(recommendation); }
+    }
+
+    public static class QTrendOptimizerDto implements java.io.Serializable {
+        private String symbol;
+        private String recommendation = "NEUTRAL";
+        private Integer supertrendPeriod = 10;
+        private Double supertrendMultiplier = 3.0;
+        private Integer qtrendFast = 11;
+        private Integer qtrendSlow = 26;
+        private Double minRr = 1.5;
+        private Double winRate = 0.0;
+        private Double profitFactor = 0.0;
+        private Double netProfit = 0.0;
+        private Double maxDrawdownPct = 0.0;
+        private Integer totalTrades = 0;
+        private Double score = 0.0;
+
+        public String getSymbol() { return symbol; }
+        public void setSymbol(String symbol) { this.symbol = symbol; }
+        public String getRecommendation() { return recommendation; }
+        public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
+        public Integer getSupertrendPeriod() { return supertrendPeriod; }
+        public void setSupertrendPeriod(Integer supertrendPeriod) { this.supertrendPeriod = supertrendPeriod; }
+        public Double getSupertrendMultiplier() { return supertrendMultiplier; }
+        public void setSupertrendMultiplier(Double supertrendMultiplier) { this.supertrendMultiplier = supertrendMultiplier; }
+        public Integer getQtrendFast() { return qtrendFast; }
+        public void setQtrendFast(Integer qtrendFast) { this.qtrendFast = qtrendFast; }
+        public Integer getQtrendSlow() { return qtrendSlow; }
+        public void setQtrendSlow(Integer qtrendSlow) { this.qtrendSlow = qtrendSlow; }
+        public Double getMinRr() { return minRr; }
+        public void setMinRr(Double minRr) { this.minRr = minRr; }
+        public Double getWinRate() { return winRate; }
+        public void setWinRate(Double winRate) { this.winRate = winRate; }
+        public Double getProfitFactor() { return profitFactor; }
+        public void setProfitFactor(Double profitFactor) { this.profitFactor = profitFactor; }
+        public Double getNetProfit() { return netProfit; }
+        public void setNetProfit(Double netProfit) { this.netProfit = netProfit; }
+        public Double getMaxDrawdownPct() { return maxDrawdownPct; }
+        public void setMaxDrawdownPct(Double maxDrawdownPct) { this.maxDrawdownPct = maxDrawdownPct; }
+        public Integer getTotalTrades() { return totalTrades; }
+        public void setTotalTrades(Integer totalTrades) { this.totalTrades = totalTrades; }
+        public Double getScore() { return score; }
+        public void setScore(Double score) { this.score = score; }
+        public boolean isRecomendada() { return "RECOMENDADA".equalsIgnoreCase(recommendation); }
+    }
+
+    public static class IchimokuOptimizerDto implements java.io.Serializable {
+        private String symbol;
+        private String recommendation = "NEUTRAL";
+        private Integer tenkanPeriod = 9;
+        private Integer kijunPeriod = 26;
+        private Integer senkouPeriod = 52;
+        private Double minRr = 1.5;
+        private Double winRate = 0.0;
+        private Double profitFactor = 0.0;
+        private Double netProfit = 0.0;
+        private Double maxDrawdownPct = 0.0;
+        private Integer totalTrades = 0;
+        private Double score = 0.0;
+
+        public String getSymbol() { return symbol; }
+        public void setSymbol(String symbol) { this.symbol = symbol; }
+        public String getRecommendation() { return recommendation; }
+        public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
+        public Integer getTenkanPeriod() { return tenkanPeriod; }
+        public void setTenkanPeriod(Integer tenkanPeriod) { this.tenkanPeriod = tenkanPeriod; }
+        public Integer getKijunPeriod() { return kijunPeriod; }
+        public void setKijunPeriod(Integer kijunPeriod) { this.kijunPeriod = kijunPeriod; }
+        public Integer getSenkouPeriod() { return senkouPeriod; }
+        public void setSenkouPeriod(Integer senkouPeriod) { this.senkouPeriod = senkouPeriod; }
+        public Double getMinRr() { return minRr; }
+        public void setMinRr(Double minRr) { this.minRr = minRr; }
         public Double getWinRate() { return winRate; }
         public void setWinRate(Double winRate) { this.winRate = winRate; }
         public Double getProfitFactor() { return profitFactor; }
@@ -5413,6 +5613,15 @@ public class DashboardBean implements Serializable {
         } catch (Exception ignored) {}
         initCartState();
         initSniperState();
+        if ("BREAKOUT".equals(this.activeStrategy)) {
+            initBreakoutState();
+        } else if ("SILVERBULLET".equals(this.activeStrategy)) {
+            initSilverBulletState();
+        } else if ("QTREND".equals(this.activeStrategy)) {
+            initQTrendState();
+        } else if ("ICHIMOKU".equals(this.activeStrategy)) {
+            initIchimokuState();
+        }
     }
 
     public void onUsuarioChange() {
@@ -7804,6 +8013,40 @@ public class DashboardBean implements Serializable {
                 onSelectUserBreakout(this.userBreakoutList.get(0));
             } else {
                 initBreakoutState();
+            }
+        } else if ("SILVERBULLET".equals(this.activeStrategy) || "SILVER_BULLET".equals(this.activeStrategy)) {
+            this.activeStrategy = "SILVERBULLET";
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserSilverBulletList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadSilverBulletActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            if (this.selectedUserSilverBullet != null) {
+                onSelectUserSilverBullet(this.selectedUserSilverBullet);
+            } else if (this.userSilverBulletList != null && !this.userSilverBulletList.isEmpty()) {
+                onSelectUserSilverBullet(this.userSilverBulletList.get(0));
+            } else {
+                initSilverBulletState();
+            }
+        } else if ("QTREND".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserQTrendList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadQTrendActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            if (this.selectedUserQTrend != null) {
+                onSelectUserQTrend(this.selectedUserQTrend);
+            } else if (this.userQTrendList != null && !this.userQTrendList.isEmpty()) {
+                onSelectUserQTrend(this.userQTrendList.get(0));
+            } else {
+                initQTrendState();
+            }
+        } else if ("ICHIMOKU".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserIchimokuList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadIchimokuActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            if (this.selectedUserIchimoku != null) {
+                onSelectUserIchimoku(this.selectedUserIchimoku);
+            } else if (this.userIchimokuList != null && !this.userIchimokuList.isEmpty()) {
+                onSelectUserIchimoku(this.userIchimokuList.get(0));
+            } else {
+                initIchimokuState();
             }
         }
     }
@@ -11738,6 +11981,1915 @@ public class DashboardBean implements Serializable {
             }
         } catch (Exception e) {
             log.error("Error en loadBreakoutRealTradesMovimientos: {}", e.getMessage(), e);
+        }
+    }
+
+    // =========================================================================
+    // SECCIÓN ESTRATEGIA 5: SILVER BULLET (Sentinel ICT: Sweep + MSS + FVG)
+    // =========================================================================
+    private int activeSilverBulletTabIndex = 0;
+    private String activeSilverBulletAccordionIndex = "0";
+    private List<UserRatioDto> userSilverBulletList = new ArrayList<>();
+    private UserRatioDto selectedUserSilverBullet;
+    private boolean silverBulletExistsInDb = false;
+    private Integer currentSilverBulletId = null;
+
+    private String selectedSilverBulletPair = "NAS100";
+    private String silverBulletTimeframe = "5min";
+    private Integer silverBulletDaysBack = 60;
+    private String silverBulletVentana = "ALL";
+    private Double silverBulletFvgMinPct = 0.0001;
+    private Double silverBulletMinAdx = 15.0;
+    private Double silverBulletMinRr = 1.5;
+    private Double silverBulletMaxRr = 3.0;
+    private boolean silverBulletUsarFiltroHtf = false;
+    private boolean silverBulletOperar = false;
+    private String silverBulletAccionCierre = "Continua";
+    private String silverBulletTipoCierre = "Estructural";
+    private boolean silverBulletUsarBreakEven = true;
+    private boolean silverBulletUsarTSL = false;
+    private Double silverBulletMultiplicadorRiesgo = 1.0;
+
+    private String silverBulletHistoryJson = "[]";
+    private String silverBulletWindowJson = "{}";
+    private String silverBulletZoomJson = "{}";
+    private String silverBulletActiveTradesJson = "[]";
+    private String silverBulletSignalsJson = "[]";
+    private ActiveCycleSummaryDto silverBulletActiveCycleSummary = new ActiveCycleSummaryDto();
+    private String silverBulletActiveCycleSummaryJson = "{}";
+
+    private String silverBulletRealTradesJson = "[]";
+    private RealTradesSummaryDto silverBulletRealTradesSummary = new RealTradesSummaryDto();
+    private String silverBulletRealTradesEquityCurveJson = "[]";
+    private List<RealTradeItemDto> silverBulletRealTradesList = new ArrayList<>();
+    private java.util.Date silverBulletRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date silverBulletRealTradesEndDate = new java.util.Date();
+
+    private String silverBulletBtTradesJson = "[]";
+    private String silverBulletBtEquityCurveJson = "[]";
+    private List<SignalTradeDto> silverBulletBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto silverBulletBtMetrics = new SignalBacktestMetricsDto();
+    private Integer silverBulletBtTotalBars = 0;
+    private Integer silverBulletBtTotalDays = 0;
+    private Double silverBulletBtInitialCapital = 1000.0;
+    private Double silverBulletBtAllocationPct = 1.0;
+    private List<SilverBulletOptimizerDto> silverBulletOptimizerList = new ArrayList<>();
+
+    public int getActiveSilverBulletTabIndex() { return activeSilverBulletTabIndex; }
+    public void setActiveSilverBulletTabIndex(int activeSilverBulletTabIndex) { this.activeSilverBulletTabIndex = activeSilverBulletTabIndex; }
+    public String getActiveSilverBulletAccordionIndex() { return activeSilverBulletAccordionIndex; }
+    public void setActiveSilverBulletAccordionIndex(String activeSilverBulletAccordionIndex) { this.activeSilverBulletAccordionIndex = activeSilverBulletAccordionIndex; }
+
+    public void onSilverBulletTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.tabview.TabView) {
+            org.primefaces.component.tabview.TabView tv = (org.primefaces.component.tabview.TabView) event.getComponent();
+            this.activeSilverBulletTabIndex = tv.getActiveIndex();
+            if (this.activeSilverBulletTabIndex == 3) {
+                loadSilverBulletRealTradesMovimientos();
+            }
+        }
+    }
+
+    public void onSilverBulletAccordionTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.accordionpanel.AccordionPanel) {
+            org.primefaces.component.accordionpanel.AccordionPanel ap = (org.primefaces.component.accordionpanel.AccordionPanel) event.getComponent();
+            this.activeSilverBulletAccordionIndex = ap.getActiveIndex();
+            if ("2".equals(this.activeSilverBulletAccordionIndex)) {
+                loadSilverBulletActiveCycles();
+            }
+        }
+    }
+
+    public List<UserRatioDto> getUserSilverBulletList() { return userSilverBulletList; }
+    public void setUserSilverBulletList(List<UserRatioDto> userSilverBulletList) { this.userSilverBulletList = userSilverBulletList; }
+    public UserRatioDto getSelectedUserSilverBullet() { return selectedUserSilverBullet; }
+    public void setSelectedUserSilverBullet(UserRatioDto selectedUserSilverBullet) { this.selectedUserSilverBullet = selectedUserSilverBullet; }
+    public boolean isSilverBulletExistsInDb() { return silverBulletExistsInDb; }
+    public Integer getCurrentSilverBulletId() { return currentSilverBulletId; }
+
+    public String getSelectedSilverBulletPair() { return selectedSilverBulletPair != null ? selectedSilverBulletPair : "NAS100"; }
+    public void setSelectedSilverBulletPair(String selectedSilverBulletPair) { this.selectedSilverBulletPair = selectedSilverBulletPair; }
+    public String getSilverBulletTimeframe() { return silverBulletTimeframe != null ? silverBulletTimeframe : "5min"; }
+    public void setSilverBulletTimeframe(String silverBulletTimeframe) { this.silverBulletTimeframe = silverBulletTimeframe; }
+    public Integer getSilverBulletDaysBack() { return silverBulletDaysBack != null ? silverBulletDaysBack : 60; }
+    public void setSilverBulletDaysBack(Integer silverBulletDaysBack) { this.silverBulletDaysBack = silverBulletDaysBack; }
+    public String getSilverBulletVentana() { return silverBulletVentana != null ? silverBulletVentana : "ALL"; }
+    public void setSilverBulletVentana(String silverBulletVentana) { this.silverBulletVentana = silverBulletVentana; }
+    public String getSilverBulletVentanaLabel() {
+        String v = getSilverBulletVentana().toUpperCase();
+        if ("LONDON_OPEN".equals(v)) return "London Open (03:00-04:00 NY)";
+        if ("NY_OPENING".equals(v)) return "NY Opening (08:30-09:30 NY)";
+        if ("NY_AM".equals(v)) return "NY AM (10:00-11:00 NY)";
+        if ("NY_PM".equals(v)) return "NY PM (14:00-15:00 NY)";
+        return "Todas las Ventanas ICT";
+    }
+    public Double getSilverBulletFvgMinPct() { return silverBulletFvgMinPct != null ? silverBulletFvgMinPct : 0.0001; }
+    public void setSilverBulletFvgMinPct(Double silverBulletFvgMinPct) { this.silverBulletFvgMinPct = silverBulletFvgMinPct; }
+    public Double getSilverBulletMinAdx() { return silverBulletMinAdx != null ? silverBulletMinAdx : 15.0; }
+    public void setSilverBulletMinAdx(Double silverBulletMinAdx) { this.silverBulletMinAdx = silverBulletMinAdx; }
+    public Double getSilverBulletMinRr() { return silverBulletMinRr != null ? silverBulletMinRr : 1.5; }
+    public void setSilverBulletMinRr(Double silverBulletMinRr) { this.silverBulletMinRr = silverBulletMinRr; }
+    public Double getSilverBulletMaxRr() { return silverBulletMaxRr != null ? silverBulletMaxRr : 3.0; }
+    public void setSilverBulletMaxRr(Double silverBulletMaxRr) { this.silverBulletMaxRr = silverBulletMaxRr; }
+    public boolean isSilverBulletUsarFiltroHtf() { return silverBulletUsarFiltroHtf; }
+    public void setSilverBulletUsarFiltroHtf(boolean silverBulletUsarFiltroHtf) { this.silverBulletUsarFiltroHtf = silverBulletUsarFiltroHtf; }
+    public boolean isSilverBulletOperar() { return silverBulletOperar; }
+    public void setSilverBulletOperar(boolean silverBulletOperar) { this.silverBulletOperar = silverBulletOperar; }
+    public String getSilverBulletAccionCierre() { return silverBulletAccionCierre; }
+    public void setSilverBulletAccionCierre(String silverBulletAccionCierre) { this.silverBulletAccionCierre = silverBulletAccionCierre; }
+    public String getSilverBulletTipoCierre() { return silverBulletTipoCierre; }
+    public void setSilverBulletTipoCierre(String silverBulletTipoCierre) { this.silverBulletTipoCierre = silverBulletTipoCierre; }
+    public boolean isSilverBulletUsarBreakEven() { return silverBulletUsarBreakEven; }
+    public void setSilverBulletUsarBreakEven(boolean silverBulletUsarBreakEven) { this.silverBulletUsarBreakEven = silverBulletUsarBreakEven; }
+    public boolean isSilverBulletUsarTSL() { return silverBulletUsarTSL; }
+    public void setSilverBulletUsarTSL(boolean silverBulletUsarTSL) { this.silverBulletUsarTSL = silverBulletUsarTSL; }
+    public Double getSilverBulletMultiplicadorRiesgo() { return silverBulletMultiplicadorRiesgo != null ? silverBulletMultiplicadorRiesgo : 1.0; }
+    public void setSilverBulletMultiplicadorRiesgo(Double silverBulletMultiplicadorRiesgo) { this.silverBulletMultiplicadorRiesgo = silverBulletMultiplicadorRiesgo; }
+
+    public String getSilverBulletHistoryJson() { return silverBulletHistoryJson; }
+    public String getSilverBulletWindowJson() { return silverBulletWindowJson; }
+    public String getSilverBulletZoomJson() { return silverBulletZoomJson; }
+    public String getSilverBulletActiveTradesJson() { return silverBulletActiveTradesJson; }
+    public String getSilverBulletSignalsJson() { return silverBulletSignalsJson; }
+    public ActiveCycleSummaryDto getSilverBulletActiveCycleSummary() { return silverBulletActiveCycleSummary; }
+    public String getSilverBulletActiveCycleSummaryJson() { return silverBulletActiveCycleSummaryJson; }
+    public String getSilverBulletRealTradesJson() { return silverBulletRealTradesJson; }
+    public RealTradesSummaryDto getSilverBulletRealTradesSummary() { return silverBulletRealTradesSummary; }
+    public String getSilverBulletRealTradesEquityCurveJson() { return silverBulletRealTradesEquityCurveJson; }
+    public List<RealTradeItemDto> getSilverBulletRealTradesList() { return silverBulletRealTradesList; }
+    public java.util.Date getSilverBulletRealTradesStartDate() { return silverBulletRealTradesStartDate; }
+    public void setSilverBulletRealTradesStartDate(java.util.Date d) { this.silverBulletRealTradesStartDate = d; }
+    public java.util.Date getSilverBulletRealTradesEndDate() { return silverBulletRealTradesEndDate; }
+    public void setSilverBulletRealTradesEndDate(java.util.Date d) { this.silverBulletRealTradesEndDate = d; }
+    public String getSilverBulletBtTradesJson() { return silverBulletBtTradesJson; }
+    public String getSilverBulletBtEquityCurveJson() { return silverBulletBtEquityCurveJson; }
+    public List<SignalTradeDto> getSilverBulletBtTradesList() { return silverBulletBtTradesList; }
+    public SignalBacktestMetricsDto getSilverBulletBtMetrics() { return silverBulletBtMetrics; }
+    public Integer getSilverBulletBtTotalBars() { return silverBulletBtTotalBars; }
+    public Integer getSilverBulletBtTotalDays() { return silverBulletBtTotalDays; }
+    public Double getSilverBulletBtInitialCapital() { return silverBulletBtInitialCapital; }
+    public Double getSilverBulletBtAllocationPct() { return silverBulletBtAllocationPct; }
+    public List<SilverBulletOptimizerDto> getSilverBulletOptimizerList() { return silverBulletOptimizerList; }
+
+    public String getSilverBulletCalibrationTabTitle() {
+        return (this.currentSilverBulletId != null && this.currentSilverBulletId > 0)
+                ? ("2. Calibración SILVER BULLET " + this.currentSilverBulletId + " (" + getSelectedSilverBulletPair() + ")")
+                : ("2. Calibración SILVER BULLET (" + getSelectedSilverBulletPair() + ")");
+    }
+
+    public void initSilverBulletState() {
+        try {
+            loadUserSilverBulletList();
+            loadSilverBulletActiveCycles();
+            if (this.userSilverBulletList != null && !this.userSilverBulletList.isEmpty()) {
+                onSelectUserSilverBullet(this.userSilverBulletList.get(0));
+            } else {
+                this.silverBulletExistsInDb = false;
+                this.currentSilverBulletId = null;
+                analyzeSilverBulletPair();
+            }
+        } catch (Exception e) {
+            log.warn("Error inicializando estado SILVER BULLET: {}", e.getMessage());
+        }
+    }
+
+    public void loadUserSilverBulletList() {
+        try {
+            Integer userId = getEffectiveUserId();
+            String url = backendUrl + "/api/v1/user-silverbullet/" + userId;
+            if (this.selectedAccountId != null) {
+                url += "?idCuenta=" + this.selectedAccountId;
+            }
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            List<UserRatioDto> list = new ArrayList<>();
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                if (root.isArray()) {
+                    for (JsonNode n : root) {
+                        UserRatioDto dto = new UserRatioDto();
+                        dto.setId(n.path("id").asInt());
+                        dto.setIdUsuario(n.path("idUsuario").asInt(userId));
+                        dto.setIdCuenta(n.path("idCuenta").asInt(this.selectedAccountId != null ? this.selectedAccountId : 1));
+                        dto.setNumerador(n.path("symbol").asText("NAS100"));
+                        dto.setDenominador("");
+                        dto.setTemporalidad(n.path("Temporalidad").asText("5min"));
+                        dto.setPeriodo(n.path("periodo").asInt(60));
+                        dto.setVentana(n.path("ventana").asText("ALL"));
+                        dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
+                        dto.setMinAdx(n.path("minAdx").asDouble(15.0));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setMaxRr(n.path("maxRr").asDouble(3.0));
+                        dto.setUsarFiltroHtf(n.path("usarFiltroHtf").asBoolean(false));
+                        dto.setOperar(n.path("operar").asBoolean(false));
+                        dto.setAccionCierre(n.path("accionCierre").asText("Continua"));
+                        dto.setTipoCierre(n.path("tipoCierre").asText("Estructural"));
+                        dto.setUsarBreakEven(n.path("usarBreakEven").asBoolean(true));
+                        dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
+                        dto.setMultiplicadorRiesgo(n.path("multiplicadorRiesgo").asDouble(1.0));
+                        dto.setOrigen(n.path("origen").asText("MANUAL"));
+                        dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
+                        dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
+                        dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setOpenTrades(n.path("openTrades").asInt(0));
+                        dto.setWinningTrades(n.path("winningTrades").asInt(0));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.userSilverBulletList = list;
+        } catch (Exception e) {
+            log.error("Error cargando userSILVERBULLET: {}", e.getMessage(), e);
+            this.userSilverBulletList = new ArrayList<>();
+        }
+    }
+
+    public void onSilverBulletRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) {
+            onSelectUserSilverBullet(event.getObject());
+        }
+    }
+
+    public void onSelectUserSilverBullet(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserSilverBullet = dto;
+        this.silverBulletExistsInDb = true;
+        this.currentSilverBulletId = dto.getId();
+        this.selectedSilverBulletPair = dto.getNumerador();
+        this.silverBulletTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "5min";
+        this.silverBulletDaysBack = dto.getPeriodo() != null ? dto.getPeriodo() : 60;
+        this.silverBulletVentana = dto.getVentana() != null ? dto.getVentana() : "ALL";
+        this.silverBulletFvgMinPct = dto.getFvgMinPct() != null ? dto.getFvgMinPct() : 0.0001;
+        this.silverBulletMinAdx = dto.getMinAdx() != null ? dto.getMinAdx() : 15.0;
+        this.silverBulletMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
+        this.silverBulletMaxRr = dto.getMaxRr() != null ? dto.getMaxRr() : 3.0;
+        this.silverBulletUsarFiltroHtf = Boolean.TRUE.equals(dto.getUsarFiltroHtf());
+        this.silverBulletOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.silverBulletAccionCierre = dto.getAccionCierre() != null ? dto.getAccionCierre() : "Continua";
+        this.silverBulletTipoCierre = dto.getTipoCierre() != null ? dto.getTipoCierre() : "Estructural";
+        this.silverBulletUsarBreakEven = dto.getUsarBreakEven() != null ? dto.getUsarBreakEven() : true;
+        this.silverBulletUsarTSL = dto.getUsarTSL() != null ? dto.getUsarTSL() : false;
+        this.silverBulletMultiplicadorRiesgo = dto.getMultiplicadorRiesgo() != null ? dto.getMultiplicadorRiesgo() : 1.0;
+        this.activeSilverBulletAccordionIndex = "1";
+        analyzeSilverBulletPair();
+        loadSilverBulletRealTradesMovimientos();
+    }
+
+    public void onSilverBulletSymbolChange() {
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedSilverBulletPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/user-silverbullet/buscar?idUsuario=" + userId + "&idCuenta=" + effAccId + "&symbol=" + encSym;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty() && !"null".equalsIgnoreCase(resp.trim())) {
+                JsonNode n = SHARED_MAPPER.readTree(resp);
+                this.silverBulletExistsInDb = true;
+                this.currentSilverBulletId = n.has("id") ? n.path("id").asInt() : null;
+                this.silverBulletTimeframe = n.path("Temporalidad").asText("5min");
+                this.silverBulletDaysBack = n.path("periodo").asInt(60);
+                this.silverBulletVentana = n.path("ventana").asText("ALL");
+                this.silverBulletFvgMinPct = n.path("fvgMinPct").asDouble(0.0001);
+                this.silverBulletMinAdx = n.path("minAdx").asDouble(15.0);
+                this.silverBulletMinRr = n.path("minRr").asDouble(1.5);
+                this.silverBulletMaxRr = n.path("maxRr").asDouble(3.0);
+                this.silverBulletUsarFiltroHtf = n.path("usarFiltroHtf").asBoolean(false);
+                this.silverBulletOperar = n.path("operar").asBoolean(false);
+                this.silverBulletUsarBreakEven = n.path("usarBreakEven").asBoolean(true);
+                this.silverBulletUsarTSL = n.path("usarTSL").asBoolean(false);
+                this.silverBulletMultiplicadorRiesgo = n.path("multiplicadorRiesgo").asDouble(1.0);
+            } else {
+                this.silverBulletExistsInDb = false;
+                this.currentSilverBulletId = null;
+            }
+        } catch (Exception e) {
+            log.warn("Error en onSilverBulletSymbolChange: {}", e.getMessage());
+            this.silverBulletExistsInDb = false;
+            this.currentSilverBulletId = null;
+        }
+        analyzeSilverBulletPair();
+        loadSilverBulletRealTradesMovimientos();
+    }
+
+    private String buildSilverBulletAnalysisUrl(boolean liveOnly) throws Exception {
+        Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
+                : (this.selectedUserSilverBullet != null ? this.selectedUserSilverBullet.getIdCuenta() : null);
+        String encSym = java.net.URLEncoder.encode(getSelectedSilverBulletPair(), "UTF-8");
+        StringBuilder sb = new StringBuilder(String.format(java.util.Locale.US,
+                "%s/api/v1/silverbullet/analysis/%s?timeframe=%s&days=%d%s%s%s",
+                backendUrl, encSym, getSilverBulletTimeframe(), getSilverBulletDaysBack(),
+                liveOnly ? "&live_only=true" : "",
+                effAccId != null ? ("&idCuenta=" + effAccId) : "",
+                "&multiplicadorRiesgo=" + getSilverBulletMultiplicadorRiesgo()));
+        sb.append("&ventana=").append(getSilverBulletVentana().trim());
+        sb.append("&fvgMinPct=").append(String.format(java.util.Locale.US, "%.6f", getSilverBulletFvgMinPct()));
+        sb.append("&minAdx=").append(String.format(java.util.Locale.US, "%.1f", getSilverBulletMinAdx()));
+        sb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", getSilverBulletMinRr()));
+        sb.append("&maxRr=").append(String.format(java.util.Locale.US, "%.2f", getSilverBulletMaxRr()));
+        sb.append("&usarFiltroHtf=").append(this.silverBulletUsarFiltroHtf);
+        sb.append("&usarBreakEven=").append(this.silverBulletUsarBreakEven);
+        return sb.toString();
+    }
+
+    public void pollSilverBulletLive() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildSilverBulletAnalysisUrl(true), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                if (hist.isArray()) this.silverBulletHistoryJson = SHARED_MAPPER.writeValueAsString(hist);
+                JsonNode cw = root.path("currentWindow");
+                this.silverBulletWindowJson = (cw != null && !cw.isMissingNode() && !cw.isNull()) ? SHARED_MAPPER.writeValueAsString(cw) : "{}";
+                JsonNode sz = root.path("sessionZoom");
+                this.silverBulletZoomJson = (sz != null && !sz.isMissingNode() && !sz.isNull()) ? SHARED_MAPPER.writeValueAsString(sz) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.silverBulletActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.silverBulletSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+            }
+        } catch (Exception e) {
+            log.error("Error en pollSilverBulletLive: {}", e.getMessage());
+        }
+    }
+
+    public void analyzeSilverBulletPair() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildSilverBulletAnalysisUrl(false), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                this.silverBulletHistoryJson = hist.isArray() ? SHARED_MAPPER.writeValueAsString(hist) : "[]";
+                JsonNode cw = root.path("currentWindow");
+                this.silverBulletWindowJson = (cw != null && !cw.isMissingNode() && !cw.isNull()) ? SHARED_MAPPER.writeValueAsString(cw) : "{}";
+                JsonNode sz = root.path("sessionZoom");
+                this.silverBulletZoomJson = (sz != null && !sz.isMissingNode() && !sz.isNull()) ? SHARED_MAPPER.writeValueAsString(sz) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.silverBulletActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.silverBulletSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+                this.silverBulletBtInitialCapital = root.path("initialCapital").asDouble(1000.0);
+                this.silverBulletBtAllocationPct = root.path("allocationPct").asDouble(1.0);
+
+                JsonNode bt = root.path("backtest");
+                if (!bt.isMissingNode() && !bt.isNull()) {
+                    this.silverBulletBtTotalBars = bt.path("totalBars").asInt(0);
+                    this.silverBulletBtTotalDays = bt.path("totalDays").asInt(0);
+                    JsonNode eq = bt.path("equityCurve");
+                    this.silverBulletBtEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+                    JsonNode trs = bt.path("trades");
+                    this.silverBulletBtTradesJson = trs.isArray() ? SHARED_MAPPER.writeValueAsString(trs) : "[]";
+
+                    List<SignalTradeDto> tList = new ArrayList<>();
+                    if (trs.isArray()) {
+                        for (JsonNode tn : trs) {
+                            SignalTradeDto st = new SignalTradeDto();
+                            st.setSignalType("SILVERBULLET");
+                            st.setDirection(tn.path("direction").asText("LARGO"));
+                            st.setEntryDate(tn.path("entryDate").asText(""));
+                            st.setExitDate(tn.path("exitDate").asText(""));
+                            st.setEntryPriceA(tn.path("entryPrice").asDouble(0.0));
+                            st.setExitPriceA(tn.path("exitPrice").asDouble(0.0));
+                            st.setPipsA(tn.path("pips").asDouble(0.0));
+                            double tradePnl = tn.path("pnl").asDouble(0.0);
+                            st.setPnl(tradePnl);
+                            st.setIsWin(tradePnl >= 0.0);
+                            st.setExitReason(tn.path("exitReason").asText(""));
+                            tList.add(st);
+                        }
+                    }
+                    this.silverBulletBtTradesList = tList;
+
+                    JsonNode m = bt.path("metrics");
+                    SignalBacktestMetricsDto bm = new SignalBacktestMetricsDto();
+                    bm.setTotalTrades(m.path("totalTrades").asInt(0));
+                    bm.setWinningTrades(m.path("winningTrades").asInt(0));
+                    bm.setLosingTrades(m.path("losingTrades").asInt(0));
+                    bm.setWinRate(m.path("winRate").asDouble(0.0));
+                    bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
+                    bm.setNetProfit(m.path("netProfit").asDouble(0.0));
+                    bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    this.silverBulletBtMetrics = bm;
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error analizando SILVER BULLET {}: {}", this.selectedSilverBulletPair, e.getMessage());
+            this.silverBulletHistoryJson = "[]";
+            this.silverBulletWindowJson = "{}";
+            this.silverBulletSignalsJson = "[]";
+        }
+    }
+
+    public void optimizarSilverBulletPair() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedSilverBulletPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/silverbullet/optimize/" + encSym + "?idCuenta=" + effAccId + "&days=" + getSilverBulletDaysBack();
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            if (resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                JsonNode opt = root.path("optimal");
+                JsonNode m = root.path("metrics");
+                String rec = root.path("recommendation").asText("NEUTRAL");
+                if (!opt.isMissingNode() && !opt.isNull()) {
+                    if (opt.has("ventana")) this.silverBulletVentana = opt.path("ventana").asText("ALL");
+                    if (opt.has("fvgMinPct")) this.silverBulletFvgMinPct = opt.path("fvgMinPct").asDouble(0.0001);
+                    if (opt.has("minAdx")) this.silverBulletMinAdx = opt.path("minAdx").asDouble(15.0);
+                    if (opt.has("minRr")) this.silverBulletMinRr = opt.path("minRr").asDouble(1.5);
+                    if (opt.has("usarFiltroHtf")) this.silverBulletUsarFiltroHtf = opt.path("usarFiltroHtf").asBoolean(false);
+                    analyzeSilverBulletPair();
+                    String detail = String.format(java.util.Locale.US,
+                            "Ventana: %s | ADX ≥ %.0f | R:R %.1f:1 | WinRate: %.1f%% | PF: %.2f | PnL: $%.2f | %s",
+                            this.silverBulletVentana, this.silverBulletMinAdx, this.silverBulletMinRr,
+                            m.path("winRate").asDouble(0.0), m.path("profitFactor").asDouble(0.0), m.path("netProfit").asDouble(0.0), rec);
+                    javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                            new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                                    "Auto-Calibración SILVER BULLET Exitosa", detail));
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error calibrando SILVER BULLET: {}", e.getMessage(), e);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error al Calibrar SILVER BULLET", e.getMessage()));
+        }
+    }
+
+    public void optimizarTodosSilverBullet() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String url = backendUrl + "/api/v1/silverbullet/optimize-all?idCuenta=" + effAccId + "&days=60";
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            List<SilverBulletOptimizerDto> list = new ArrayList<>();
+            if (resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                JsonNode recs = root.path("recommendations");
+                if (recs.isArray()) {
+                    for (JsonNode n : recs) {
+                        SilverBulletOptimizerDto dto = new SilverBulletOptimizerDto();
+                        dto.setSymbol(n.path("symbol").asText(""));
+                        dto.setRecommendation(n.path("recommendation").asText("NEUTRAL"));
+                        dto.setVentana(n.path("ventana").asText("ALL"));
+                        dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
+                        dto.setMinAdx(n.path("minAdx").asDouble(15.0));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setUsarFiltroHtf(n.path("usarFiltroHtf").asBoolean(false));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        dto.setProfitFactor(n.path("profitFactor").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setMaxDrawdownPct(n.path("maxDrawdownPct").asDouble(0.0));
+                        dto.setTotalTrades(n.path("totalTrades").asInt(0));
+                        dto.setScore(n.path("score").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.silverBulletOptimizerList = list;
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Optimización SILVER BULLET Finalizada", "Se analizaron " + list.size() + " emisoras ICT."));
+        } catch (Exception e) {
+            log.error("Error optimizando universo SILVER BULLET: {}", e.getMessage(), e);
+        }
+    }
+
+    public void aplicarRecomendacionSilverBullet(SilverBulletOptimizerDto opt) {
+        if (opt == null || isReadOnly()) return;
+        this.selectedSilverBulletPair = opt.getSymbol();
+        this.silverBulletVentana = opt.getVentana();
+        this.silverBulletFvgMinPct = opt.getFvgMinPct();
+        this.silverBulletMinAdx = opt.getMinAdx();
+        this.silverBulletMinRr = opt.getMinRr();
+        this.silverBulletUsarFiltroHtf = Boolean.TRUE.equals(opt.getUsarFiltroHtf());
+        guardarSilverBullet();
+    }
+
+    public void guardarSilverBullet() {
+        if (isReadOnly()) return;
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", userId);
+            payload.put("idCuenta", effAccId);
+            payload.put("symbol", getSelectedSilverBulletPair());
+            payload.put("Temporalidad", getSilverBulletTimeframe());
+            payload.put("periodo", getSilverBulletDaysBack());
+            payload.put("ventana", getSilverBulletVentana());
+            payload.put("fvgMinPct", getSilverBulletFvgMinPct());
+            payload.put("minAdx", getSilverBulletMinAdx());
+            payload.put("minRr", getSilverBulletMinRr());
+            payload.put("maxRr", getSilverBulletMaxRr());
+            payload.put("usarFiltroHtf", this.silverBulletUsarFiltroHtf);
+            payload.put("operar", this.silverBulletOperar);
+            payload.put("accionCierre", this.silverBulletAccionCierre);
+            payload.put("tipoCierre", this.silverBulletTipoCierre);
+            payload.put("usarBreakEven", this.silverBulletUsarBreakEven);
+            payload.put("usarTSL", this.silverBulletUsarTSL);
+            payload.put("multiplicadorRiesgo", getSilverBulletMultiplicadorRiesgo());
+
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-silverbullet/guardar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+
+            this.silverBulletExistsInDb = true;
+            loadUserSilverBulletList();
+            analyzeSilverBulletPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Par SILVER BULLET Guardado", "Configuración guardada para " + getSelectedSilverBulletPair()));
+        } catch (Exception e) {
+            log.error("Error guardando SILVER BULLET: {}", e.getMessage(), e);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error al Guardar SILVER BULLET", e.getMessage()));
+        }
+    }
+
+    public void borrarSilverBullet() {
+        if (isReadOnly()) return;
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", userId);
+            payload.put("idCuenta", effAccId);
+            payload.put("symbol", getSelectedSilverBulletPair());
+            if (this.currentSilverBulletId != null) payload.put("id", this.currentSilverBulletId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-silverbullet/borrar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            this.silverBulletExistsInDb = false;
+            this.currentSilverBulletId = null;
+            loadUserSilverBulletList();
+            if (!this.userSilverBulletList.isEmpty()) {
+                onSelectUserSilverBullet(this.userSilverBulletList.get(0));
+            } else {
+                analyzeSilverBulletPair();
+            }
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Par SILVER BULLET Eliminado", "Se removió " + getSelectedSilverBulletPair()));
+        } catch (Exception e) {
+            log.error("Error borrando SILVER BULLET: {}", e.getMessage(), e);
+        }
+    }
+
+    public void onSilverBulletOperarToggle() {
+        if (isReadOnly()) return;
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", userId);
+            payload.put("idCuenta", effAccId);
+            payload.put("symbol", getSelectedSilverBulletPair());
+            payload.put("operar", this.silverBulletOperar);
+            if (this.currentSilverBulletId != null) payload.put("id", this.currentSilverBulletId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-silverbullet/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadUserSilverBulletList();
+        } catch (Exception e) {
+            log.error("Error actualizando operar SILVER BULLET: {}", e.getMessage());
+        }
+    }
+
+    public void onSilverBulletOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("symbol", dto.getNumerador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-silverbullet/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentSilverBulletId != null && this.currentSilverBulletId.equals(dto.getId())) {
+                this.silverBulletOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila SILVER BULLET: {}", e.getMessage());
+        }
+    }
+
+    public void loadSilverBulletActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String url = backendUrl + "/api/v1/trades/active-summary-silverbullet/" + this.selectedAccountId;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            this.silverBulletActiveCycleSummaryJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) {
+            log.warn("Error cargando posiciones activas SILVER BULLET: {}", e.getMessage());
+            this.silverBulletActiveCycleSummaryJson = "[]";
+        }
+    }
+
+    public void cerrarPosicionSilverBullet(String symbol) {
+        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("symbol", symbol.trim());
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-silverbullet/" + this.selectedAccountId,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadSilverBulletActiveCycles();
+            analyzeSilverBulletPair();
+            loadSilverBulletRealTradesMovimientos();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Posición SILVER BULLET Cerrada", "Orden de cierre enviada para " + symbol));
+        } catch (Exception e) {
+            log.error("Error cerrando posición SILVER BULLET: {}", e.getMessage(), e);
+        }
+    }
+
+    public void loadSilverBulletRealTradesMovimientos() {
+        try {
+            if (this.silverBulletRealTradesStartDate == null) {
+                this.silverBulletRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+            }
+            if (this.silverBulletRealTradesEndDate == null) {
+                this.silverBulletRealTradesEndDate = new java.util.Date();
+            }
+            String encSym = java.net.URLEncoder.encode(getSelectedSilverBulletPair(), "UTF-8");
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=SILVERBULLET%s&startDate=%s&endDate=%s",
+                    backendUrl, encSym, encSym,
+                    this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "",
+                    sdf.format(this.silverBulletRealTradesStartDate),
+                    sdf.format(this.silverBulletRealTradesEndDate));
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode sNode = root.path("summary");
+                RealTradesSummaryDto sum = new RealTradesSummaryDto();
+                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
+                sum.setOpenTrades(sNode.path("openTrades").asInt(0));
+                sum.setClosedTrades(sNode.path("closedTrades").asInt(0));
+                sum.setWinningTrades(sNode.path("winningTrades").asInt(0));
+                sum.setLosingTrades(sNode.path("losingTrades").asInt(0));
+                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
+                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
+                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
+                sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
+                this.silverBulletRealTradesSummary = sum;
+
+                JsonNode eq = root.path("equityCurve");
+                this.silverBulletRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+
+                List<RealTradeItemDto> items = new ArrayList<>();
+                JsonNode tArr = root.path("trades");
+                this.silverBulletRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
+                int idx = 1;
+                if (tArr != null && tArr.isArray()) {
+                    for (JsonNode tn : tArr) {
+                        RealTradeItemDto item = new RealTradeItemDto();
+                        item.setTradeNum(idx++);
+                        item.setIdTrade(tn.path("idTrade").asInt(0));
+                        item.setTicketId(tn.path("ticketId").asText("-"));
+                        item.setSymbol(tn.path("symbol").asText(getSelectedSilverBulletPair()));
+                        item.setDirection(tn.path("direction").asText(""));
+                        item.setSize(tn.path("size").asDouble(0.0));
+                        item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
+                        item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
+                        item.setOpenTime(tn.path("openTime").asText("-"));
+                        item.setCloseTime(tn.path("closeTime").asText("-"));
+                        item.setPnl(tn.path("pnl").asDouble(0.0));
+                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
+                        item.setCommission(tn.path("commission").asDouble(0.0));
+                        item.setStatus(tn.path("status").asText("CLOSED"));
+                        item.setWin(tn.path("isWin").asBoolean(item.getNetPnl() >= 0));
+                        items.add(item);
+                    }
+                }
+                this.silverBulletRealTradesList = items;
+            }
+        } catch (Exception e) {
+            log.error("Error en loadSilverBulletRealTradesMovimientos: {}", e.getMessage());
+        }
+    }
+
+    // =========================================================================
+    // SECCIÓN ESTRATEGIA 6: QTREND (Sentinel SuperTrend ATR Stop + Q-Trend EMAs)
+    // =========================================================================
+    private int activeQTrendTabIndex = 0;
+    private String activeQTrendAccordionIndex = "0";
+    private List<UserRatioDto> userQTrendList = new ArrayList<>();
+    private UserRatioDto selectedUserQTrend;
+    private boolean qtrendExistsInDb = false;
+    private Integer currentQTrendId = null;
+
+    private String selectedQTrendPair = "EUR/USD";
+    private String qtrendTimeframe = "15min";
+    private Integer qtrendDaysBack = 60;
+    private Integer qtrendSupertrendPeriod = 10;
+    private Double qtrendSupertrendMultiplier = 3.0;
+    private Integer qtrendFast = 11;
+    private Integer qtrendSlow = 26;
+    private Double qtrendMinRr = 1.5;
+    private Integer qtrendMaxCrossAge = 3;
+    private boolean qtrendUsarFiltroAtr = true;
+    private boolean qtrendOperar = false;
+    private String qtrendAccionCierre = "Continua";
+    private String qtrendTipoCierre = "Estructural";
+    private boolean qtrendUsarBreakEven = true;
+    private boolean qtrendUsarTSL = false;
+    private Double qtrendMultiplicadorRiesgo = 1.0;
+
+    private String qtrendHistoryJson = "[]";
+    private String qtrendStateJson = "{}";
+    private String qtrendActiveTradesJson = "[]";
+    private String qtrendSignalsJson = "[]";
+    private String qtrendActiveCycleSummaryJson = "[]";
+
+    private String qtrendRealTradesJson = "[]";
+    private RealTradesSummaryDto qtrendRealTradesSummary = new RealTradesSummaryDto();
+    private String qtrendRealTradesEquityCurveJson = "[]";
+    private List<RealTradeItemDto> qtrendRealTradesList = new ArrayList<>();
+    private java.util.Date qtrendRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date qtrendRealTradesEndDate = new java.util.Date();
+
+    private String qtrendBtTradesJson = "[]";
+    private String qtrendBtEquityCurveJson = "[]";
+    private List<SignalTradeDto> qtrendBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto qtrendBtMetrics = new SignalBacktestMetricsDto();
+    private List<QTrendOptimizerDto> qtrendOptimizerList = new ArrayList<>();
+
+    public int getActiveQTrendTabIndex() { return activeQTrendTabIndex; }
+    public void setActiveQTrendTabIndex(int activeQTrendTabIndex) { this.activeQTrendTabIndex = activeQTrendTabIndex; }
+    public String getActiveQTrendAccordionIndex() { return activeQTrendAccordionIndex; }
+    public void setActiveQTrendAccordionIndex(String activeQTrendAccordionIndex) { this.activeQTrendAccordionIndex = activeQTrendAccordionIndex; }
+
+    public void onQTrendTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.tabview.TabView) {
+            org.primefaces.component.tabview.TabView tv = (org.primefaces.component.tabview.TabView) event.getComponent();
+            this.activeQTrendTabIndex = tv.getActiveIndex();
+            if (this.activeQTrendTabIndex == 3) {
+                loadQTrendRealTradesMovimientos();
+            }
+        }
+    }
+
+    public void onQTrendAccordionTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.accordionpanel.AccordionPanel) {
+            org.primefaces.component.accordionpanel.AccordionPanel ap = (org.primefaces.component.accordionpanel.AccordionPanel) event.getComponent();
+            this.activeQTrendAccordionIndex = ap.getActiveIndex();
+            if ("2".equals(this.activeQTrendAccordionIndex)) {
+                loadQTrendActiveCycles();
+            }
+        }
+    }
+
+    public List<UserRatioDto> getUserQTrendList() { return userQTrendList; }
+    public void setUserQTrendList(List<UserRatioDto> userQTrendList) { this.userQTrendList = userQTrendList; }
+    public UserRatioDto getSelectedUserQTrend() { return selectedUserQTrend; }
+    public void setSelectedUserQTrend(UserRatioDto selectedUserQTrend) { this.selectedUserQTrend = selectedUserQTrend; }
+    public boolean isQtrendExistsInDb() { return qtrendExistsInDb; }
+    public Integer getCurrentQTrendId() { return currentQTrendId; }
+
+    public String getSelectedQTrendPair() { return selectedQTrendPair != null ? selectedQTrendPair : "EUR/USD"; }
+    public void setSelectedQTrendPair(String selectedQTrendPair) { this.selectedQTrendPair = selectedQTrendPair; }
+    public String getQtrendTimeframe() { return qtrendTimeframe != null ? qtrendTimeframe : "15min"; }
+    public void setQtrendTimeframe(String qtrendTimeframe) { this.qtrendTimeframe = qtrendTimeframe; }
+    public Integer getQtrendDaysBack() { return qtrendDaysBack != null ? qtrendDaysBack : 60; }
+    public void setQtrendDaysBack(Integer qtrendDaysBack) { this.qtrendDaysBack = qtrendDaysBack; }
+    public Integer getQtrendSupertrendPeriod() { return qtrendSupertrendPeriod != null ? qtrendSupertrendPeriod : 10; }
+    public void setQtrendSupertrendPeriod(Integer p) { this.qtrendSupertrendPeriod = p; }
+    public Double getQtrendSupertrendMultiplier() { return qtrendSupertrendMultiplier != null ? qtrendSupertrendMultiplier : 3.0; }
+    public void setQtrendSupertrendMultiplier(Double m) { this.qtrendSupertrendMultiplier = m; }
+    public Integer getQtrendFast() { return qtrendFast != null ? qtrendFast : 11; }
+    public void setQtrendFast(Integer f) { this.qtrendFast = f; }
+    public Integer getQtrendSlow() { return qtrendSlow != null ? qtrendSlow : 26; }
+    public void setQtrendSlow(Integer s) { this.qtrendSlow = s; }
+    public Double getQtrendMinRr() { return qtrendMinRr != null ? qtrendMinRr : 1.5; }
+    public void setQtrendMinRr(Double r) { this.qtrendMinRr = r; }
+    public Integer getQtrendMaxCrossAge() { return qtrendMaxCrossAge != null ? qtrendMaxCrossAge : 3; }
+    public void setQtrendMaxCrossAge(Integer a) { this.qtrendMaxCrossAge = a; }
+    public boolean isQtrendUsarFiltroAtr() { return qtrendUsarFiltroAtr; }
+    public void setQtrendUsarFiltroAtr(boolean b) { this.qtrendUsarFiltroAtr = b; }
+    public boolean isQtrendOperar() { return qtrendOperar; }
+    public void setQtrendOperar(boolean b) { this.qtrendOperar = b; }
+    public boolean isQtrendUsarBreakEven() { return qtrendUsarBreakEven; }
+    public void setQtrendUsarBreakEven(boolean b) { this.qtrendUsarBreakEven = b; }
+    public boolean isQtrendUsarTSL() { return qtrendUsarTSL; }
+    public void setQtrendUsarTSL(boolean b) { this.qtrendUsarTSL = b; }
+    public Double getQtrendMultiplicadorRiesgo() { return qtrendMultiplicadorRiesgo != null ? qtrendMultiplicadorRiesgo : 1.0; }
+    public void setQtrendMultiplicadorRiesgo(Double d) { this.qtrendMultiplicadorRiesgo = d; }
+
+    public String getQtrendHistoryJson() { return qtrendHistoryJson; }
+    public String getQtrendStateJson() { return qtrendStateJson; }
+    public String getQtrendActiveTradesJson() { return qtrendActiveTradesJson; }
+    public String getQtrendSignalsJson() { return qtrendSignalsJson; }
+    public String getQtrendActiveCycleSummaryJson() { return qtrendActiveCycleSummaryJson; }
+    public String getQtrendRealTradesJson() { return qtrendRealTradesJson; }
+    public RealTradesSummaryDto getQtrendRealTradesSummary() { return qtrendRealTradesSummary; }
+    public String getQtrendRealTradesEquityCurveJson() { return qtrendRealTradesEquityCurveJson; }
+    public List<RealTradeItemDto> getQtrendRealTradesList() { return qtrendRealTradesList; }
+    public java.util.Date getQtrendRealTradesStartDate() { return qtrendRealTradesStartDate; }
+    public void setQtrendRealTradesStartDate(java.util.Date d) { this.qtrendRealTradesStartDate = d; }
+    public java.util.Date getQtrendRealTradesEndDate() { return qtrendRealTradesEndDate; }
+    public void setQtrendRealTradesEndDate(java.util.Date d) { this.qtrendRealTradesEndDate = d; }
+    public List<SignalTradeDto> getQtrendBtTradesList() { return qtrendBtTradesList; }
+    public SignalBacktestMetricsDto getQtrendBtMetrics() { return qtrendBtMetrics; }
+    public List<QTrendOptimizerDto> getQtrendOptimizerList() { return qtrendOptimizerList; }
+
+    public String getQtrendCalibrationTabTitle() {
+        return (this.currentQTrendId != null && this.currentQTrendId > 0)
+                ? ("2. Calibración QTREND " + this.currentQTrendId + " (" + getSelectedQTrendPair() + ")")
+                : ("2. Calibración QTREND (" + getSelectedQTrendPair() + ")");
+    }
+
+    public void initQTrendState() {
+        try {
+            loadUserQTrendList();
+            loadQTrendActiveCycles();
+            if (this.userQTrendList != null && !this.userQTrendList.isEmpty()) {
+                onSelectUserQTrend(this.userQTrendList.get(0));
+            } else {
+                this.qtrendExistsInDb = false;
+                this.currentQTrendId = null;
+                analyzeQTrendPair();
+            }
+        } catch (Exception e) {
+            log.warn("Error inicializando estado QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void loadUserQTrendList() {
+        try {
+            Integer userId = getEffectiveUserId();
+            String url = backendUrl + "/api/v1/user-qtrend/" + userId + (this.selectedAccountId != null ? ("?idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            List<UserRatioDto> list = new ArrayList<>();
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                if (root.isArray()) {
+                    for (JsonNode n : root) {
+                        UserRatioDto dto = new UserRatioDto();
+                        dto.setId(n.path("id").asInt());
+                        dto.setIdUsuario(n.path("idUsuario").asInt(userId));
+                        dto.setIdCuenta(n.path("idCuenta").asInt(this.selectedAccountId != null ? this.selectedAccountId : 1));
+                        dto.setNumerador(n.path("symbol").asText("EUR/USD"));
+                        dto.setTemporalidad(n.path("Temporalidad").asText("15min"));
+                        dto.setPeriodo(n.path("periodo").asInt(60));
+                        dto.setSupertrendPeriod(n.path("supertrendPeriod").asInt(10));
+                        dto.setSupertrendMultiplier(n.path("supertrendMultiplier").asDouble(3.0));
+                        dto.setQtrendFast(n.path("qtrendFast").asInt(11));
+                        dto.setQtrendSlow(n.path("qtrendSlow").asInt(26));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setMaxCrossAge(n.path("maxCrossAge").asInt(3));
+                        dto.setUsarFiltroAtr(n.path("usarFiltroAtr").asBoolean(true));
+                        dto.setOperar(n.path("operar").asBoolean(false));
+                        dto.setUsarBreakEven(n.path("usarBreakEven").asBoolean(true));
+                        dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
+                        dto.setMultiplicadorRiesgo(n.path("multiplicadorRiesgo").asDouble(1.0));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
+                        dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.userQTrendList = list;
+        } catch (Exception e) {
+            log.error("Error cargando userQTREND: {}", e.getMessage());
+            this.userQTrendList = new ArrayList<>();
+        }
+    }
+
+    public void onQTrendRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) onSelectUserQTrend(event.getObject());
+    }
+
+    public void onSelectUserQTrend(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserQTrend = dto;
+        this.qtrendExistsInDb = true;
+        this.currentQTrendId = dto.getId();
+        this.selectedQTrendPair = dto.getNumerador();
+        this.qtrendTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "15min";
+        this.qtrendDaysBack = dto.getPeriodo() != null ? dto.getPeriodo() : 60;
+        this.qtrendSupertrendPeriod = dto.getSupertrendPeriod();
+        this.qtrendSupertrendMultiplier = dto.getSupertrendMultiplier();
+        this.qtrendFast = dto.getQtrendFast();
+        this.qtrendSlow = dto.getQtrendSlow();
+        this.qtrendMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
+        this.qtrendMaxCrossAge = dto.getMaxCrossAge();
+        this.qtrendUsarFiltroAtr = Boolean.TRUE.equals(dto.getUsarFiltroAtr());
+        this.qtrendOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.qtrendUsarBreakEven = dto.getUsarBreakEven() != null ? dto.getUsarBreakEven() : true;
+        this.qtrendUsarTSL = dto.getUsarTSL() != null ? dto.getUsarTSL() : false;
+        this.qtrendMultiplicadorRiesgo = dto.getMultiplicadorRiesgo() != null ? dto.getMultiplicadorRiesgo() : 1.0;
+        this.activeQTrendAccordionIndex = "1";
+        analyzeQTrendPair();
+        loadQTrendRealTradesMovimientos();
+    }
+
+    public void onQTrendSymbolChange() {
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedQTrendPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/user-qtrend/buscar?idUsuario=" + userId + "&idCuenta=" + effAccId + "&symbol=" + encSym;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty() && !"null".equalsIgnoreCase(resp.trim())) {
+                JsonNode n = SHARED_MAPPER.readTree(resp);
+                this.qtrendExistsInDb = true;
+                this.currentQTrendId = n.has("id") ? n.path("id").asInt() : null;
+                this.qtrendTimeframe = n.path("Temporalidad").asText("15min");
+                this.qtrendDaysBack = n.path("periodo").asInt(60);
+                this.qtrendSupertrendPeriod = n.path("supertrendPeriod").asInt(10);
+                this.qtrendSupertrendMultiplier = n.path("supertrendMultiplier").asDouble(3.0);
+                this.qtrendFast = n.path("qtrendFast").asInt(11);
+                this.qtrendSlow = n.path("qtrendSlow").asInt(26);
+                this.qtrendMinRr = n.path("minRr").asDouble(1.5);
+                this.qtrendMaxCrossAge = n.path("maxCrossAge").asInt(3);
+                this.qtrendUsarFiltroAtr = n.path("usarFiltroAtr").asBoolean(true);
+                this.qtrendOperar = n.path("operar").asBoolean(false);
+                this.qtrendUsarBreakEven = n.path("usarBreakEven").asBoolean(true);
+                this.qtrendUsarTSL = n.path("usarTSL").asBoolean(false);
+            } else {
+                this.qtrendExistsInDb = false;
+                this.currentQTrendId = null;
+            }
+        } catch (Exception e) {
+            this.qtrendExistsInDb = false;
+            this.currentQTrendId = null;
+        }
+        analyzeQTrendPair();
+        loadQTrendRealTradesMovimientos();
+    }
+
+    private String buildQTrendAnalysisUrl(boolean liveOnly) throws Exception {
+        Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+        String encSym = java.net.URLEncoder.encode(getSelectedQTrendPair(), "UTF-8");
+        return String.format(java.util.Locale.US,
+                "%s/api/v1/qtrend/analysis/%s?timeframe=%s&days=%d%s&idCuenta=%d&multiplicadorRiesgo=%.2f&supertrendPeriod=%d&supertrendMultiplier=%.2f&qtrendFast=%d&qtrendSlow=%d&minRr=%.2f&maxCrossAge=%d&usarFiltroAtr=%s&usarBreakEven=%s",
+                backendUrl, encSym, getQtrendTimeframe(), getQtrendDaysBack(),
+                liveOnly ? "&live_only=true" : "",
+                effAccId, getQtrendMultiplicadorRiesgo(),
+                getQtrendSupertrendPeriod(), getQtrendSupertrendMultiplier(),
+                getQtrendFast(), getQtrendSlow(), getQtrendMinRr(),
+                getQtrendMaxCrossAge(), this.qtrendUsarFiltroAtr, this.qtrendUsarBreakEven);
+    }
+
+    public void pollQTrendLive() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildQTrendAnalysisUrl(true), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                if (hist.isArray()) this.qtrendHistoryJson = SHARED_MAPPER.writeValueAsString(hist);
+                JsonNode cs = root.path("currentState");
+                this.qtrendStateJson = (cs != null && !cs.isMissingNode() && !cs.isNull()) ? SHARED_MAPPER.writeValueAsString(cs) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.qtrendActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.qtrendSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+            }
+        } catch (Exception e) {
+            log.error("Error en pollQTrendLive: {}", e.getMessage());
+        }
+    }
+
+    public void analyzeQTrendPair() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildQTrendAnalysisUrl(false), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                this.qtrendHistoryJson = hist.isArray() ? SHARED_MAPPER.writeValueAsString(hist) : "[]";
+                JsonNode cs = root.path("currentState");
+                this.qtrendStateJson = (cs != null && !cs.isMissingNode() && !cs.isNull()) ? SHARED_MAPPER.writeValueAsString(cs) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.qtrendActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.qtrendSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+
+                JsonNode bt = root.path("backtest");
+                if (!bt.isMissingNode() && !bt.isNull()) {
+                    JsonNode eq = bt.path("equityCurve");
+                    this.qtrendBtEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+                    JsonNode trs = bt.path("trades");
+                    this.qtrendBtTradesJson = trs.isArray() ? SHARED_MAPPER.writeValueAsString(trs) : "[]";
+                    List<SignalTradeDto> tList = new ArrayList<>();
+                    if (trs.isArray()) {
+                        for (JsonNode tn : trs) {
+                            SignalTradeDto st = new SignalTradeDto();
+                            st.setSignalType("QTREND");
+                            st.setDirection(tn.path("direction").asText("LARGO"));
+                            st.setEntryDate(tn.path("entryDate").asText(""));
+                            st.setExitDate(tn.path("exitDate").asText(""));
+                            st.setEntryPriceA(tn.path("entryPrice").asDouble(0.0));
+                            st.setExitPriceA(tn.path("exitPrice").asDouble(0.0));
+                            st.setPipsA(tn.path("pips").asDouble(0.0));
+                            double tradePnl = tn.path("pnl").asDouble(0.0);
+                            st.setPnl(tradePnl);
+                            st.setIsWin(tradePnl >= 0.0);
+                            st.setExitReason(tn.path("exitReason").asText(""));
+                            tList.add(st);
+                        }
+                    }
+                    this.qtrendBtTradesList = tList;
+
+                    JsonNode m = bt.path("metrics");
+                    SignalBacktestMetricsDto bm = new SignalBacktestMetricsDto();
+                    bm.setTotalTrades(m.path("totalTrades").asInt(0));
+                    bm.setWinningTrades(m.path("winningTrades").asInt(0));
+                    bm.setLosingTrades(m.path("losingTrades").asInt(0));
+                    bm.setWinRate(m.path("winRate").asDouble(0.0));
+                    bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
+                    bm.setNetProfit(m.path("netProfit").asDouble(0.0));
+                    bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    this.qtrendBtMetrics = bm;
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error analizando QTREND {}: {}", this.selectedQTrendPair, e.getMessage());
+            this.qtrendHistoryJson = "[]";
+            this.qtrendSignalsJson = "[]";
+        }
+    }
+
+    public void optimizarQTrendPair() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedQTrendPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/qtrend/optimize/" + encSym + "?timeframe=" + getQtrendTimeframe() + "&idCuenta=" + effAccId + "&days=" + getQtrendDaysBack();
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            if (resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                JsonNode opt = root.path("optimal");
+                JsonNode m = root.path("metrics");
+                String rec = root.path("recommendation").asText("NEUTRAL");
+                if (!opt.isMissingNode() && !opt.isNull()) {
+                    if (opt.has("supertrendPeriod")) this.qtrendSupertrendPeriod = opt.path("supertrendPeriod").asInt(10);
+                    if (opt.has("supertrendMultiplier")) this.qtrendSupertrendMultiplier = opt.path("supertrendMultiplier").asDouble(3.0);
+                    if (opt.has("qtrendFast")) this.qtrendFast = opt.path("qtrendFast").asInt(11);
+                    if (opt.has("qtrendSlow")) this.qtrendSlow = opt.path("qtrendSlow").asInt(26);
+                    if (opt.has("minRr")) this.qtrendMinRr = opt.path("minRr").asDouble(1.5);
+                    analyzeQTrendPair();
+                    String detail = String.format(java.util.Locale.US,
+                            "ST(%d, %.1f) | EMAs %d/%d | R:R %.1f:1 | WR: %.1f%% | PF: %.2f | PnL: $%.2f | %s",
+                            this.qtrendSupertrendPeriod, this.qtrendSupertrendMultiplier, this.qtrendFast, this.qtrendSlow,
+                            this.qtrendMinRr, m.path("winRate").asDouble(0.0), m.path("profitFactor").asDouble(0.0), m.path("netProfit").asDouble(0.0), rec);
+                    javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                            new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                                    "Auto-Calibración QTREND Exitosa", detail));
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error calibrando QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void optimizarTodosQTrend() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String url = backendUrl + "/api/v1/qtrend/optimize-all?timeframe=" + getQtrendTimeframe() + "&idCuenta=" + effAccId + "&days=60";
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            List<QTrendOptimizerDto> list = new ArrayList<>();
+            if (resp.getBody() != null) {
+                JsonNode recs = SHARED_MAPPER.readTree(resp.getBody()).path("recommendations");
+                if (recs.isArray()) {
+                    for (JsonNode n : recs) {
+                        QTrendOptimizerDto dto = new QTrendOptimizerDto();
+                        dto.setSymbol(n.path("symbol").asText(""));
+                        dto.setRecommendation(n.path("recommendation").asText("NEUTRAL"));
+                        dto.setSupertrendPeriod(n.path("supertrendPeriod").asInt(10));
+                        dto.setSupertrendMultiplier(n.path("supertrendMultiplier").asDouble(3.0));
+                        dto.setQtrendFast(n.path("qtrendFast").asInt(11));
+                        dto.setQtrendSlow(n.path("qtrendSlow").asInt(26));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        dto.setProfitFactor(n.path("profitFactor").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setMaxDrawdownPct(n.path("maxDrawdownPct").asDouble(0.0));
+                        dto.setTotalTrades(n.path("totalTrades").asInt(0));
+                        dto.setScore(n.path("score").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.qtrendOptimizerList = list;
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Optimización QTREND Finalizada", "Se analizaron " + list.size() + " emisoras."));
+        } catch (Exception e) {
+            log.error("Error optimizando universo QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void aplicarRecomendacionQTrend(QTrendOptimizerDto opt) {
+        if (opt == null || isReadOnly()) return;
+        this.selectedQTrendPair = opt.getSymbol();
+        this.qtrendSupertrendPeriod = opt.getSupertrendPeriod();
+        this.qtrendSupertrendMultiplier = opt.getSupertrendMultiplier();
+        this.qtrendFast = opt.getQtrendFast();
+        this.qtrendSlow = opt.getQtrendSlow();
+        this.qtrendMinRr = opt.getMinRr();
+        guardarQTrend();
+    }
+
+    public void guardarQTrend() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedQTrendPair());
+            payload.put("Temporalidad", getQtrendTimeframe());
+            payload.put("periodo", getQtrendDaysBack());
+            payload.put("supertrendPeriod", getQtrendSupertrendPeriod());
+            payload.put("supertrendMultiplier", getQtrendSupertrendMultiplier());
+            payload.put("qtrendFast", getQtrendFast());
+            payload.put("qtrendSlow", getQtrendSlow());
+            payload.put("minRr", getQtrendMinRr());
+            payload.put("maxCrossAge", getQtrendMaxCrossAge());
+            payload.put("usarFiltroAtr", this.qtrendUsarFiltroAtr);
+            payload.put("operar", this.qtrendOperar);
+            payload.put("accionCierre", this.qtrendAccionCierre);
+            payload.put("tipoCierre", this.qtrendTipoCierre);
+            payload.put("usarBreakEven", this.qtrendUsarBreakEven);
+            payload.put("usarTSL", this.qtrendUsarTSL);
+            payload.put("multiplicadorRiesgo", getQtrendMultiplicadorRiesgo());
+
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-qtrend/guardar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            this.qtrendExistsInDb = true;
+            loadUserQTrendList();
+            analyzeQTrendPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Par QTREND Guardado", "Configuración guardada para " + getSelectedQTrendPair()));
+        } catch (Exception e) {
+            log.error("Error guardando QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void borrarQTrend() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedQTrendPair());
+            if (this.currentQTrendId != null) payload.put("id", this.currentQTrendId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-qtrend/borrar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            this.qtrendExistsInDb = false;
+            this.currentQTrendId = null;
+            loadUserQTrendList();
+            if (!this.userQTrendList.isEmpty()) onSelectUserQTrend(this.userQTrendList.get(0));
+            else analyzeQTrendPair();
+        } catch (Exception e) {
+            log.error("Error borrando QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void onQTrendOperarToggle() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedQTrendPair());
+            payload.put("operar", this.qtrendOperar);
+            if (this.currentQTrendId != null) payload.put("id", this.currentQTrendId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-qtrend/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadUserQTrendList();
+        } catch (Exception e) {
+            log.error("Error actualizando operar QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void onQTrendOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("symbol", dto.getNumerador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-qtrend/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentQTrendId != null && this.currentQTrendId.equals(dto.getId())) {
+                this.qtrendOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void loadQTrendActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-qtrend/" + this.selectedAccountId, String.class);
+            this.qtrendActiveCycleSummaryJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) {
+            this.qtrendActiveCycleSummaryJson = "[]";
+        }
+    }
+
+    public void cerrarPosicionQTrend(String symbol) {
+        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("symbol", symbol.trim());
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadQTrendActiveCycles();
+            analyzeQTrendPair();
+            loadQTrendRealTradesMovimientos();
+        } catch (Exception e) {
+            log.error("Error cerrando posición QTREND: {}", e.getMessage());
+        }
+    }
+
+    public void loadQTrendRealTradesMovimientos() {
+        try {
+            if (this.qtrendRealTradesStartDate == null) this.qtrendRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+            if (this.qtrendRealTradesEndDate == null) this.qtrendRealTradesEndDate = new java.util.Date();
+            String encSym = java.net.URLEncoder.encode(getSelectedQTrendPair(), "UTF-8");
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=QTREND%s&startDate=%s&endDate=%s",
+                    backendUrl, encSym, encSym,
+                    this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "",
+                    sdf.format(this.qtrendRealTradesStartDate), sdf.format(this.qtrendRealTradesEndDate));
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode sNode = root.path("summary");
+                RealTradesSummaryDto sum = new RealTradesSummaryDto();
+                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
+                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
+                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
+                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
+                this.qtrendRealTradesSummary = sum;
+                JsonNode eq = root.path("equityCurve");
+                this.qtrendRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+                List<RealTradeItemDto> items = new ArrayList<>();
+                JsonNode tArr = root.path("trades");
+                this.qtrendRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
+                int idx = 1;
+                if (tArr != null && tArr.isArray()) {
+                    for (JsonNode tn : tArr) {
+                        RealTradeItemDto item = new RealTradeItemDto();
+                        item.setTradeNum(idx++);
+                        item.setIdTrade(tn.path("idTrade").asInt(0));
+                        item.setTicketId(tn.path("ticketId").asText("-"));
+                        item.setSymbol(tn.path("symbol").asText(getSelectedQTrendPair()));
+                        item.setDirection(tn.path("direction").asText(""));
+                        item.setSize(tn.path("size").asDouble(0.0));
+                        item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
+                        item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
+                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
+                        items.add(item);
+                    }
+                }
+                this.qtrendRealTradesList = items;
+            }
+        } catch (Exception e) {
+            log.error("Error en loadQTrendRealTradesMovimientos: {}", e.getMessage());
+        }
+    }
+
+    // =========================================================================
+    // SECCIÓN ESTRATEGIA 7: ICHIMOKU (Sentinel Kinko Hyo Cloud + Doble Kumo HTF)
+    // =========================================================================
+    private int activeIchimokuTabIndex = 0;
+    private String activeIchimokuAccordionIndex = "0";
+    private List<UserRatioDto> userIchimokuList = new ArrayList<>();
+    private UserRatioDto selectedUserIchimoku;
+    private boolean ichimokuExistsInDb = false;
+    private Integer currentIchimokuId = null;
+
+    private String selectedIchimokuPair = "EUR/USD";
+    private String ichimokuTimeframe = "15min";
+    private Integer ichimokuDaysBack = 60;
+    private Integer ichimokuTenkan = 9;
+    private Integer ichimokuKijun = 26;
+    private Integer ichimokuSenkou = 52;
+    private Integer ichimokuDisplacement = 26;
+    private Double ichimokuMinRr = 1.5;
+    private boolean ichimokuUsarFiltroHtf = true;
+    private boolean ichimokuUsarFiltroBb = false;
+    private boolean ichimokuOperar = false;
+    private String ichimokuAccionCierre = "Continua";
+    private String ichimokuTipoCierre = "Estructural";
+    private boolean ichimokuUsarBreakEven = true;
+    private boolean ichimokuUsarTSL = false;
+    private Double ichimokuMultiplicadorRiesgo = 1.0;
+
+    private String ichimokuHistoryJson = "[]";
+    private String ichimokuStateJson = "{}";
+    private String ichimokuActiveTradesJson = "[]";
+    private String ichimokuSignalsJson = "[]";
+    private String ichimokuActiveCycleSummaryJson = "[]";
+
+    private String ichimokuRealTradesJson = "[]";
+    private RealTradesSummaryDto ichimokuRealTradesSummary = new RealTradesSummaryDto();
+    private String ichimokuRealTradesEquityCurveJson = "[]";
+    private List<RealTradeItemDto> ichimokuRealTradesList = new ArrayList<>();
+    private java.util.Date ichimokuRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date ichimokuRealTradesEndDate = new java.util.Date();
+
+    private String ichimokuBtTradesJson = "[]";
+    private String ichimokuBtEquityCurveJson = "[]";
+    private List<SignalTradeDto> ichimokuBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto ichimokuBtMetrics = new SignalBacktestMetricsDto();
+    private List<IchimokuOptimizerDto> ichimokuOptimizerList = new ArrayList<>();
+
+    public int getActiveIchimokuTabIndex() { return activeIchimokuTabIndex; }
+    public void setActiveIchimokuTabIndex(int activeIchimokuTabIndex) { this.activeIchimokuTabIndex = activeIchimokuTabIndex; }
+    public String getActiveIchimokuAccordionIndex() { return activeIchimokuAccordionIndex; }
+    public void setActiveIchimokuAccordionIndex(String activeIchimokuAccordionIndex) { this.activeIchimokuAccordionIndex = activeIchimokuAccordionIndex; }
+
+    public void onIchimokuTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.tabview.TabView) {
+            org.primefaces.component.tabview.TabView tv = (org.primefaces.component.tabview.TabView) event.getComponent();
+            this.activeIchimokuTabIndex = tv.getActiveIndex();
+            if (this.activeIchimokuTabIndex == 3) {
+                loadIchimokuRealTradesMovimientos();
+            }
+        }
+    }
+
+    public void onIchimokuAccordionTabChange(org.primefaces.event.TabChangeEvent event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.accordionpanel.AccordionPanel) {
+            org.primefaces.component.accordionpanel.AccordionPanel ap = (org.primefaces.component.accordionpanel.AccordionPanel) event.getComponent();
+            this.activeIchimokuAccordionIndex = ap.getActiveIndex();
+            if ("2".equals(this.activeIchimokuAccordionIndex)) {
+                loadIchimokuActiveCycles();
+            }
+        }
+    }
+
+    public List<UserRatioDto> getUserIchimokuList() { return userIchimokuList; }
+    public void setUserIchimokuList(List<UserRatioDto> userIchimokuList) { this.userIchimokuList = userIchimokuList; }
+    public UserRatioDto getSelectedUserIchimoku() { return selectedUserIchimoku; }
+    public void setSelectedUserIchimoku(UserRatioDto selectedUserIchimoku) { this.selectedUserIchimoku = selectedUserIchimoku; }
+    public boolean isIchimokuExistsInDb() { return ichimokuExistsInDb; }
+    public Integer getCurrentIchimokuId() { return currentIchimokuId; }
+
+    public String getSelectedIchimokuPair() { return selectedIchimokuPair != null ? selectedIchimokuPair : "EUR/USD"; }
+    public void setSelectedIchimokuPair(String p) { this.selectedIchimokuPair = p; }
+    public String getIchimokuTimeframe() { return ichimokuTimeframe != null ? ichimokuTimeframe : "15min"; }
+    public void setIchimokuTimeframe(String tf) { this.ichimokuTimeframe = tf; }
+    public Integer getIchimokuDaysBack() { return ichimokuDaysBack != null ? ichimokuDaysBack : 60; }
+    public void setIchimokuDaysBack(Integer d) { this.ichimokuDaysBack = d; }
+    public Integer getIchimokuTenkan() { return ichimokuTenkan != null ? ichimokuTenkan : 9; }
+    public void setIchimokuTenkan(Integer v) { this.ichimokuTenkan = v; }
+    public Integer getIchimokuKijun() { return ichimokuKijun != null ? ichimokuKijun : 26; }
+    public void setIchimokuKijun(Integer v) { this.ichimokuKijun = v; }
+    public Integer getIchimokuSenkou() { return ichimokuSenkou != null ? ichimokuSenkou : 52; }
+    public void setIchimokuSenkou(Integer v) { this.ichimokuSenkou = v; }
+    public Integer getIchimokuDisplacement() { return ichimokuDisplacement != null ? ichimokuDisplacement : 26; }
+    public void setIchimokuDisplacement(Integer v) { this.ichimokuDisplacement = v; }
+    public Double getIchimokuMinRr() { return ichimokuMinRr != null ? ichimokuMinRr : 1.5; }
+    public void setIchimokuMinRr(Double v) { this.ichimokuMinRr = v; }
+    public boolean isIchimokuUsarFiltroHtf() { return ichimokuUsarFiltroHtf; }
+    public void setIchimokuUsarFiltroHtf(boolean b) { this.ichimokuUsarFiltroHtf = b; }
+    public boolean isIchimokuUsarFiltroBb() { return ichimokuUsarFiltroBb; }
+    public void setIchimokuUsarFiltroBb(boolean b) { this.ichimokuUsarFiltroBb = b; }
+    public boolean isIchimokuOperar() { return ichimokuOperar; }
+    public void setIchimokuOperar(boolean b) { this.ichimokuOperar = b; }
+    public boolean isIchimokuUsarBreakEven() { return ichimokuUsarBreakEven; }
+    public void setIchimokuUsarBreakEven(boolean b) { this.ichimokuUsarBreakEven = b; }
+    public boolean isIchimokuUsarTSL() { return ichimokuUsarTSL; }
+    public void setIchimokuUsarTSL(boolean b) { this.ichimokuUsarTSL = b; }
+    public Double getIchimokuMultiplicadorRiesgo() { return ichimokuMultiplicadorRiesgo != null ? ichimokuMultiplicadorRiesgo : 1.0; }
+    public void setIchimokuMultiplicadorRiesgo(Double d) { this.ichimokuMultiplicadorRiesgo = d; }
+
+    public String getIchimokuHistoryJson() { return ichimokuHistoryJson; }
+    public String getIchimokuStateJson() { return ichimokuStateJson; }
+    public String getIchimokuActiveTradesJson() { return ichimokuActiveTradesJson; }
+    public String getIchimokuSignalsJson() { return ichimokuSignalsJson; }
+    public String getIchimokuActiveCycleSummaryJson() { return ichimokuActiveCycleSummaryJson; }
+    public String getIchimokuRealTradesJson() { return ichimokuRealTradesJson; }
+    public RealTradesSummaryDto getIchimokuRealTradesSummary() { return ichimokuRealTradesSummary; }
+    public String getIchimokuRealTradesEquityCurveJson() { return ichimokuRealTradesEquityCurveJson; }
+    public List<RealTradeItemDto> getIchimokuRealTradesList() { return ichimokuRealTradesList; }
+    public java.util.Date getIchimokuRealTradesStartDate() { return ichimokuRealTradesStartDate; }
+    public void setIchimokuRealTradesStartDate(java.util.Date d) { this.ichimokuRealTradesStartDate = d; }
+    public java.util.Date getIchimokuRealTradesEndDate() { return ichimokuRealTradesEndDate; }
+    public void setIchimokuRealTradesEndDate(java.util.Date d) { this.ichimokuRealTradesEndDate = d; }
+    public List<SignalTradeDto> getIchimokuBtTradesList() { return ichimokuBtTradesList; }
+    public SignalBacktestMetricsDto getIchimokuBtMetrics() { return ichimokuBtMetrics; }
+    public List<IchimokuOptimizerDto> getIchimokuOptimizerList() { return ichimokuOptimizerList; }
+
+    public String getIchimokuCalibrationTabTitle() {
+        return (this.currentIchimokuId != null && this.currentIchimokuId > 0)
+                ? ("2. Calibración ICHIMOKU " + this.currentIchimokuId + " (" + getSelectedIchimokuPair() + ")")
+                : ("2. Calibración ICHIMOKU (" + getSelectedIchimokuPair() + ")");
+    }
+
+    public void initIchimokuState() {
+        try {
+            loadUserIchimokuList();
+            loadIchimokuActiveCycles();
+            if (this.userIchimokuList != null && !this.userIchimokuList.isEmpty()) {
+                onSelectUserIchimoku(this.userIchimokuList.get(0));
+            } else {
+                this.ichimokuExistsInDb = false;
+                this.currentIchimokuId = null;
+                analyzeIchimokuPair();
+            }
+        } catch (Exception e) {
+            log.warn("Error inicializando estado ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void loadUserIchimokuList() {
+        try {
+            Integer userId = getEffectiveUserId();
+            String url = backendUrl + "/api/v1/user-ichimoku/" + userId + (this.selectedAccountId != null ? ("?idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            List<UserRatioDto> list = new ArrayList<>();
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                if (root.isArray()) {
+                    for (JsonNode n : root) {
+                        UserRatioDto dto = new UserRatioDto();
+                        dto.setId(n.path("id").asInt());
+                        dto.setIdUsuario(n.path("idUsuario").asInt(userId));
+                        dto.setIdCuenta(n.path("idCuenta").asInt(this.selectedAccountId != null ? this.selectedAccountId : 1));
+                        dto.setNumerador(n.path("symbol").asText("EUR/USD"));
+                        dto.setTemporalidad(n.path("Temporalidad").asText("15min"));
+                        dto.setPeriodo(n.path("periodo").asInt(60));
+                        dto.setTenkanPeriod(n.path("tenkanPeriod").asInt(9));
+                        dto.setKijunPeriod(n.path("kijunPeriod").asInt(26));
+                        dto.setSenkouPeriod(n.path("senkouPeriod").asInt(52));
+                        dto.setDisplacement(n.path("displacement").asInt(26));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setUsarFiltroHtf(n.path("usarFiltroHtf").asBoolean(true));
+                        dto.setUsarFiltroBb(n.path("usarFiltroBb").asBoolean(false));
+                        dto.setOperar(n.path("operar").asBoolean(false));
+                        dto.setUsarBreakEven(n.path("usarBreakEven").asBoolean(true));
+                        dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
+                        dto.setMultiplicadorRiesgo(n.path("multiplicadorRiesgo").asDouble(1.0));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
+                        dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.userIchimokuList = list;
+        } catch (Exception e) {
+            log.error("Error cargando userICHIMOKU: {}", e.getMessage());
+            this.userIchimokuList = new ArrayList<>();
+        }
+    }
+
+    public void onIchimokuRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) onSelectUserIchimoku(event.getObject());
+    }
+
+    public void onSelectUserIchimoku(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserIchimoku = dto;
+        this.ichimokuExistsInDb = true;
+        this.currentIchimokuId = dto.getId();
+        this.selectedIchimokuPair = dto.getNumerador();
+        this.ichimokuTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "15min";
+        this.ichimokuDaysBack = dto.getPeriodo() != null ? dto.getPeriodo() : 60;
+        this.ichimokuTenkan = dto.getTenkanPeriod();
+        this.ichimokuKijun = dto.getKijunPeriod();
+        this.ichimokuSenkou = dto.getSenkouPeriod();
+        this.ichimokuDisplacement = dto.getDisplacement();
+        this.ichimokuMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
+        this.ichimokuUsarFiltroHtf = Boolean.TRUE.equals(dto.getUsarFiltroHtf());
+        this.ichimokuUsarFiltroBb = Boolean.TRUE.equals(dto.getUsarFiltroBb());
+        this.ichimokuOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.ichimokuUsarBreakEven = dto.getUsarBreakEven() != null ? dto.getUsarBreakEven() : true;
+        this.ichimokuUsarTSL = dto.getUsarTSL() != null ? dto.getUsarTSL() : false;
+        this.ichimokuMultiplicadorRiesgo = dto.getMultiplicadorRiesgo() != null ? dto.getMultiplicadorRiesgo() : 1.0;
+        this.activeIchimokuAccordionIndex = "1";
+        analyzeIchimokuPair();
+        loadIchimokuRealTradesMovimientos();
+    }
+
+    public void onIchimokuSymbolChange() {
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedIchimokuPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/user-ichimoku/buscar?idUsuario=" + userId + "&idCuenta=" + effAccId + "&symbol=" + encSym;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty() && !"null".equalsIgnoreCase(resp.trim())) {
+                JsonNode n = SHARED_MAPPER.readTree(resp);
+                this.ichimokuExistsInDb = true;
+                this.currentIchimokuId = n.has("id") ? n.path("id").asInt() : null;
+                this.ichimokuTimeframe = n.path("Temporalidad").asText("15min");
+                this.ichimokuDaysBack = n.path("periodo").asInt(60);
+                this.ichimokuTenkan = n.path("tenkanPeriod").asInt(9);
+                this.ichimokuKijun = n.path("kijunPeriod").asInt(26);
+                this.ichimokuSenkou = n.path("senkouPeriod").asInt(52);
+                this.ichimokuDisplacement = n.path("displacement").asInt(26);
+                this.ichimokuMinRr = n.path("minRr").asDouble(1.5);
+                this.ichimokuUsarFiltroHtf = n.path("usarFiltroHtf").asBoolean(true);
+                this.ichimokuUsarFiltroBb = n.path("usarFiltroBb").asBoolean(false);
+                this.ichimokuOperar = n.path("operar").asBoolean(false);
+                this.ichimokuUsarBreakEven = n.path("usarBreakEven").asBoolean(true);
+                this.ichimokuUsarTSL = n.path("usarTSL").asBoolean(false);
+            } else {
+                this.ichimokuExistsInDb = false;
+                this.currentIchimokuId = null;
+            }
+        } catch (Exception e) {
+            this.ichimokuExistsInDb = false;
+            this.currentIchimokuId = null;
+        }
+        analyzeIchimokuPair();
+        loadIchimokuRealTradesMovimientos();
+    }
+
+    private String buildIchimokuAnalysisUrl(boolean liveOnly) throws Exception {
+        Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+        String encSym = java.net.URLEncoder.encode(getSelectedIchimokuPair(), "UTF-8");
+        return String.format(java.util.Locale.US,
+                "%s/api/v1/ichimoku/analysis/%s?timeframe=%s&days=%d%s&idCuenta=%d&multiplicadorRiesgo=%.2f&tenkanPeriod=%d&kijunPeriod=%d&senkouPeriod=%d&displacement=%d&minRr=%.2f&usarFiltroHtf=%s&usarFiltroBb=%s&usarBreakEven=%s&usarTSL=%s",
+                backendUrl, encSym, getIchimokuTimeframe(), getIchimokuDaysBack(),
+                liveOnly ? "&live_only=true" : "",
+                effAccId, getIchimokuMultiplicadorRiesgo(),
+                getIchimokuTenkan(), getIchimokuKijun(), getIchimokuSenkou(), getIchimokuDisplacement(),
+                getIchimokuMinRr(), this.ichimokuUsarFiltroHtf, this.ichimokuUsarFiltroBb,
+                this.ichimokuUsarBreakEven, this.ichimokuUsarTSL);
+    }
+
+    public void pollIchimokuLive() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildIchimokuAnalysisUrl(true), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                if (hist.isArray()) this.ichimokuHistoryJson = SHARED_MAPPER.writeValueAsString(hist);
+                JsonNode cs = root.path("currentState");
+                this.ichimokuStateJson = (cs != null && !cs.isMissingNode() && !cs.isNull()) ? SHARED_MAPPER.writeValueAsString(cs) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.ichimokuActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.ichimokuSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+            }
+        } catch (Exception e) {
+            log.error("Error en pollIchimokuLive: {}", e.getMessage());
+        }
+    }
+
+    public void analyzeIchimokuPair() {
+        try {
+            String resp = SHARED_REST_TEMPLATE.getForObject(buildIchimokuAnalysisUrl(false), String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode hist = root.path("history");
+                this.ichimokuHistoryJson = hist.isArray() ? SHARED_MAPPER.writeValueAsString(hist) : "[]";
+                JsonNode cs = root.path("currentState");
+                this.ichimokuStateJson = (cs != null && !cs.isMissingNode() && !cs.isNull()) ? SHARED_MAPPER.writeValueAsString(cs) : "{}";
+                JsonNode at = root.path("activeTrades");
+                this.ichimokuActiveTradesJson = (at.isArray() && at.size() > 0) ? SHARED_MAPPER.writeValueAsString(at) : "[]";
+                JsonNode sg = root.path("signals");
+                this.ichimokuSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
+
+                JsonNode bt = root.path("backtest");
+                if (!bt.isMissingNode() && !bt.isNull()) {
+                    JsonNode eq = bt.path("equityCurve");
+                    this.ichimokuBtEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+                    JsonNode trs = bt.path("trades");
+                    this.ichimokuBtTradesJson = trs.isArray() ? SHARED_MAPPER.writeValueAsString(trs) : "[]";
+                    List<SignalTradeDto> tList = new ArrayList<>();
+                    if (trs.isArray()) {
+                        for (JsonNode tn : trs) {
+                            SignalTradeDto st = new SignalTradeDto();
+                            st.setSignalType("ICHIMOKU");
+                            st.setDirection(tn.path("direction").asText("LARGO"));
+                            st.setEntryDate(tn.path("entryDate").asText(""));
+                            st.setExitDate(tn.path("exitDate").asText(""));
+                            st.setEntryPriceA(tn.path("entryPrice").asDouble(0.0));
+                            st.setExitPriceA(tn.path("exitPrice").asDouble(0.0));
+                            st.setPipsA(tn.path("pips").asDouble(0.0));
+                            double tradePnl = tn.path("pnl").asDouble(0.0);
+                            st.setPnl(tradePnl);
+                            st.setIsWin(tradePnl >= 0.0);
+                            st.setExitReason(tn.path("exitReason").asText(""));
+                            tList.add(st);
+                        }
+                    }
+                    this.ichimokuBtTradesList = tList;
+
+                    JsonNode m = bt.path("metrics");
+                    SignalBacktestMetricsDto bm = new SignalBacktestMetricsDto();
+                    bm.setTotalTrades(m.path("totalTrades").asInt(0));
+                    bm.setWinningTrades(m.path("winningTrades").asInt(0));
+                    bm.setLosingTrades(m.path("losingTrades").asInt(0));
+                    bm.setWinRate(m.path("winRate").asDouble(0.0));
+                    bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
+                    bm.setNetProfit(m.path("netProfit").asDouble(0.0));
+                    bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    this.ichimokuBtMetrics = bm;
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error analizando ICHIMOKU {}: {}", this.selectedIchimokuPair, e.getMessage());
+            this.ichimokuHistoryJson = "[]";
+            this.ichimokuSignalsJson = "[]";
+        }
+    }
+
+    public void optimizarIchimokuPair() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String encSym = java.net.URLEncoder.encode(getSelectedIchimokuPair(), "UTF-8");
+            String url = backendUrl + "/api/v1/ichimoku/optimize/" + encSym + "?timeframe=" + getIchimokuTimeframe() + "&idCuenta=" + effAccId + "&days=" + getIchimokuDaysBack();
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            if (resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                JsonNode opt = root.path("optimal");
+                JsonNode m = root.path("metrics");
+                String rec = root.path("recommendation").asText("NEUTRAL");
+                if (!opt.isMissingNode() && !opt.isNull()) {
+                    if (opt.has("tenkanPeriod")) this.ichimokuTenkan = opt.path("tenkanPeriod").asInt(9);
+                    if (opt.has("kijunPeriod")) this.ichimokuKijun = opt.path("kijunPeriod").asInt(26);
+                    if (opt.has("senkouPeriod")) this.ichimokuSenkou = opt.path("senkouPeriod").asInt(52);
+                    if (opt.has("minRr")) this.ichimokuMinRr = opt.path("minRr").asDouble(1.5);
+                    analyzeIchimokuPair();
+                    String detail = String.format(java.util.Locale.US,
+                            "Ichimoku(%d/%d/%d) | R:R %.1f:1 | WR: %.1f%% | PF: %.2f | PnL: $%.2f | %s",
+                            this.ichimokuTenkan, this.ichimokuKijun, this.ichimokuSenkou,
+                            this.ichimokuMinRr, m.path("winRate").asDouble(0.0), m.path("profitFactor").asDouble(0.0), m.path("netProfit").asDouble(0.0), rec);
+                    javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                            new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                                    "Auto-Calibración ICHIMOKU Exitosa", detail));
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error calibrando ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void optimizarTodosIchimoku() {
+        if (isReadOnly()) return;
+        try {
+            Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId : 1;
+            String url = backendUrl + "/api/v1/ichimoku/optimize-all?timeframe=" + getIchimokuTimeframe() + "&idCuenta=" + effAccId + "&days=60";
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            List<IchimokuOptimizerDto> list = new ArrayList<>();
+            if (resp.getBody() != null) {
+                JsonNode recs = SHARED_MAPPER.readTree(resp.getBody()).path("recommendations");
+                if (recs.isArray()) {
+                    for (JsonNode n : recs) {
+                        IchimokuOptimizerDto dto = new IchimokuOptimizerDto();
+                        dto.setSymbol(n.path("symbol").asText(""));
+                        dto.setRecommendation(n.path("recommendation").asText("NEUTRAL"));
+                        dto.setTenkanPeriod(n.path("tenkanPeriod").asInt(9));
+                        dto.setKijunPeriod(n.path("kijunPeriod").asInt(26));
+                        dto.setSenkouPeriod(n.path("senkouPeriod").asInt(52));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        dto.setProfitFactor(n.path("profitFactor").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setMaxDrawdownPct(n.path("maxDrawdownPct").asDouble(0.0));
+                        dto.setTotalTrades(n.path("totalTrades").asInt(0));
+                        dto.setScore(n.path("score").asDouble(0.0));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.ichimokuOptimizerList = list;
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Optimización ICHIMOKU Finalizada", "Se analizaron " + list.size() + " emisoras."));
+        } catch (Exception e) {
+            log.error("Error optimizando universo ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void aplicarRecomendacionIchimoku(IchimokuOptimizerDto opt) {
+        if (opt == null || isReadOnly()) return;
+        this.selectedIchimokuPair = opt.getSymbol();
+        this.ichimokuTenkan = opt.getTenkanPeriod();
+        this.ichimokuKijun = opt.getKijunPeriod();
+        this.ichimokuSenkou = opt.getSenkouPeriod();
+        this.ichimokuMinRr = opt.getMinRr();
+        guardarIchimoku();
+    }
+
+    public void guardarIchimoku() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedIchimokuPair());
+            payload.put("Temporalidad", getIchimokuTimeframe());
+            payload.put("periodo", getIchimokuDaysBack());
+            payload.put("tenkanPeriod", getIchimokuTenkan());
+            payload.put("kijunPeriod", getIchimokuKijun());
+            payload.put("senkouPeriod", getIchimokuSenkou());
+            payload.put("displacement", getIchimokuDisplacement());
+            payload.put("minRr", getIchimokuMinRr());
+            payload.put("usarFiltroHtf", this.ichimokuUsarFiltroHtf);
+            payload.put("usarFiltroBb", this.ichimokuUsarFiltroBb);
+            payload.put("operar", this.ichimokuOperar);
+            payload.put("accionCierre", this.ichimokuAccionCierre);
+            payload.put("tipoCierre", this.ichimokuTipoCierre);
+            payload.put("usarBreakEven", this.ichimokuUsarBreakEven);
+            payload.put("usarTSL", this.ichimokuUsarTSL);
+            payload.put("multiplicadorRiesgo", getIchimokuMultiplicadorRiesgo());
+
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-ichimoku/guardar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            this.ichimokuExistsInDb = true;
+            loadUserIchimokuList();
+            analyzeIchimokuPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Par ICHIMOKU Guardado", "Configuración guardada para " + getSelectedIchimokuPair()));
+        } catch (Exception e) {
+            log.error("Error guardando ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void borrarIchimoku() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedIchimokuPair());
+            if (this.currentIchimokuId != null) payload.put("id", this.currentIchimokuId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-ichimoku/borrar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            this.ichimokuExistsInDb = false;
+            this.currentIchimokuId = null;
+            loadUserIchimokuList();
+            if (!this.userIchimokuList.isEmpty()) onSelectUserIchimoku(this.userIchimokuList.get(0));
+            else analyzeIchimokuPair();
+        } catch (Exception e) {
+            log.error("Error borrando ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void onIchimokuOperarToggle() {
+        if (isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId != null ? this.selectedAccountId : 1);
+            payload.put("symbol", getSelectedIchimokuPair());
+            payload.put("operar", this.ichimokuOperar);
+            if (this.currentIchimokuId != null) payload.put("id", this.currentIchimokuId);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-ichimoku/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadUserIchimokuList();
+        } catch (Exception e) {
+            log.error("Error actualizando operar ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void onIchimokuOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("symbol", dto.getNumerador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-ichimoku/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentIchimokuId != null && this.currentIchimokuId.equals(dto.getId())) {
+                this.ichimokuOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void loadIchimokuActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-ichimoku/" + this.selectedAccountId, String.class);
+            this.ichimokuActiveCycleSummaryJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) {
+            this.ichimokuActiveCycleSummaryJson = "[]";
+        }
+    }
+
+    public void cerrarPosicionIchimoku(String symbol) {
+        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("symbol", symbol.trim());
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-ichimoku/" + this.selectedAccountId,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            loadIchimokuActiveCycles();
+            analyzeIchimokuPair();
+            loadIchimokuRealTradesMovimientos();
+        } catch (Exception e) {
+            log.error("Error cerrando posición ICHIMOKU: {}", e.getMessage());
+        }
+    }
+
+    public void loadIchimokuRealTradesMovimientos() {
+        try {
+            if (this.ichimokuRealTradesStartDate == null) this.ichimokuRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+            if (this.ichimokuRealTradesEndDate == null) this.ichimokuRealTradesEndDate = new java.util.Date();
+            String encSym = java.net.URLEncoder.encode(getSelectedIchimokuPair(), "UTF-8");
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=ICHIMOKU%s&startDate=%s&endDate=%s",
+                    backendUrl, encSym, encSym,
+                    this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "",
+                    sdf.format(this.ichimokuRealTradesStartDate), sdf.format(this.ichimokuRealTradesEndDate));
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode root = SHARED_MAPPER.readTree(resp);
+                JsonNode sNode = root.path("summary");
+                RealTradesSummaryDto sum = new RealTradesSummaryDto();
+                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
+                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
+                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
+                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
+                this.ichimokuRealTradesSummary = sum;
+                JsonNode eq = root.path("equityCurve");
+                this.ichimokuRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
+                List<RealTradeItemDto> items = new ArrayList<>();
+                JsonNode tArr = root.path("trades");
+                this.ichimokuRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
+                int idx = 1;
+                if (tArr != null && tArr.isArray()) {
+                    for (JsonNode tn : tArr) {
+                        RealTradeItemDto item = new RealTradeItemDto();
+                        item.setTradeNum(idx++);
+                        item.setIdTrade(tn.path("idTrade").asInt(0));
+                        item.setTicketId(tn.path("ticketId").asText("-"));
+                        item.setSymbol(tn.path("symbol").asText(getSelectedIchimokuPair()));
+                        item.setDirection(tn.path("direction").asText(""));
+                        item.setSize(tn.path("size").asDouble(0.0));
+                        item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
+                        item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
+                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
+                        items.add(item);
+                    }
+                }
+                this.ichimokuRealTradesList = items;
+            }
+        } catch (Exception e) {
+            log.error("Error en loadIchimokuRealTradesMovimientos: {}", e.getMessage());
         }
     }
 

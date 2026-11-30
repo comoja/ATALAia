@@ -560,7 +560,10 @@
                 #strategyRatiosWrapper,
                 #strategyCartWrapper,
                 #strategySniperWrapper,
-                #strategyBreakoutWrapper {
+                #strategyBreakoutWrapper,
+                #strategySilverBulletWrapper,
+                #strategyQTrendWrapper,
+                #strategyIchimokuWrapper {
                     width: 100% !important;
                     max-width: 100% !important;
                     box-sizing: border-box !important;
@@ -1505,7 +1508,10 @@
             #tabCalibration .ui-selectonemenu.aether-input,
             #tabCartCalibration .ui-selectonemenu.aether-input,
             #tabCalibSniper .ui-selectonemenu.aether-input,
-            #tabCalibBreakout .ui-selectonemenu.aether-input {
+            #tabCalibBreakout .ui-selectonemenu.aether-input,
+            #tabCalibSilverBullet .ui-selectonemenu.aether-input,
+            #tabCalibQTrend .ui-selectonemenu.aether-input,
+            #tabCalibIchimoku .ui-selectonemenu.aether-input {
                 height: 32px !important;
                 line-height: 30px !important;
                 width: 100% !important;
@@ -2538,7 +2544,10 @@
             #strategyRatiosWrapper .ui-tabs .ui-tabs-nav,
             #strategyCartWrapper .ui-tabs .ui-tabs-nav,
             #strategySniperWrapper .ui-tabs .ui-tabs-nav,
-            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav {
+            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav {
                 height: 48px !important;
                 min-height: 48px !important;
                 max-height: 48px !important;
@@ -2719,7 +2728,10 @@
                 #strategyRatiosWrapper .ui-tabs .ui-tabs-nav,
                 #strategyCartWrapper .ui-tabs .ui-tabs-nav,
                 #strategySniperWrapper .ui-tabs .ui-tabs-nav,
-                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav {
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav {
                     height: 46px !important;
                     min-height: 46px !important;
                     max-height: 46px !important;
@@ -2732,14 +2744,20 @@
                 #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
                 #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
                 #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
-                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
                     flex-shrink: 0 !important;
                 }
 
                 #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
                 #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
                 #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
-                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
                     padding: 0 5px !important;
                 }
 
@@ -2758,7 +2776,19 @@
                 #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav svg,
                 #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
-                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
+                #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav svg,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+                #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+                #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
                     width: 24px !important;
                     height: 22px !important;
                 }
@@ -2790,7 +2820,10 @@
             body.device-mobile #strategyRatiosWrapper .ui-tabs .ui-tabs-nav,
             body.device-mobile #strategyCartWrapper .ui-tabs .ui-tabs-nav,
             body.device-mobile #strategySniperWrapper .ui-tabs .ui-tabs-nav,
-            body.device-mobile #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav {
+            body.device-mobile #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategyQTrendWrapper .ui-tabs .ui-tabs-nav,
+            body.device-mobile #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav {
                 height: 46px !important;
                 min-height: 46px !important;
                 max-height: 46px !important;
@@ -2824,7 +2857,10 @@
             #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
             #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
             #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
-            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
+            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
                 flex-shrink: 0 !important;
                 height: 36px !important;
                 min-height: 36px !important;
@@ -2846,7 +2882,10 @@
             #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
             #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
             #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
-            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
+            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
                 height: 100% !important;
                 min-height: 100% !important;
                 max-height: 100% !important;
@@ -2865,7 +2904,10 @@
             #strategyRatiosWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
             #strategyCartWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
             #strategySniperWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
-            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a {
+            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a {
                 height: 100% !important;
                 padding: 0 10px !important;
             }
@@ -2886,7 +2928,19 @@
             #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav svg,
             #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
-            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
+            #strategyBreakoutWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav svg,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav svg,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav svg,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
                 width: 34px !important;
                 height: 30px !important;
                 object-fit: contain !important;
@@ -3020,6 +3074,111 @@
 
             #strategyBreakoutWrapper .ui-accordion .ui-accordion-header.ui-state-active {
                 border-left: 4px solid #ea580c !important;
+            }
+
+            /* --- ESTRATEGIA 5: SILVER BULLET (METALLIC SLATE / PLATA ICT #475569) --- */
+            .strategy-bar-silverbullet {
+                border-left: 8px solid #475569 !important;
+                background: linear-gradient(90deg, rgba(71, 85, 105, 0.18) 0%, rgba(100, 116, 139, 0.05) 30%, var(--bg-surface) 100%) !important;
+                box-shadow: 0 3px 12px rgba(71, 85, 105, 0.20) !important;
+            }
+
+            #strategySilverBulletWrapper {
+                border-top: 3.5px solid #475569 !important;
+                border-radius: 14px !important;
+                box-shadow: 0 -2px 10px rgba(71, 85, 105, 0.15) !important;
+                transition: all 0.25s ease !important;
+            }
+
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav {
+                border-left: 5px solid #475569 !important;
+                background: rgba(71, 85, 105, 0.05) !important;
+            }
+
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active {
+                background: linear-gradient(135deg, #475569 0%, #1e293b 100%) !important;
+                box-shadow: 0 4px 12px rgba(51, 65, 85, 0.42) !important;
+                border: 1px solid #334155 !important;
+            }
+
+            #strategySilverBulletWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active a {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+            }
+
+            #strategySilverBulletWrapper .ui-accordion .ui-accordion-header.ui-state-active {
+                border-left: 4px solid #475569 !important;
+            }
+
+            /* --- ESTRATEGIA 6: QTREND (ROYAL VIOLET / TENDENCIA #7c3aed) --- */
+            .strategy-bar-qtrend {
+                border-left: 8px solid #7c3aed !important;
+                background: linear-gradient(90deg, rgba(124, 58, 237, 0.16) 0%, rgba(124, 58, 237, 0.04) 30%, var(--bg-surface) 100%) !important;
+                box-shadow: 0 3px 12px rgba(124, 58, 237, 0.18) !important;
+            }
+
+            #strategyQTrendWrapper {
+                border-top: 3.5px solid #7c3aed !important;
+                border-radius: 14px !important;
+                box-shadow: 0 -2px 10px rgba(124, 58, 237, 0.14) !important;
+                transition: all 0.25s ease !important;
+            }
+
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav {
+                border-left: 5px solid #7c3aed !important;
+                background: rgba(124, 58, 237, 0.04) !important;
+            }
+
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active {
+                background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%) !important;
+                box-shadow: 0 4px 12px rgba(124, 58, 237, 0.40) !important;
+                border: 1px solid #6d28d9 !important;
+            }
+
+            #strategyQTrendWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active a {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+            }
+
+            #strategyQTrendWrapper .ui-accordion .ui-accordion-header.ui-state-active {
+                border-left: 4px solid #7c3aed !important;
+            }
+
+            /* --- ESTRATEGIA 7: ICHIMOKU (OCEAN TEAL / NUBE KUMO #0891b2) --- */
+            .strategy-bar-ichimoku {
+                border-left: 8px solid #0891b2 !important;
+                background: linear-gradient(90deg, rgba(8, 145, 178, 0.16) 0%, rgba(8, 145, 178, 0.04) 30%, var(--bg-surface) 100%) !important;
+                box-shadow: 0 3px 12px rgba(8, 145, 178, 0.18) !important;
+            }
+
+            #strategyIchimokuWrapper {
+                border-top: 3.5px solid #0891b2 !important;
+                border-radius: 14px !important;
+                box-shadow: 0 -2px 10px rgba(8, 145, 178, 0.14) !important;
+                transition: all 0.25s ease !important;
+            }
+
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav {
+                border-left: 5px solid #0891b2 !important;
+                background: rgba(8, 145, 178, 0.04) !important;
+            }
+
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active {
+                background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%) !important;
+                box-shadow: 0 4px 12px rgba(8, 145, 178, 0.40) !important;
+                border: 1px solid #0e7490 !important;
+            }
+
+            #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header.ui-state-active a {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+            }
+
+            #strategyIchimokuWrapper .ui-accordion .ui-accordion-header.ui-state-active {
+                border-left: 4px solid #0891b2 !important;
             }
 
             /* --- CONTENEDOR DESLIZABLE DE ESTRATEGIAS (SWIPE HORIZONTAL PARA MÓVIL Y DESKTOP) --- */
@@ -3178,9 +3337,9 @@
             <h:inputHidden id="activeStrategyHidden" value="#{dashboardBean.activeStrategy}" />
 
 
-            <!-- BARRA SUPERIOR DE AGRUPACIÓN POR ESTRATEGIA (NIVEL 1: RATIOS | RIDER | SNIPER | BREAKOUT) -->
+            <!-- BARRA SUPERIOR DE AGRUPACIÓN POR ESTRATEGIA (NIVEL 1: RATIOS | RIDER | SNIPER | BREAKOUT | SILVER BULLET | QTREND) -->
             <div id="strategySelectorBar"
-                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : 'strategy-bar-ratios'))}"
+                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : 'strategy-bar-ratios')))))}"
                 style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 50px; min-height: 50px; max-height: 50px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
                 <div style="display: flex; align-items: center; gap: 8px; height: 100%; flex-shrink: 0;">
                     <h:panelGroup id="globalUserSelectorGroup" layout="block" rendered="#{securityBean.admin}"
@@ -3271,6 +3430,40 @@
                             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                         </svg>
                     </p:commandLink>
+
+                    <!-- Botón Estrategia 5: SILVER BULLET (ICT Liquidity Sweep + MSS + FVG · Icono silverbullet.png) -->
+                    <p:commandLink id="btnStratSilverBullet" action="#{dashboardBean.selectStrategy('SILVERBULLET')}"
+                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('SILVERBULLET');"
+                        title="SILVER BULLET (Sentinel ICT): Liquidity Sweep + MSS + Fair Value Gap (5min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'background: linear-gradient(135deg, #64748b 0%, #334155 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(71, 85, 105, 0.48), 0 2px 4px rgba(30, 41, 59, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65); border: 1px solid #475569; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #475569; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <img src="#{request.contextPath}/resources/images/silverbullet.png" alt="Silver Bullet"
+                            style="width: 34px; height: 34px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
+                    </p:commandLink>
+
+                    <!-- Botón Estrategia 6: QTREND (Sentinel SuperTrend + Q-Trend EMAs · Icono qtrend.png) -->
+                    <p:commandLink id="btnStratQTrend" action="#{dashboardBean.selectStrategy('QTREND')}"
+                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('QTREND');"
+                        title="QTREND (Sentinel): Confluencia SuperTrend ATR Stop + EMAs Q-Trend (15min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'QTREND' ? 'background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.45), 0 2px 4px rgba(109, 40, 217, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #7c3aed; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #7c3aed; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <img src="#{request.contextPath}/resources/images/qtrend.png" alt="QTrend"
+                            style="width: 35px; height: 35px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
+                    </p:commandLink>
+
+                    <!-- Botón Estrategia 7: ICHIMOKU (Sentinel Kinko Hyo Cloud · Icono Nube Kumo) -->
+                    <p:commandLink id="btnStratIchimoku" action="#{dashboardBean.selectStrategy('ICHIMOKU')}"
+                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('ICHIMOKU');"
+                        title="ICHIMOKU (Sentinel): Nube Kumo + Tenkan/Kijun + Doble Kumo HTF (15min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(8, 145, 178, 0.45), 0 2px 4px rgba(14, 116, 144, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0891b2; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0891b2; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+                            style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
+                            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="currentColor" fill-opacity="0.15" />
+                            <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke-width="1.7" />
+                        </svg>
+                    </p:commandLink>
                 </div>
             </div>
 
@@ -3285,6 +3478,15 @@
 
             <!-- ESTRATEGIA 4: BREAKOUT (Ruptura de Rango Apertura NY / Londres) -->
             <ui:include src="/breakout.xhtml" />
+
+            <!-- ESTRATEGIA 5: SILVER BULLET (Sentinel ICT Liquidity Sweep + MSS + FVG) -->
+            <ui:include src="/silverbullet.xhtml" />
+
+            <!-- ESTRATEGIA 6: QTREND (Sentinel SuperTrend + Q-Trend EMAs) -->
+            <ui:include src="/qtrend.xhtml" />
+
+            <!-- ESTRATEGIA 7: ICHIMOKU (Sentinel Kinko Hyo Cloud + Doble Kumo HTF) -->
+            <ui:include src="/ichimoku.xhtml" />
 
         </h:form>
 
@@ -4760,6 +4962,12 @@
                         selectors = ["[id$='activeSniperPair']"];
                     } else if (wrapperId === 'strategyBreakoutWrapper') {
                         selectors = ["[id$='activeBreakoutPair']"];
+                    } else if (wrapperId === 'strategySilverBulletWrapper') {
+                        selectors = ["[id$='activeSilverBulletPair']"];
+                    } else if (wrapperId === 'strategyQTrendWrapper') {
+                        selectors = ["[id$='activeQTrendPair']"];
+                    } else if (wrapperId === 'strategyIchimokuWrapper') {
+                        selectors = ["[id$='activeIchimokuPair']"];
                     }
                     for (var i = 0; i < selectors.length; i++) {
                         var el = document.querySelector(selectors[i]);
@@ -4916,7 +5124,10 @@
                         'strategyRatiosWrapper',
                         'strategyCartWrapper',
                         'strategySniperWrapper',
-                        'strategyBreakoutWrapper'
+                        'strategyBreakoutWrapper',
+                        'strategySilverBulletWrapper',
+                        'strategyQTrendWrapper',
+                        'strategyIchimokuWrapper'
                     ];
                     for (var i = 0; i < wrapperIds.length; i++) {
                         var wrap = document.getElementById(wrapperIds[i]);

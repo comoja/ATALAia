@@ -1,0 +1,1290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui:composition xmlns="http://www.w3.org/1999/xhtml" xmlns:h="http://xmlns.jcp.org/jsf/html"
+    xmlns:f="http://xmlns.jcp.org/jsf/core" xmlns:p="http://primefaces.org/ui"
+    xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
+
+    <!-- ========================================================================= -->
+    <!-- HIDDEN INPUTS DE ESTRATEGIA ICHIMOKU (OCEAN TEAL / KUMO CLOUD #0891b2)    -->
+    <!-- ========================================================================= -->
+    <h:inputHidden id="activeIchimokuPair" value="#{dashboardBean.selectedIchimokuPair}" />
+    <h:inputHidden id="ichimokuHistoryJsonData" value="#{dashboardBean.ichimokuHistoryJson}" />
+    <h:inputHidden id="ichimokuStateJsonData" value="#{dashboardBean.ichimokuStateJson}" />
+    <h:inputHidden id="ichimokuActiveTradesJsonData" value="#{dashboardBean.ichimokuActiveTradesJson}" />
+    <h:inputHidden id="ichimokuSignalsJsonData" value="#{dashboardBean.ichimokuSignalsJson}" />
+    <h:inputHidden id="ichimokuRealTradesJsonData" value="#{dashboardBean.ichimokuRealTradesJson}" />
+    <h:inputHidden id="ichimokuRealTradesEquityCurveJsonData" value="#{dashboardBean.ichimokuRealTradesEquityCurveJson}" />
+
+    <!-- Polling en vivo ligero para ICHIMOKU (10s) -->
+    <p:poll id="ichimokuLivePoll" widgetVar="ichimokuLivePollWidget" interval="10" global="false"
+        enabled="#{dashboardBean.activeStrategy eq 'ICHIMOKU'}" listener="#{dashboardBean.pollIchimokuLive}"
+        process="@this"
+        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuRealTradesJsonData"
+        oncomplete="renderIchimokuChart(true); if (typeof updateIchimokuLiveTimestamp === 'function') updateIchimokuLiveTimestamp();" />
+
+    <p:remoteCommand name="rcRefreshIchimokuChart" actionListener="#{dashboardBean.analyzeIchimokuPair}"
+        process="@this" global="false"
+        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuRealTradesJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge"
+        oncomplete="renderIchimokuChart(false); if (typeof updateIchimokuLiveTimestamp === 'function') updateIchimokuLiveTimestamp();" />
+
+    <!-- ========================================================================= -->
+    <!-- CONTENEDOR ESTRATEGIA 7: ICHIMOKU (KINKO HYO CLOUD + DOBLE KUMO HTF)      -->
+    <!-- ========================================================================= -->
+    <div id="strategyIchimokuWrapper"
+        style="display: #{dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'flex' : 'none'}; flex-direction: column; flex: 1; min-height: 0; position: relative;">
+
+        <p:tabView id="ichimokuTabView" widgetVar="ichimokuTabViewWidget"
+            activeIndex="#{dashboardBean.activeIchimokuTabIndex}" onTabShow="handleIchimokuTabShow(index);">
+            <p:ajax event="tabChange" listener="#{dashboardBean.onIchimokuTabChange}"
+                update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData :aetherForm:ichimokuRealTradesEquityCurveJsonData" />
+
+            <!-- ===================================================================== -->
+            <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO ICHIMOKU                   -->
+            <!-- ===================================================================== -->
+            <p:tab>
+                <f:facet name="title">
+                    <svg class="config-tab-icon" xmlns="http://www.w3.org/2000/svg" width="34" height="30"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                        stroke-linejoin="round" style="display: inline-block; vertical-align: middle;" title="Configuración">
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                </f:facet>
+                <div class="dashboard-grid">
+
+                    <!-- COLUMNA IZQUIERDA: CONTROLES DE CALIBRACIÓN ICHIMOKU -->
+                    <p:panel styleClass="aether-panel">
+                        <f:facet name="header">
+                            <div style="display: flex; align-items: center; justify-content: flex-start; width: 100%; flex-wrap: nowrap; gap: 8px;">
+                                <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 0;">
+                                    <span class="aether-calibracion-title"
+                                        style="font-weight: 800; color: #0891b2; font-size: 1.22rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none"
+                                            stroke="#0891b2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="rgba(8, 145, 178, 0.14)" />
+                                            <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke="#0e7490" stroke-width="1.8" />
+                                        </svg>
+                                        ICHIMOKU
+                                    </span>
+                                </div>
+                                <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
+                                    style="display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; flex-shrink: 0; flex-wrap: nowrap;">
+                                    <p:commandButton icon="pi pi-pencil" action="#{dashboardBean.prepararEditarCuenta}"
+                                        disabled="#{dashboardBean.readOnly || dashboardBean.selectedAccountId == null}"
+                                        process="@this" update=":editarCuentaForm:editarCuentaDlg"
+                                        styleClass="aether-btn-secondary"
+                                        style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;"
+                                        title="Editar Valores de la Cuenta" />
+                                    <p:selectOneMenu id="icCuentaSelector" value="#{dashboardBean.selectedAccountId}"
+                                        styleClass="aether-input aether-cuenta-selector"
+                                        style="min-width: 110px; max-width: 165px; width: 145px; height: 28px !important; line-height: 28px !important; font-size: 0.95rem !important;">
+                                        <f:selectItems value="#{dashboardBean.userAccountsCombo}" var="c"
+                                            itemLabel="#{c.nombreCuenta}" itemValue="#{c.idCuenta}" />
+                                        <p:ajax process="@this" update=":aetherForm"
+                                            oncomplete="handleUserIchimokuSelected();"
+                                            listener="#{dashboardBean.onCuentaChange}" />
+                                    </p:selectOneMenu>
+                                    <p:commandButton icon="pi pi-refresh" action="#{dashboardBean.refreshDashboard}"
+                                        process="@this" update=":aetherForm" oncomplete="handleUserIchimokuSelected();"
+                                        styleClass="aether-btn-secondary"
+                                        style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;"
+                                        title="Actualizar datos y pares ICHIMOKU" />
+                                </div>
+                            </div>
+                        </f:facet>
+
+                        <p:accordionPanel id="ichimokuLeftAccordion" widgetVar="ichimokuLeftAccordionWidget"
+                            multiple="false" activeIndex="#{dashboardBean.activeIchimokuAccordionIndex}"
+                            styleClass="aether-accordion" style="margin-top: 4px;">
+                            <p:ajax event="tabChange" listener="#{dashboardBean.onIchimokuAccordionTabChange}" update="@this" />
+
+                            <!-- SUB-SECCIÓN 1: EMISORAS DE LA ESTRATEGIA ICHIMOKU -->
+                            <p:tab id="tabUserIchimoku">
+                                <f:facet name="title">
+                                    <div class="aether-tab-title-container">
+                                        <span class="aether-tab-title-text"
+                                            style="font-weight: 700; font-size: 1.15rem; color: #0891b2; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
+                                            1. Pares de la Cuenta
+                                        </span>
+                                        <p:commandLink
+                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('ICHIMOKU')}"
+                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                            oncomplete="PF('dlgCopiarEstrategia').show();"
+                                            onclick="event.stopPropagation();"
+                                            title="Copiar parametrizaciones de otra cuenta"
+                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(8, 145, 178, 0.10); color: #0891b2; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(8, 145, 178, 0.28);">
+                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                        </p:commandLink>
+                                    </div>
+                                </f:facet>
+
+                                <div style="display: flex; gap: 8px; margin-bottom: 8px; justify-content: space-between; align-items: center;">
+                                    <p:commandButton value="⚡ Optimizar Universo" icon="pi pi-bolt"
+                                        actionListener="#{dashboardBean.optimizarTodosIchimoku}"
+                                        disabled="#{dashboardBean.readOnly}" process="@this"
+                                        update=":aetherForm:ichimokuTabView:icOptTable :aetherForm:growl"
+                                        oncomplete="PF('ichimokuTabViewWidget').select(2);"
+                                        style="font-size: 0.82rem; padding: 4px 10px; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700;"
+                                        title="Evalúa combinaciones de Tenkan, Kijun, Senkou y R:R en todo el universo" />
+
+                                    <p:commandButton value="Nuevo Par" icon="pi pi-plus"
+                                        disabled="#{dashboardBean.readOnly}"
+                                        onclick="PF('dlgAgregarParIchimoku').show();" styleClass="ui-button-outlined"
+                                        style="font-size: 0.82rem; padding: 4px 10px; color: #0891b2; border-color: #0891b2; font-weight: 700;" />
+                                </div>
+
+                                <p:dataTable id="userIchimokuTable" value="#{dashboardBean.userIchimokuList}" var="uic"
+                                    selectionMode="single" selection="#{dashboardBean.selectedUserIchimoku}"
+                                    rowKey="#{uic.id}" emptyMessage="No hay emisoras registradas en ICHIMOKU"
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact"
+                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    <p:ajax event="rowSelect" listener="#{dashboardBean.onIchimokuRowSelect}"
+                                        process="@this" update=":aetherForm"
+                                        oncomplete="handleUserIchimokuSelected();" />
+
+                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{uic.id}" style="font-size: 0.85rem; font-weight: 700; color: #0891b2;" />
+                                    </p:column>
+                                    <p:column headerText="PAR"
+                                        style="width: 72px; min-width: 72px; max-width: 72px; padding: 1px 1px !important;"
+                                        styleClass="col-par-fixed-single">
+                                        <p:commandButton value="#{uic.numerador}"
+                                            action="#{dashboardBean.onSelectUserIchimoku(uic)}" process="@this"
+                                            update=":aetherForm" oncomplete="handleUserIchimokuSelected();"
+                                            styleClass="aether-btn-par-trigger #{uic.hasOpenTrades ? (uic.operar ? 'aether-btn-par-active-course' : 'aether-btn-par-inactive-course') : (uic.operar ? 'aether-btn-par-active' : 'aether-btn-par-inactive')}"
+                                            title="Cargar en Sección 2 ICHIMOKU" />
+                                    </p:column>
+                                    <p:column headerText="% G/P"
+                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                        <span class="badge"
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{uic.closedTrades gt 0 ? (uic.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (uic.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}">
+                                            #{uic.formattedPnlPct}
+                                        </span>
+                                    </p:column>
+                                    <p:column headerText="Temp" style="text-align: center; padding: 1px 1px !important;">
+                                        <span class="badge"
+                                            style="font-size: 0.78rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(8, 145, 178, 0.10); color: #0e7490; border: 1px solid #a5f3fc; display: inline-block;">
+                                            #{uic.temporalidad}
+                                        </span>
+                                    </p:column>
+                                    <p:column headerText="R:R" style="text-align: center; padding: 1px 1px !important;">
+                                        <span class="badge"
+                                            style="font-size: 0.78rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(16, 185, 129, 0.10); color: #047857; border: 1px solid #a7f3d0; display: inline-block;">
+                                            #{uic.minRr}:1
+                                        </span>
+                                    </p:column>
+                                    <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
+                                        <p:inputSwitch value="#{uic.operar}" disabled="#{dashboardBean.readOnly}">
+                                            <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle(uic)}"
+                                                process="@this"
+                                                update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:growl" />
+                                        </p:inputSwitch>
+                                    </p:column>
+                                </p:dataTable>
+                            </p:tab>
+
+                            <!-- SUB-SECCIÓN 2: CALIBRACIÓN TÁCTICA ICHIMOKU -->
+                            <p:tab id="tabCalibIchimoku" title="#{dashboardBean.ichimokuCalibrationTabTitle}">
+                                <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
+
+                                    <!-- Emisora y Temporalidad -->
+                                    <div style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px;">
+                                        <div>
+                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                                                <label style="font-size: 0.85rem; font-weight: 700; color: #334155;">Emisora:</label>
+                                                <h:panelGroup rendered="#{dashboardBean.currentIchimokuId != null}"
+                                                    style="font-size: 0.75rem; font-weight: 800; color: #0e7490; background: rgba(8, 145, 178, 0.12); border: 1px solid #a5f3fc; padding: 1px 6px; border-radius: 4px;">
+                                                    ID: #{dashboardBean.currentIchimokuId}
+                                                </h:panelGroup>
+                                            </div>
+                                            <p:selectOneMenu id="icSymbolSelect" value="#{dashboardBean.selectedIchimokuPair}"
+                                                styleClass="aether-input" filter="true" filterMatchMode="contains"
+                                                style="width: 100% !important; font-weight: 800; box-sizing: border-box !important;">
+                                                <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
+                                                    itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
+                                                <p:ajax listener="#{dashboardBean.onIchimokuSymbolChange}"
+                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuRealTradesJsonData :aetherForm:activeIchimokuPair :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Temporalidad:</label>
+                                            <p:selectOneMenu id="icTfSelect" value="#{dashboardBean.ichimokuTimeframe}"
+                                                styleClass="aether-input"
+                                                style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
+                                                <f:selectItem itemLabel="5 min" itemValue="5min" />
+                                                <f:selectItem itemLabel="15 min" itemValue="15min" />
+                                                <f:selectItem itemLabel="30 min" itemValue="30min" />
+                                                <f:selectItem itemLabel="1 hora" itemValue="1h" />
+                                                <f:selectItem itemLabel="4 horas" itemValue="4h" />
+                                                <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tenkan-sen y Kijun-sen -->
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #0284c7; display: block; margin-bottom: 3px;">Tenkan-sen:</label>
+                                            <p:selectOneMenu id="icTenkanSelect" value="#{dashboardBean.ichimokuTenkan}"
+                                                styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="7" itemValue="7" />
+                                                <f:selectItem itemLabel="9 (Estándar)" itemValue="9" />
+                                                <f:selectItem itemLabel="12" itemValue="12" />
+                                                <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #dc2626; display: block; margin-bottom: 3px;">Kijun-sen (SL):</label>
+                                            <p:selectOneMenu id="icKijunSelect" value="#{dashboardBean.ichimokuKijun}"
+                                                styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="22" itemValue="22" />
+                                                <f:selectItem itemLabel="26 (Estándar)" itemValue="26" />
+                                                <f:selectItem itemLabel="30" itemValue="30" />
+                                                <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                    </div>
+
+                                    <!-- Senkou Span B y R:R -->
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #0e7490; display: block; margin-bottom: 3px;">Senkou Span B:</label>
+                                            <p:selectOneMenu id="icSenkouSelect" value="#{dashboardBean.ichimokuSenkou}"
+                                                styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="44" itemValue="44" />
+                                                <f:selectItem itemLabel="52 (Estándar)" itemValue="52" />
+                                                <f:selectItem itemLabel="60" itemValue="60" />
+                                                <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo:</label>
+                                            <p:selectOneMenu id="icRrSelect" value="#{dashboardBean.ichimokuMinRr}"
+                                                styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="1.2 : 1" itemValue="1.2" />
+                                                <f:selectItem itemLabel="1.5 : 1" itemValue="1.5" />
+                                                <f:selectItem itemLabel="1.8 : 1" itemValue="1.8" />
+                                                <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
+                                                <f:selectItem itemLabel="2.5 : 1" itemValue="2.5" />
+                                                <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    oncomplete="renderIchimokuChart(false);" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                    </div>
+
+                                    <!-- Filtros Doble Kumo HTF / BB / Protección -->
+                                    <div style="background: rgba(8, 145, 178, 0.06); border: 1px solid rgba(8, 145, 178, 0.24); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;">
+                                        <div style="font-size: 0.85rem; font-weight: 800; color: #0e7490;">Filtros Kumo y Protección ICHIMOKU:</div>
+                                        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                                            <div style="display: flex; align-items: center; gap: 4px;">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarFiltroHtf}" id="chkIcHtf">
+                                                    <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        oncomplete="renderIchimokuChart(false);" />
+                                                </p:selectBooleanCheckbox>
+                                                <label for="chkIcHtf" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Doble Kumo HTF</label>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 4px;">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarFiltroBb}" id="chkIcBb">
+                                                    <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        oncomplete="renderIchimokuChart(false);" />
+                                                </p:selectBooleanCheckbox>
+                                                <label for="chkIcBb" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Expansión BB</label>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 4px;">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarBreakEven}" id="chkIcBe">
+                                                    <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        oncomplete="renderIchimokuChart(false);" />
+                                                </p:selectBooleanCheckbox>
+                                                <label for="chkIcBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 4px;">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarTSL}" id="chkIcTsl">
+                                                    <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        oncomplete="renderIchimokuChart(false);" />
+                                                </p:selectBooleanCheckbox>
+                                                <label for="chkIcTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">TSL Kijun</label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Switch Generar Órdenes Automáticas ICHIMOKU -->
+                                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 8px;">
+                                        <div>
+                                            <span style="font-weight: 800; font-size: 0.90rem; color: #{dashboardBean.ichimokuOperar ? '#0e7490' : '#475569'}; display: block;">
+                                                Generar Órdenes ICHIMOKU:
+                                            </span>
+                                            <span style="font-size: 0.78rem; color: #64748b;">
+                                                #{dashboardBean.ichimokuOperar ? 'Ejecución autónoma activa en microIchimoku' : 'Modo sólo monitoreo (sin órdenes)'}
+                                            </span>
+                                        </div>
+                                        <p:inputSwitch value="#{dashboardBean.ichimokuOperar}" disabled="#{dashboardBean.readOnly}">
+                                            <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle}"
+                                                update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
+                                        </p:inputSwitch>
+                                    </div>
+
+                                    <!-- Botones de Acción -->
+                                    <div style="display: flex; gap: 6px; margin-top: 4px;">
+                                        <p:commandButton value="Guardar Par" icon="pi pi-save"
+                                            actionListener="#{dashboardBean.guardarIchimoku}"
+                                            disabled="#{dashboardBean.readOnly}"
+                                            process="@this :aetherForm:ichimokuTabView:ichimokuLeftAccordion:tabCalibIchimoku"
+                                            update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:growl"
+                                            oncomplete="renderIchimokuChart(false);"
+                                            style="flex: 1; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+
+                                        <p:commandButton value="Calibrar" icon="pi pi-cog"
+                                            actionListener="#{dashboardBean.optimizarIchimokuPair}"
+                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                            update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:growl"
+                                            oncomplete="renderIchimokuChart(false);"
+                                            style="background: #06b6d4; border-color: #0891b2; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+
+                                        <p:commandButton icon="pi pi-trash"
+                                            actionListener="#{dashboardBean.borrarIchimoku}"
+                                            disabled="#{dashboardBean.readOnly}"
+                                            rendered="#{dashboardBean.ichimokuExistsInDb}" process="@this"
+                                            update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl"
+                                            styleClass="ui-button-danger ui-button-outlined"
+                                            style="width: 36px; padding: 0;" />
+                                    </div>
+                                </div>
+                            </p:tab>
+
+                            <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS -->
+                            <p:tab id="tabIcActivePositions" title="Posiciones Activas">
+                                <div style="display: flex; justify-content: flex-end; margin-bottom: 6px;">
+                                    <p:commandButton value="Cerrar de Emergencia" icon="pi pi-power-off"
+                                        actionListener="#{dashboardBean.cerrarPosicionIchimoku(dashboardBean.selectedIchimokuPair)}"
+                                        disabled="#{dashboardBean.readOnly}" process="@this"
+                                        update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:growl"
+                                        styleClass="ui-button-danger" style="font-size: 0.82rem; padding: 4px 10px; font-weight: 700;" />
+                                </div>
+                                <div id="icActiveTradesContainer" style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 12px;">
+                                    Monitoreando posiciones activas ICHIMOKU en MT5 / broker...
+                                </div>
+                            </p:tab>
+                        </p:accordionPanel>
+                    </p:panel>
+
+                    <!-- COLUMNA DERECHA: GRÁFICA TÁCTICA ICHIMOKU EN VIVO -->
+                    <div id="ichimokuRightChartColumn" class="dashboard-chart-column">
+                        <div class="strategy-chart-header" style="border-bottom: 1.5px solid #a5f3fc; flex-wrap: wrap; gap: 8px;">
+
+                            <h:panelGroup id="icChartHeaderTitle" layout="block"
+                                style="font-weight: 900; color: #155e75; letter-spacing: 0.4px; white-space: nowrap; font-size: 1.22rem; display: flex; align-items: center; gap: 6px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none"
+                                    stroke="#0891b2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="rgba(8, 145, 178, 0.14)" />
+                                    <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke="#0e7490" stroke-width="1.8" />
+                                </svg>
+                                <span>ICHIMOKU (<span id="icHeaderPairSpan" style="color: #0891b2; font-weight: 900;">#{dashboardBean.selectedIchimokuPair}</span>
+                                    - <span style="color: #64748b; font-weight: 700;">#{dashboardBean.ichimokuTimeframe}</span>)</span>
+                            </h:panelGroup>
+
+                            <div class="strategy-header-account-info">
+                                <div style="display: inline-flex; align-items: center; gap: 6px; background: #f8fafc; padding: 2px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                                    <i class="pi pi-user" style="color: #0891b2; font-size: 1.22rem;"></i>
+                                    <span style="font-weight: 800; color: #1e293b; font-size: 1.22rem;">#{dashboardBean.selectedAccountName}</span>
+                                </div>
+                                <div style="display: inline-flex; align-items: center; gap: 6px; background: #f8fafc; padding: 2px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                                    <i class="pi pi-wallet" style="color: #0369a1; font-size: 1.22rem;"></i>
+                                    <span style="color: #64748b; font-weight: 700; font-size: 1.22rem;">Capital:</span>
+                                    <span style="font-weight: 800; color: #0369a1; font-size: 1.22rem;">$#{dashboardBean.formattedSelectedAccountCapital} USD</span>
+                                </div>
+                            </div>
+
+                            <div class="strategy-header-actions">
+                                <button id="btnIcAutoLive" type="button" onclick="toggleIchimokuAutoLive();"
+                                    style="display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; box-sizing: border-box; background: #ecfdf5; border: 1.5px solid #10b981; border-radius: 6px; font-size: 0.85rem; font-weight: 800; color: #047857; cursor: pointer;">
+                                    <span id="icLivePulseDot" style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);"></span>
+                                    <span id="icLiveText" style="font-size: 0.85rem;">En Vivo (10s)</span>
+                                </button>
+                                <h:panelGroup id="icHeaderTfBadge" layout="inline" styleClass="mobile-hide-chart-indicator">
+                                    <span style="font-size: 0.84rem; font-weight: 800; background: #ecfeff; color: #0e7490; border: 1px solid #67e8f9; padding: 2px 8px; border-radius: 6px;">
+                                        Ichimoku (#{dashboardBean.ichimokuTenkan}/#{dashboardBean.ichimokuKijun}/#{dashboardBean.ichimokuSenkou})
+                                    </span>
+                                </h:panelGroup>
+                                <button type="button" onclick="zoomIchimokuRecent();" class="aether-btn-primary"
+                                    style="height: 30px; font-size: 0.82rem; padding: 0 10px; background: #0891b2; border: 1px solid #0e7490; color: #fff; font-weight: 800; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                    <i class="pi pi-search-plus" style="font-size: 0.85rem;"></i>Zoom Reciente
+                                </button>
+                                <button type="button" onclick="resetIchimokuZoom();" class="aether-btn-secondary"
+                                    style="height: 30px; font-size: 0.82rem; padding: 0 8px; background: #f8fafc; border: 1px solid #cbd5e1; color: #475569; font-weight: 700; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                                    <i class="pi pi-globe" style="font-size: 0.85rem;"></i>Todo
+                                </button>
+                                <p:commandButton type="button" icon="pi pi-refresh"
+                                    onclick="rcRefreshIchimokuChart();" styleClass="aether-btn-secondary"
+                                    style="width: 30px !important; height: 30px !important; min-width: 30px !important; padding: 0 !important; color: #0891b2 !important; border-color: #67e8f9 !important; border-radius: 6px !important;" />
+                            </div>
+                        </div>
+
+                        <div id="ichimoku-chart-container" class="strategy-chart-container"
+                            style="border: 1.5px solid #a5f3fc; overflow: hidden; display: flex; flex-direction: column;">
+
+                            <!-- BANNER DE POSICIÓN ACTIVA EN CURSO -->
+                            <div id="icActiveTradeBanner" class="strategy-active-banner"
+                                style="display: none; background: rgba(8, 145, 178, 0.08); border: 1.5px solid #0891b2;">
+                                <div style="display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.12rem;">
+                                    <span id="icBannerDirBadge" style="font-weight: 900; padding: 2px 10px; border-radius: 6px; color: #ffffff;"></span>
+                                    <span><b>Entrada:</b> <b id="icBannerEntry">—</b></span>
+                                    <span style="color: #dc2626;"><b>SL:</b> <b id="icBannerSl">—</b></span>
+                                    <span style="color: #16a34a;"><b>TP:</b> <b id="icBannerTp">—</b></span>
+                                    <span><b>PnL:</b> <b id="icBannerPnl">$0.00</b></span>
+                                </div>
+                                <p:commandButton icon="pi pi-times"
+                                    action="#{dashboardBean.cerrarPosicionIchimoku(dashboardBean.selectedIchimokuPair)}"
+                                    disabled="#{dashboardBean.readOnly}" process="@this" update=":aetherForm"
+                                    oncomplete="handleUserIchimokuSelected();" styleClass="aether-btn-secondary"
+                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important;" />
+                            </div>
+
+                            <!-- LEYENDA TÁCTICA ICHIMOKU KUMO + TEMPERATURA -->
+                            <div id="icLegendBar" class="strategy-tactical-legend"
+                                style="border-color: #a5f3fc; background: #ecfeff; margin-bottom: 6px;">
+                                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                    <h:panelGroup id="icLegendParamsBadge" layout="inline"
+                                        style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                        <span style="font-size: 0.79rem; font-weight: 800; background: #cffafe; color: #155e75; border: 1px solid #67e8f9; padding: 2px 7px; border-radius: 6px;">
+                                            R:R #{dashboardBean.ichimokuMinRr}:1
+                                        </span>
+                                    </h:panelGroup>
+
+                                    <span style="display: inline-flex; align-items: center; gap: 4px;">
+                                        <span style="width: 12px; height: 10px; background: rgba(16, 185, 129, 0.22); border: 1px solid #10b981; display: inline-block; border-radius: 2px;"></span>
+                                        <span style="width: 12px; height: 10px; background: rgba(244, 63, 94, 0.22); border: 1px solid #f43f5e; display: inline-block; border-radius: 2px;"></span>
+                                        <b>Nube Kumo</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 4px;">
+                                        <span style="width: 12px; height: 2.5px; background: #0284c7; display: inline-block;"></span>
+                                        <b style="color: #0369a1;">Tenkan</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 4px;">
+                                        <span style="width: 12px; height: 2.5px; background: #dc2626; display: inline-block;"></span>
+                                        <b style="color: #b91c1c;">Kijun</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 3px;">
+                                        <b style="color: #16a34a;">▲</b><b style="color: #dc2626;">▼</b><b>Entrada</b>
+                                        <b style="color: #15803d; margin-left: 3px;">◆</b><b>Salida</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 4px;">
+                                        <span style="width: 12px; height: 10px; background: rgba(16, 185, 129, 0.24); border: 1px dashed #10b981; display: inline-block; border-radius: 2px;"></span>
+                                        <b style="color: #059669;">TP</b>
+                                        <span style="width: 12px; height: 10px; background: rgba(239, 68, 68, 0.24); border: 1px dashed #ef4444; display: inline-block; border-radius: 2px;"></span>
+                                        <b style="color: #dc2626;">SL</b>
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 5px; background: #ffffff; padding: 2px 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                                        <b style="color: #1e293b;">Temp. Precio:</b>
+                                        <span style="display: inline-block; width: 65px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #2563eb 0%, #22c55e 25%, #eab308 50%, #f97316 75%, #dc2626 100%);"></span>
+                                        <span style="font-size: 0.72rem; color: #64748b; font-weight: 600;">(Bajo → Fuerte Vol)</span>
+                                    </span>
+                                    <span id="icLiveLastUpdate" style="margin-left: auto; font-size: 0.78rem; color: #64748b; font-weight: 700;"></span>
+                                </div>
+                            </div>
+
+                            <div class="strategy-canvas-wrapper" style="position: relative; flex: 1; min-height: 440px; width: 100%; height: 100%; min-width: 0; overflow: hidden;">
+                                <canvas id="ichimokuChart" style="width: 100%; height: 100%;"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </p:tab>
+
+            <!-- PESTAÑA 2: GRÁFICA MÓVIL -->
+            <p:tab id="tabGraficaIchimoku" titletip="Gráfica" titleStyleClass="mobile-chart-tab-header">
+                <f:facet name="title">
+                    <span class="grafica-tab-icon" title="Gráfica"
+                        style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/grafica.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/grafica.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
+                </f:facet>
+                <div id="mobileIchimokuChartMountPoint" style="padding: 8px 10px; height: 100%; box-sizing: border-box;"></div>
+            </p:tab>
+
+            <!-- PESTAÑA 3: BACKTESTING & OPTIMIZADOR ICHIMOKU -->
+            <p:tab titletip="BackTesting &amp; Optimizador">
+                <f:facet name="title">
+                    <span class="backtest-tab-icon" title="BackTesting"
+                        style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
+                </f:facet>
+                <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;">
+                        <div style="background: #ecfeff; border: 1.5px solid #67e8f9; border-radius: 8px; padding: 10px; text-align: center;">
+                            <span style="font-size: 0.8rem; font-weight: 700; color: #155e75;">Win Rate</span>
+                            <div style="font-size: 1.6rem; font-weight: 900; color: #0891b2;">#{dashboardBean.ichimokuBtMetrics.formattedWinRate}%</div>
+                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.ichimokuBtMetrics.winningTrades} W / #{dashboardBean.ichimokuBtMetrics.losingTrades} L</span>
+                        </div>
+                        <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 10px; text-align: center;">
+                            <span style="font-size: 0.8rem; font-weight: 700; color: #166534;">Profit Factor</span>
+                            <div style="font-size: 1.6rem; font-weight: 900; color: #16a34a;">#{dashboardBean.ichimokuBtMetrics.formattedProfitFactor}</div>
+                            <span style="font-size: 0.75rem; color: #64748b;">Esperanza Matemática</span>
+                        </div>
+                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
+                            <span style="font-size: 0.8rem; font-weight: 700; color: #334155;">PnL Neto Estimado</span>
+                            <div style="font-size: 1.6rem; font-weight: 900; color: #{dashboardBean.ichimokuBtMetrics.netProfit >= 0 ? '#16a34a' : '#dc2626'};">
+                                $#{dashboardBean.ichimokuBtMetrics.formattedNetProfit} USD
+                            </div>
+                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.ichimokuBtMetrics.totalTrades} Operaciones</span>
+                        </div>
+                        <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px; padding: 10px; text-align: center;">
+                            <span style="font-size: 0.8rem; font-weight: 700; color: #991b1b;">Max Drawdown</span>
+                            <div style="font-size: 1.6rem; font-weight: 900; color: #dc2626;">-#{dashboardBean.ichimokuBtMetrics.formattedMaxDrawdown}%</div>
+                            <span style="font-size: 0.75rem; color: #64748b;">Control de Pérdida</span>
+                        </div>
+                    </div>
+
+                    <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-weight: 800; font-size: 1.12rem; color: #0e7490; display: inline-flex; align-items: center; gap: 6px;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                    stroke="#0891b2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="rgba(8, 145, 178, 0.14)" />
+                                </svg>
+                                Optimizador Institucional ICHIMOKU (Nube Kumo + Doble Kumo HTF)
+                            </span>
+                            <p:commandButton value="⚡ Re-analizar Universo" icon="pi pi-refresh"
+                                actionListener="#{dashboardBean.optimizarTodosIchimoku}" process="@this"
+                                update=":aetherForm:ichimokuTabView:icOptTable :aetherForm:growl"
+                                style="font-size: 0.82rem; padding: 4px 10px; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700;" />
+                        </div>
+
+                        <p:dataTable id="icOptTable" value="#{dashboardBean.ichimokuOptimizerList}" var="ico"
+                            styleClass="aether-table-compact" scrollable="true" scrollHeight="250px"
+                            emptyMessage="Pulsa '⚡ Re-analizar Universo' para evaluar todas las emisoras en ICHIMOKU.">
+                            <p:column headerText="Emisora" style="width: 13%;"><span style="font-weight: 800;">#{ico.symbol}</span></p:column>
+                            <p:column headerText="Recomendación" style="width: 17%; text-align: center;">
+                                <span style="font-weight: 800; font-size: 0.80rem; padding: 3px 8px; border-radius: 6px; #{ico.recomendada ? 'background: #dcfce7; color: #166534; border: 1px solid #86efac;' : ('NEUTRAL' eq ico.recommendation ? 'background: #fef9c3; color: #854d0e; border: 1px solid #fde047;' : 'background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;')}">
+                                    #{ico.recommendation} #{ico.recomendada ? '⭐' : ''}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Ichimoku (T/K/S)" style="width: 16%; text-align: center;">
+                                <span style="font-weight: 700; color: #0e7490;">#{ico.tenkanPeriod} / #{ico.kijunPeriod} / #{ico.senkouPeriod}</span>
+                            </p:column>
+                            <p:column headerText="R:R" style="width: 10%; text-align: center;">
+                                <span style="font-weight: 700; color: #334155;">#{ico.minRr}:1</span>
+                            </p:column>
+                            <p:column headerText="Win Rate" style="width: 10%; text-align: center;">
+                                <span style="font-weight: 800; color: #{ico.winRate >= 45 ? '#16a34a' : '#334155'};">#{ico.winRate}%</span>
+                            </p:column>
+                            <p:column headerText="PF" style="width: 9%; text-align: center;">
+                                <span style="font-weight: 800; color: #{ico.profitFactor >= 1.3 ? '#16a34a' : '#334155'};">#{ico.profitFactor}</span>
+                            </p:column>
+                            <p:column headerText="PnL" style="width: 13%; text-align: right;">
+                                <span style="font-weight: 800; color: #{ico.netProfit >= 0 ? '#16a34a' : '#dc2626'};">$#{ico.netProfit}</span>
+                            </p:column>
+                            <p:column headerText="Acción" style="width: 12%; text-align: center;">
+                                <p:commandButton icon="pi pi-check" value="Aplicar"
+                                    actionListener="#{dashboardBean.aplicarRecomendacionIchimoku(ico)}" process="@this"
+                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:growl"
+                                    oncomplete="renderIchimokuChart(false);" styleClass="ui-button-success ui-button-sm"
+                                    style="font-size: 0.78rem; padding: 2px 8px;" />
+                            </p:column>
+                        </p:dataTable>
+                    </div>
+
+                    <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 12px;">
+                        <span style="font-weight: 800; font-size: 1.12rem; color: #0e7490; display: block; margin-bottom: 8px;">
+                            <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados (#{dashboardBean.selectedIchimokuPair})
+                        </span>
+                        <p:dataTable id="icBtTradesTable" value="#{dashboardBean.ichimokuBtTradesList}" var="bt"
+                            scrollable="true" scrollHeight="220px" styleClass="aether-table-compact"
+                            emptyMessage="Sin operaciones simuladas registradas en el periodo.">
+                            <p:column headerText="Dirección" style="width: 11%; text-align: center;">
+                                <span style="font-weight: 800; padding: 2px 8px; border-radius: 4px; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
+                                    #{bt.direction}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Fecha Entrada" style="width: 19%; text-align: center;">
+                                <span style="font-weight: 700; color: #0f172a;">#{bt.entryDate}</span>
+                            </p:column>
+                            <p:column headerText="Px Entrada" style="width: 14%; text-align: right;">
+                                <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
+                            </p:column>
+                            <p:column headerText="Px Cierre" style="width: 14%; text-align: right;">
+                                <h:outputText value="#{bt.exitPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
+                            </p:column>
+                            <p:column headerText="Pips" style="width: 12%; text-align: right;">
+                                <span style="font-weight: 800; color: #{bt.pipsA >= 0 ? '#16a34a' : '#dc2626'};">
+                                    #{bt.pipsA >= 0 ? '+' : ''}#{bt.pipsA}
+                                </span>
+                            </p:column>
+                            <p:column headerText="PnL (USD)" style="width: 13%; text-align: right;">
+                                <span style="font-weight: 900; color: #{bt.pnl >= 0 ? '#16a34a' : '#dc2626'};">
+                                    #{bt.pnl >= 0 ? '+$' : '-$'}<h:outputText value="#{bt.pnl lt 0 ? -bt.pnl : bt.pnl}"><f:convertNumber pattern="#,##0.00" /></h:outputText>
+                                </span>
+                            </p:column>
+                            <p:column headerText="Motivo" style="width: 17%; text-align: center;">
+                                <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            </p:column>
+                        </p:dataTable>
+                    </div>
+                </div>
+            </p:tab>
+
+            <!-- PESTAÑA 4: HECHOS (TRADES REALES EJECUTADOS) -->
+            <p:tab titletip="Hechos">
+                <f:facet name="title">
+                    <span class="hechos-tab-icon" title="Hechos"
+                        style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
+                </f:facet>
+                <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
+                    <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                            <span style="font-weight: 800; font-size: 1.12rem; color: #0e7490;">
+                                <i class="pi pi-list" style="margin-right: 6px;"></i>Órdenes Reales Ejecutadas (ICHIMOKU)
+                            </span>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <p:datePicker id="icRealStartDate" value="#{dashboardBean.ichimokuRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
+                                <p:datePicker id="icRealEndDate" value="#{dashboardBean.ichimokuRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
+                                <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                    actionListener="#{dashboardBean.loadIchimokuRealTradesMovimientos}"
+                                    process="@this icRealStartDate icRealEndDate"
+                                    update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData"
+                                    oncomplete="renderIchimokuChart(false);"
+                                    style="background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                            </div>
+                        </div>
+
+                        <p:dataTable id="icRealTradesTable" value="#{dashboardBean.ichimokuRealTradesList}"
+                            var="rtt" scrollable="true" scrollHeight="360px" styleClass="aether-table-compact"
+                            emptyMessage="No hay operaciones reales ejecutadas para ICHIMOKU en este periodo.">
+                            <p:column headerText="#" style="width: 5%; text-align: center;"><span style="font-weight: 700;">#{rtt.tradeNum}</span></p:column>
+                            <p:column headerText="Ticket" style="width: 14%; text-align: center;"><span style="font-weight: 700; color: #475569;">#{rtt.ticketId}</span></p:column>
+                            <p:column headerText="Símbolo" style="width: 14%; text-align: center;"><span style="font-weight: 800; color: #0e7490;">#{rtt.symbol}</span></p:column>
+                            <p:column headerText="Dirección" style="width: 12%; text-align: center;">
+                                <span style="font-weight: 800; padding: 2px 6px; border-radius: 4px; #{rtt.direction eq 'BUY' or rtt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
+                                    #{rtt.direction}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Volumen" style="width: 10%; text-align: right;">
+                                <h:outputText value="#{rtt.size}"><f:convertNumber pattern="#,##0.00" /></h:outputText>
+                            </p:column>
+                            <p:column headerText="Px Entrada" style="width: 15%; text-align: right;">
+                                <h:outputText value="#{rtt.entryPrice}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
+                            </p:column>
+                            <p:column headerText="Px Salida" style="width: 15%; text-align: right;">
+                                <h:outputText value="#{rtt.exitPrice}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
+                            </p:column>
+                            <p:column headerText="PnL Neto" style="width: 15%; text-align: right;">
+                                <span style="font-weight: 900; color: #{rtt.netPnl >= 0 ? '#16a34a' : '#dc2626'};">$#{rtt.netPnl}</span>
+                            </p:column>
+                        </p:dataTable>
+                    </div>
+                </div>
+            </p:tab>
+        </p:tabView>
+    </div>
+
+    <!-- DIÁLOGO PARA AGREGAR NUEVO PAR EN ICHIMOKU -->
+    <p:dialog id="dlgAgregarParIchimoku" widgetVar="dlgAgregarParIchimoku" header="Añadir Emisora a ICHIMOKU"
+        modal="true" responsive="true" width="400" resizable="false">
+        <h:panelGrid columns="1" style="width: 100%; gap: 10px;">
+            <label style="font-weight: 700; color: #475569;">Selecciona la Emisora:</label>
+            <p:selectOneMenu id="nuevoParIchimokuSelect" value="#{dashboardBean.selectedIchimokuPair}" style="width: 100%;">
+                <f:selectItems value="#{dashboardBean.availablePairs}" var="p" itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
+            </p:selectOneMenu>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
+                <p:commandButton value="Cancelar" onclick="PF('dlgAgregarParIchimoku').hide();" styleClass="ui-button-secondary" />
+                <p:commandButton value="Añadir y Calibrar" icon="pi pi-check"
+                    actionListener="#{dashboardBean.guardarIchimoku}"
+                    oncomplete="PF('dlgAgregarParIchimoku').hide(); renderIchimokuChart(false);"
+                    process="@this nuevoParIchimokuSelect"
+                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:growl"
+                    style="background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700;" />
+            </div>
+        </h:panelGrid>
+    </p:dialog>
+
+    <!-- ========================================================================= -->
+    <!-- JAVASCRIPT: RENDERIZADOR TÁCTICO ICHIMOKU (NUBE KUMO + TENKAN/KIJUN + TP/SL) -->
+    <!-- ========================================================================= -->
+    <script type="text/javascript">
+        // <![CDATA[
+        var _icChartInstance = null;
+        var _icAutoLiveEnabled = true;
+        var _lastIcPollFp = '';
+
+        function parseIcDateMs(dateStr) {
+            if (!dateStr) return null;
+            if (typeof dateStr === 'number') return dateStr;
+            var s = String(dateStr).trim();
+            if (s.indexOf('T') !== -1 && (s.indexOf('+') !== -1 || s.indexOf('-') !== -1 || s.indexOf('Z') !== -1)) {
+                var parsed = Date.parse(s);
+                if (!isNaN(parsed)) return parsed;
+            }
+            var clean = s.replace('T', ' ');
+            var parts = clean.split(' ');
+            if (parts.length >= 2) {
+                var dP = parts[0].split('-');
+                var tP = parts[1].split(':');
+                if (dP.length === 3 && tP.length >= 2) {
+                    return new Date(parseInt(dP[0], 10), parseInt(dP[1], 10) - 1, parseInt(dP[2], 10),
+                        parseInt(tP[0], 10), parseInt(tP[1], 10), tP.length > 2 ? parseInt(tP[2], 10) : 0).getTime();
+                }
+            }
+            var p = Date.parse(clean);
+            return isNaN(p) ? null : p;
+        }
+
+        function getIcVolumeColor(volRatio) {
+            var ratio = Math.max(0.0, Math.min(1.0, Number(volRatio) || 0.0));
+            var r, g, b;
+            if (ratio <= 0.25) {
+                var t = ratio / 0.25;
+                r = Math.round(37 + (34 - 37) * t); g = Math.round(99 + (197 - 99) * t); b = Math.round(235 + (94 - 235) * t);
+            } else if (ratio <= 0.50) {
+                var t2 = (ratio - 0.25) / 0.25;
+                r = Math.round(34 + (234 - 34) * t2); g = Math.round(197 + (179 - 197) * t2); b = Math.round(94 + (8 - 94) * t2);
+            } else if (ratio <= 0.75) {
+                var t3 = (ratio - 0.50) / 0.25;
+                r = Math.round(234 + (249 - 234) * t3); g = Math.round(179 + (115 - 179) * t3); b = Math.round(8 + (22 - 8) * t3);
+            } else {
+                var t4 = (ratio - 0.75) / 0.25;
+                r = Math.round(249 + (220 - 249) * t4); g = Math.round(115 + (38 - 115) * t4); b = Math.round(22 + (38 - 22) * t4);
+            }
+            return 'rgb(' + r + ',' + g + ',' + b + ')';
+        }
+
+        function syncIcAutoLiveUi() {
+            var btn = document.getElementById('btnIcAutoLive');
+            var dot = document.getElementById('icLivePulseDot');
+            var txt = document.getElementById('icLiveText');
+            if (_icAutoLiveEnabled) {
+                if (btn) { btn.style.background = '#ecfdf5'; btn.style.borderColor = '#10b981'; btn.style.color = '#047857'; }
+                if (dot) { dot.style.background = '#10b981'; dot.style.boxShadow = '0 0 0 2px rgba(16, 185, 129, 0.35)'; }
+                if (txt) txt.textContent = 'En Vivo (10s)';
+                if (typeof PF !== 'undefined' && PF('ichimokuLivePollWidget')) PF('ichimokuLivePollWidget').start();
+            } else {
+                if (btn) { btn.style.background = '#f8fafc'; btn.style.borderColor = '#cbd5e1'; btn.style.color = '#64748b'; }
+                if (dot) { dot.style.background = '#94a3b8'; dot.style.boxShadow = 'none'; }
+                if (txt) txt.textContent = 'Pausado';
+                if (typeof PF !== 'undefined' && PF('ichimokuLivePollWidget')) PF('ichimokuLivePollWidget').stop();
+            }
+        }
+
+        function toggleIchimokuAutoLive() {
+            _icAutoLiveEnabled = !_icAutoLiveEnabled;
+            syncIcAutoLiveUi();
+            if (_icAutoLiveEnabled && typeof rcRefreshIchimokuChart === 'function') rcRefreshIchimokuChart();
+        }
+        window.toggleIchimokuAutoLive = toggleIchimokuAutoLive;
+
+        function updateIchimokuLiveTimestamp() {
+            var el = document.getElementById('icLiveLastUpdate');
+            if (el) el.textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+        }
+        window.updateIchimokuLiveTimestamp = updateIchimokuLiveTimestamp;
+
+        function syncIchimokuChartPlacement() {
+            var chartCol = document.getElementById("ichimokuRightChartColumn");
+            var mobileMount = document.getElementById("mobileIchimokuChartMountPoint");
+            var desktopGrid = document.querySelector("#strategyIchimokuWrapper .dashboard-grid");
+            if (!chartCol || !mobileMount || !desktopGrid) return;
+            var isMobile = (window.ATALAIA_DEVICE === "mobile" || window.innerWidth < 768);
+            var curTab = (typeof PF !== 'undefined' && PF('ichimokuTabViewWidget')) ? PF('ichimokuTabViewWidget').getActiveIndex() : 0;
+            if (curTab === 1 || isMobile) {
+                if (!mobileMount.contains(chartCol)) mobileMount.appendChild(chartCol);
+            } else {
+                if (mobileMount.contains(chartCol)) desktopGrid.appendChild(chartCol);
+            }
+        }
+
+        function handleUserIchimokuSelected() {
+            setTimeout(function () {
+                syncIchimokuChartPlacement();
+                syncIcAutoLiveUi();
+                if (typeof PF !== 'undefined' && PF('ichimokuLeftAccordionWidget')) {
+                    try { PF('ichimokuLeftAccordionWidget').select(1); } catch (e) { }
+                }
+                var actPair = document.querySelector("[id$='activeIchimokuPair']");
+                var hEl = document.getElementById("icHeaderPairSpan");
+                if (hEl && actPair && actPair.value) hEl.textContent = actPair.value;
+                renderIchimokuChart(false);
+            }, 60);
+        }
+        window.handleUserIchimokuSelected = handleUserIchimokuSelected;
+
+        function handleIchimokuTabShow(index) {
+            syncIchimokuChartPlacement();
+            if (index === 0 || index === 1) {
+                setTimeout(function () { syncIchimokuChartPlacement(); renderIchimokuChart(false); }, 60);
+            }
+        }
+
+        function zoomIchimokuRecent() {
+            if (!_icChartInstance || !_icChartInstance.$icState) return;
+            var pts = _icChartInstance.$icState.pricePoints || [];
+            if (pts.length < 20) return;
+            var startPt = pts[Math.max(0, pts.length - 100)];
+            var endPt = pts[pts.length - 1];
+            if (typeof _icChartInstance.resetZoom === 'function') _icChartInstance.resetZoom('none');
+            _icChartInstance.options.scales.x.min = startPt.x;
+            _icChartInstance.options.scales.x.max = endPt.x;
+            var vMin = Infinity, vMax = -Infinity;
+            for (var i = Math.max(0, pts.length - 100); i < pts.length; i++) {
+                if (pts[i].low < vMin) vMin = pts[i].low;
+                if (pts[i].high > vMax) vMax = pts[i].high;
+                if (pts[i].spanA !== null) { vMin = Math.min(vMin, pts[i].spanA); vMax = Math.max(vMax, pts[i].spanA); }
+                if (pts[i].spanB !== null) { vMin = Math.min(vMin, pts[i].spanB); vMax = Math.max(vMax, pts[i].spanB); }
+            }
+            if (vMin !== Infinity && vMax > vMin) {
+                var pad = (vMax - vMin) * 0.10;
+                _icChartInstance.options.scales.y.min = vMin - pad;
+                _icChartInstance.options.scales.y.max = vMax + pad;
+            }
+            _icChartInstance.update('none');
+        }
+        window.zoomIchimokuRecent = zoomIchimokuRecent;
+
+        function resetIchimokuZoom() {
+            if (_icChartInstance) {
+                delete _icChartInstance.options.scales.x.min;
+                delete _icChartInstance.options.scales.x.max;
+                delete _icChartInstance.options.scales.y.min;
+                delete _icChartInstance.options.scales.y.max;
+                if (typeof _icChartInstance.resetZoom === 'function') _icChartInstance.resetZoom('none');
+                _icChartInstance.update('none');
+            }
+        }
+        window.resetIchimokuZoom = resetIchimokuZoom;
+
+        function renderIchimokuChart(isPoll) {
+            try {
+                syncIchimokuChartPlacement();
+                var canvas = document.getElementById('ichimokuChart');
+                if (!canvas || canvas.offsetParent === null) return;
+
+                var histEl = document.querySelector("[id$='ichimokuHistoryJsonData']");
+                var histStr = histEl ? histEl.value : '[]';
+                if (!histStr || histStr === '[]') return;
+
+                var actEl = document.querySelector("[id$='ichimokuActiveTradesJsonData']");
+                var sigEl = document.querySelector("[id$='ichimokuSignalsJsonData']");
+                var fp = histStr + '|' + (actEl ? actEl.value : '') + '|' + (sigEl ? sigEl.value : '');
+                if (isPoll && _icChartInstance && fp === _lastIcPollFp) return;
+                _lastIcPollFp = fp;
+
+                var rawCandles = JSON.parse(histStr);
+                if (!rawCandles || rawCandles.length === 0) return;
+                if (rawCandles.length > 360) rawCandles = rawCandles.slice(-360);
+
+                var sList = [];
+                try { if (sigEl && sigEl.value) sList = JSON.parse(sigEl.value) || []; } catch (e) { }
+                var activeTrade = null;
+                try {
+                    var atList = actEl && actEl.value ? JSON.parse(actEl.value) : [];
+                    if (Array.isArray(atList) && atList.length > 0) activeTrade = atList[0];
+                } catch (e) { }
+
+                var actPair = document.querySelector("[id$='activeIchimokuPair']");
+                var pName = actPair ? String(actPair.value || '').toUpperCase() : '';
+                var dec = 5;
+                if (pName.indexOf('JPY') !== -1 || pName.indexOf('XAG') !== -1) dec = 3;
+                else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(pName)) dec = 2;
+
+                // Banner trade activo
+                var banner = document.getElementById('icActiveTradeBanner');
+                if (banner) {
+                    if (activeTrade && activeTrade.idTrade) {
+                        banner.style.display = 'flex';
+                        var isBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1;
+                        var bDir = document.getElementById('icBannerDirBadge');
+                        if (bDir) { bDir.textContent = isBuy ? 'COMPRA' : 'VENTA'; bDir.style.background = isBuy ? '#16a34a' : '#dc2626'; }
+                        var setV = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = (v !== null && v !== undefined && !isNaN(Number(v))) ? Number(v).toFixed(dec) : '—'; };
+                        setV('icBannerEntry', activeTrade.entryPrice);
+                        setV('icBannerSl', activeTrade.stopLoss);
+                        setV('icBannerTp', activeTrade.takeProfit);
+                        var bPnl = document.getElementById('icBannerPnl');
+                        if (bPnl) {
+                            var pv = Number(activeTrade.pnl || 0);
+                            bPnl.textContent = (pv >= 0 ? '+$' : '-$') + Math.abs(pv).toFixed(2);
+                            bPnl.style.color = pv >= 0 ? '#16a34a' : '#dc2626';
+                        }
+                    } else {
+                        banner.style.display = 'none';
+                    }
+                }
+
+                // Calibrar temperatura térmica de volumen (5% -> 95%)
+                var posVols = [];
+                for (var vi = 0; vi < rawCandles.length; vi++) {
+                    var vv = Number(rawCandles[vi].volume || 0);
+                    if (vv > 0) posVols.push(vv);
+                }
+                posVols.sort(function (a, b) { return a - b; });
+                var pMin = posVols.length > 0 ? posVols[Math.floor(posVols.length * 0.05)] : 0;
+                var pMax = posVols.length > 0 ? posVols[Math.floor(posVols.length * 0.95)] : 1;
+                if (pMax <= pMin) pMax = pMin + 1;
+
+                var pricePoints = [], tenkanPts = [], kijunPts = [], spanAPts = [], spanBPts = [];
+                for (var i = 0; i < rawCandles.length; i++) {
+                    var c = rawCandles[i];
+                    var ts = (c.timeMs !== undefined && c.timeMs !== null) ? Number(c.timeMs) : parseIcDateMs(c.datetime);
+                    if (!ts) continue;
+                    var volVal = Number(c.volume || 0);
+                    var vr = Math.max(0.0, Math.min(1.0, (volVal - pMin) / (pMax - pMin)));
+                    var spA = (c.spanA !== null && c.spanA !== undefined) ? Number(c.spanA) : null;
+                    var spB = (c.spanB !== null && c.spanB !== undefined) ? Number(c.spanB) : null;
+                    pricePoints.push({
+                        x: ts, y: Number(c.close),
+                        open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
+                        volume: volVal, volRatio: vr, volColor: getIcVolumeColor(vr),
+                        spanA: spA, spanB: spB
+                    });
+                    if (c.tenkan !== null && c.tenkan !== undefined) tenkanPts.push({ x: ts, y: Number(c.tenkan) });
+                    if (c.kijun !== null && c.kijun !== undefined) kijunPts.push({ x: ts, y: Number(c.kijun) });
+                    if (spA !== null) spanAPts.push({ x: ts, y: spA });
+                    if (spB !== null) spanBPts.push({ x: ts, y: spB });
+                }
+                if (pricePoints.length === 0) return;
+
+                var minTs = pricePoints[0].x;
+                var maxTs = pricePoints[pricePoints.length - 1].x;
+
+                var datasets = [
+                    {
+                        label: 'Precio',
+                        data: pricePoints,
+                        borderColor: '#0891b2',
+                        segment: {
+                            borderColor: function (ctx) {
+                                var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                var pt = pricePoints[idx];
+                                return (pt && pt.volColor) ? pt.volColor : '#0891b2';
+                            }
+                        },
+                        backgroundColor: 'transparent',
+                        borderWidth: 3.0,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        fill: false,
+                        tension: 0.1,
+                        order: 5
+                    },
+                    {
+                        label: 'Tenkan-sen',
+                        data: tenkanPts,
+                        borderColor: '#0284c7',
+                        borderWidth: 1.7,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 4
+                    },
+                    {
+                        label: 'Kijun-sen',
+                        data: kijunPts,
+                        borderColor: '#dc2626',
+                        borderWidth: 2.0,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 4
+                    },
+                    {
+                        label: 'Senkou Span A',
+                        data: spanAPts,
+                        borderColor: 'rgba(16, 185, 129, 0.72)',
+                        borderWidth: 1.2,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 6
+                    },
+                    {
+                        label: 'Senkou Span B',
+                        data: spanBPts,
+                        borderColor: 'rgba(244, 63, 94, 0.72)',
+                        borderWidth: 1.2,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 6
+                    }
+                ];
+
+                // Marcadores, cajas TP/SL y conectores
+                var buyEntries = [], sellEntries = [], exits = [];
+                var tradeBoxes = [], tradeConnectors = [];
+
+                if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit) {
+                    var atStart = parseIcDateMs(activeTrade.openTime) || minTs;
+                    var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1;
+                    tradeBoxes.push({
+                        isBuy: atIsBuy, entry: Number(activeTrade.entryPrice),
+                        tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss),
+                        startTs: atStart, endTs: maxTs, exitReason: null, isLive: true
+                    });
+                }
+
+                for (var si = 0; si < sList.length; si++) {
+                    var sg = sList[si];
+                    if (!sg || !sg.entry) continue;
+                    var sTs = sg.timestampMs ? Number(sg.timestampMs) : (sg.timeMs ? Number(sg.timeMs) : parseIcDateMs(sg.datetime));
+                    if (!sTs || sTs < minTs - 3600000 || sTs > maxTs + 3600000) continue;
+                    var isL = (sg.direction === 'LARGO' || sg.direction === 'BUY');
+                    var ptE = {
+                        x: sTs, y: Number(sg.entry), isMarker: true,
+                        label: (isL ? '▲ Entrada LARGO ICHIMOKU' : '▼ Entrada CORTO ICHIMOKU') + ' @ ' + Number(sg.entry).toFixed(dec)
+                    };
+                    if (isL) buyEntries.push(ptE); else sellEntries.push(ptE);
+
+                    var closeMs = sg.closeTimeMs ? Number(sg.closeTimeMs) : (sg.closeTime ? parseIcDateMs(sg.closeTime) : null);
+                    if (sg.stopLoss && sg.takeProfit) {
+                        tradeBoxes.push({
+                            isBuy: isL, entry: Number(sg.entry),
+                            tp: Number(sg.takeProfit), sl: Number(sg.stopLoss),
+                            startTs: sTs, endTs: closeMs || maxTs,
+                            exitReason: sg.exitReason || null, isLive: !closeMs
+                        });
+                    }
+                    if (closeMs && sg.exitPrice !== null && sg.exitPrice !== undefined) {
+                        var rUp = String(sg.exitReason || '').toUpperCase();
+                        var isWin = (rUp.indexOf('PROFIT') !== -1 || rUp.indexOf('TP') !== -1) ? true :
+                            ((rUp.indexOf('LOSS') !== -1 || rUp.indexOf('SL') !== -1) ? false :
+                                (isL ? (Number(sg.exitPrice) >= Number(sg.entry)) : (Number(sg.exitPrice) <= Number(sg.entry))));
+                        exits.push({
+                            x: closeMs, y: Number(sg.exitPrice), isMarker: true, isWin: isWin,
+                            label: '◆ Salida (' + (sg.exitReason || '') + ') @ ' + Number(sg.exitPrice).toFixed(dec)
+                        });
+                        tradeConnectors.push({
+                            x1: sTs, y1: Number(sg.entry), x2: closeMs, y2: Number(sg.exitPrice), isWin: isWin
+                        });
+                    }
+                }
+
+                if (buyEntries.length > 0) {
+                    datasets.push({
+                        label: '▲ Entrada Compra', data: buyEntries, borderColor: '#15803d', backgroundColor: '#22c55e',
+                        pointBorderColor: '#fff', pointBorderWidth: 1.8, pointStyle: 'triangle', pointRadius: 8.5, showLine: false, order: -5
+                    });
+                }
+                if (sellEntries.length > 0) {
+                    datasets.push({
+                        label: '▼ Entrada Venta', data: sellEntries, borderColor: '#b91c1c', backgroundColor: '#ef4444',
+                        pointBorderColor: '#fff', pointBorderWidth: 1.8, pointStyle: 'triangle', pointRotation: 180, pointRadius: 8.5, showLine: false, order: -5
+                    });
+                }
+                if (exits.length > 0) {
+                    datasets.push({
+                        label: '◆ Salida', data: exits,
+                        borderColor: function (c) { return c.raw && c.raw.isWin ? '#15803d' : '#b91c1c'; },
+                        backgroundColor: function (c) { return c.raw && c.raw.isWin ? '#22c55e' : '#ef4444'; },
+                        pointStyle: 'rectRot', pointRadius: 7.5, showLine: false, order: -5
+                    });
+                }
+
+                var icState = { pricePoints: pricePoints, tradeBoxes: tradeBoxes, tradeConnectors: tradeConnectors, dec: dec };
+
+                var icDrawPlugin = {
+                    id: 'icDrawPlugin',
+                    beforeDatasetsDraw: function (chart) {
+                        var st = chart.$icState || icState;
+                        var pts = st ? st.pricePoints : [];
+                        var ctx = chart.ctx, xScale = chart.scales.x, yScale = chart.scales.y;
+                        if (!pts || pts.length < 2) return;
+                        ctx.save();
+                        try {
+                            ctx.beginPath();
+                            ctx.rect(xScale.left, yScale.top, xScale.right - xScale.left, yScale.bottom - yScale.top);
+                            ctx.clip();
+                            // Nube Kumo bicolor (verde si SpanA >= SpanB, roja si SpanA < SpanB)
+                            for (var k = 1; k < pts.length; k++) {
+                                var p0 = pts[k - 1], p1 = pts[k];
+                                if (p0.spanA === null || p0.spanB === null || p1.spanA === null || p1.spanB === null) continue;
+                                var x0 = xScale.getPixelForValue(p0.x), x1 = xScale.getPixelForValue(p1.x);
+                                if (isNaN(x0) || isNaN(x1) || x1 < xScale.left || x0 > xScale.right) continue;
+                                var ya0 = yScale.getPixelForValue(p0.spanA), yb0 = yScale.getPixelForValue(p0.spanB);
+                                var ya1 = yScale.getPixelForValue(p1.spanA), yb1 = yScale.getPixelForValue(p1.spanB);
+                                var isBull = ((p0.spanA + p1.spanA) >= (p0.spanB + p1.spanB));
+                                ctx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+                                ctx.beginPath();
+                                ctx.moveTo(x0, ya0);
+                                ctx.lineTo(x1, ya1);
+                                ctx.lineTo(x1, yb1);
+                                ctx.lineTo(x0, yb0);
+                                ctx.closePath();
+                                ctx.fill();
+                            }
+                        } finally {
+                            ctx.restore();
+                        }
+                    },
+                    afterDatasetsDraw: function (chart) {
+                        var st = chart.$icState || icState;
+                        var pts = st ? st.pricePoints : [];
+                        var tbList = (st && Array.isArray(st.tradeBoxes)) ? st.tradeBoxes : [];
+                        var conns = (st && Array.isArray(st.tradeConnectors)) ? st.tradeConnectors : [];
+                        var dPlaces = st ? st.dec : 5;
+                        var ctx = chart.ctx, xScale = chart.scales.x, yScale = chart.scales.y;
+                        ctx.save();
+                        try {
+                            // 0. Velas tenues al fondo
+                            var visC = 0;
+                            for (var vc = 0; vc < pts.length; vc++) {
+                                var vcx = xScale.getPixelForValue(pts[vc].x);
+                                if (!isNaN(vcx) && vcx >= xScale.left && vcx <= xScale.right) visC++;
+                            }
+                            var bodyW = Math.max(2, Math.min(6, Math.floor((xScale.width / Math.max(1, visC)) * 0.62)));
+                            for (var ci = 0; ci < pts.length; ci++) {
+                                var p = pts[ci];
+                                var cx = xScale.getPixelForValue(p.x);
+                                if (isNaN(cx) || cx < xScale.left - 20 || cx > xScale.right + 20) continue;
+                                var cyH = yScale.getPixelForValue(p.high), cyL = yScale.getPixelForValue(p.low);
+                                var cyO = yScale.getPixelForValue(p.open), cyC = yScale.getPixelForValue(p.close);
+                                var col = p.close >= p.open ? 'rgba(22, 163, 74, 0.16)' : 'rgba(220, 38, 38, 0.16)';
+                                ctx.strokeStyle = col; ctx.lineWidth = 1.3;
+                                ctx.beginPath(); ctx.moveTo(cx, cyH); ctx.lineTo(cx, cyL); ctx.stroke();
+                                ctx.fillStyle = col;
+                                ctx.fillRect(cx - bodyW / 2, Math.min(cyO, cyC), bodyW, Math.max(2, Math.abs(cyC - cyO)));
+                            }
+
+                            // 1. Cajones Dinámicos TP (verde) y SL (rojo)
+                            for (var ti = 0; ti < tbList.length; ti++) {
+                                var tb = tbList[ti];
+                                if (!tb || !tb.entry || !tb.tp || !tb.sl) continue;
+                                var xBoxStart = xScale.getPixelForValue(tb.startTs);
+                                var xBoxRight = xScale.getPixelForValue(tb.endTs);
+                                if (isNaN(xBoxStart) || isNaN(xBoxRight)) continue;
+                                if (xBoxRight < xScale.left || xBoxStart > xScale.right) continue;
+                                if (xBoxStart < xScale.left) xBoxStart = xScale.left;
+                                if (xBoxRight > xScale.right) xBoxRight = xScale.right;
+                                if (xBoxRight < xBoxStart + 28) xBoxRight = Math.min(xScale.right, xBoxStart + 28);
+                                var tBoxW = Math.max(20, xBoxRight - xBoxStart);
+
+                                var yEnt = yScale.getPixelForValue(tb.entry);
+                                var yTp = yScale.getPixelForValue(tb.tp);
+                                var ySl = yScale.getPixelForValue(tb.sl);
+
+                                // TP Verde
+                                var topTp = Math.min(yEnt, yTp), hTp = Math.max(4, Math.abs(yEnt - yTp));
+                                var gradTp = ctx.createLinearGradient(0, topTp, 0, topTp + hTp);
+                                gradTp.addColorStop(0, 'rgba(16, 185, 129, 0.24)'); gradTp.addColorStop(1, 'rgba(16, 185, 129, 0.06)');
+                                ctx.fillStyle = gradTp; ctx.fillRect(xBoxStart, topTp, tBoxW, hTp);
+                                ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+                                ctx.strokeRect(xBoxStart, topTp, tBoxW, hTp); ctx.setLineDash([]);
+                                ctx.fillStyle = '#059669'; ctx.font = 'bold 11px sans-serif';
+                                ctx.fillText('Zona TP (' + tb.tp.toFixed(dPlaces) + ')', xBoxStart + 6, Math.max(yScale.top + 14, topTp + 15));
+
+                                // SL Rojo
+                                var topSl = Math.min(yEnt, ySl), hSl = Math.max(4, Math.abs(yEnt - ySl));
+                                var gradSl = ctx.createLinearGradient(0, topSl, 0, topSl + hSl);
+                                gradSl.addColorStop(0, 'rgba(239, 68, 68, 0.24)'); gradSl.addColorStop(1, 'rgba(239, 68, 68, 0.06)');
+                                ctx.fillStyle = gradSl; ctx.fillRect(xBoxStart, topSl, tBoxW, hSl);
+                                ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+                                ctx.strokeRect(xBoxStart, topSl, tBoxW, hSl); ctx.setLineDash([]);
+                                ctx.fillStyle = '#dc2626'; ctx.font = 'bold 11px sans-serif';
+                                ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')', xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
+
+                                // Línea Entrada
+                                ctx.strokeStyle = tb.isBuy ? '#16a34a' : '#dc2626';
+                                ctx.lineWidth = 2.2; ctx.setLineDash([3, 2]);
+                                ctx.beginPath(); ctx.moveTo(xBoxStart, yEnt); ctx.lineTo(xBoxRight, yEnt); ctx.stroke(); ctx.setLineDash([]);
+                                ctx.fillStyle = tb.isBuy ? '#15803d' : '#b91c1c'; ctx.font = 'bold 10px sans-serif';
+                                var eLbl = 'Entrada: ' + tb.entry.toFixed(dPlaces) + (tb.exitReason ? (' | ' + String(tb.exitReason).toUpperCase()) : (tb.isLive ? ' | En Vivo' : ''));
+                                ctx.fillText(eLbl, xBoxStart + 6, yEnt - 4);
+                            }
+
+                            // 2. Conectores Entrada -> Salida
+                            if (conns.length > 0) {
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.rect(xScale.left, yScale.top, xScale.right - xScale.left, yScale.bottom - yScale.top);
+                                ctx.clip();
+                                for (var kc = 0; kc < conns.length; kc++) {
+                                    var cn = conns[kc];
+                                    var px1 = xScale.getPixelForValue(cn.x1), py1 = yScale.getPixelForValue(cn.y1);
+                                    var px2 = xScale.getPixelForValue(cn.x2), py2 = yScale.getPixelForValue(cn.y2);
+                                    if (isNaN(px1) || isNaN(py1) || isNaN(px2) || isNaN(py2)) continue;
+                                    ctx.beginPath(); ctx.setLineDash([4, 3]); ctx.lineWidth = 2.0;
+                                    ctx.strokeStyle = cn.isWin ? 'rgba(22, 163, 74, 0.88)' : 'rgba(220, 38, 38, 0.88)';
+                                    ctx.moveTo(px1, py1); ctx.lineTo(px2, py2); ctx.stroke(); ctx.setLineDash([]);
+                                }
+                                ctx.restore();
+                            }
+                        } finally {
+                            ctx.restore();
+                        }
+                    }
+                };
+
+                var chartOptions = {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        zoom: { pan: { enabled: true, mode: 'x' }, zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: 'x' } },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    var pt = ctx.raw;
+                                    if (!pt) return '';
+                                    if (pt.isMarker && pt.label) return pt.label;
+                                    if (pt.open === undefined) return (ctx.dataset.label || '') + ': ' + Number(pt.y).toFixed(dec);
+                                    var vText = pt.volume ? (' | Vol: ' + Number(pt.volume).toLocaleString() + ' (' + (pt.volRatio >= 0.8 ? '🔥 Fuerte' : (pt.volRatio >= 0.5 ? '⚡ Moderado' : 'Normal')) + ')') : '';
+                                    return 'O: ' + pt.open.toFixed(dec) + '  H: ' + pt.high.toFixed(dec) + '  L: ' + pt.low.toFixed(dec) + '  C: ' + pt.close.toFixed(dec) + vText;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { unit: 'hour', displayFormats: { minute: 'HH:mm', hour: 'dd/MM HH:mm' } },
+                            grid: { color: 'rgba(0,0,0,0.04)' },
+                            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, color: '#334155', font: { size: 10, weight: '700' } }
+                        },
+                        y: {
+                            position: 'right',
+                            grace: '5%',
+                            grid: { color: 'rgba(0,0,0,0.06)' },
+                            ticks: { callback: function (val) { return Number(val).toFixed(dec); } }
+                        }
+                    }
+                };
+
+                if (isPoll === true && _icChartInstance && _icChartInstance.ctx && _icChartInstance.canvas === canvas) {
+                    _icChartInstance.$icState = icState;
+                    _icChartInstance.data.datasets = datasets;
+                    _icChartInstance.update('none');
+                } else {
+                    if (_icChartInstance) { _icChartInstance.destroy(); _icChartInstance = null; }
+                    _icChartInstance = new Chart(canvas, {
+                        type: 'line',
+                        data: { datasets: datasets },
+                        options: chartOptions,
+                        plugins: [icDrawPlugin]
+                    });
+                    _icChartInstance.$icState = icState;
+                }
+                updateIchimokuLiveTimestamp();
+            } catch (e) {
+                console.error('Error renderizando gráfica ICHIMOKU:', e);
+            }
+        }
+        window.renderIchimokuChart = renderIchimokuChart;
+
+        window.addEventListener('resize', function () {
+            syncIchimokuChartPlacement();
+            if (_icChartInstance) _icChartInstance.resize();
+        });
+
+        setTimeout(function () {
+            var actStratEl = document.querySelector("[id$='activeStrategyHidden']");
+            if (actStratEl && actStratEl.value === 'ICHIMOKU') {
+                syncIchimokuChartPlacement();
+                renderIchimokuChart(false);
+            }
+        }, 200);
+        // ]]>
+    </script>
+</ui:composition>

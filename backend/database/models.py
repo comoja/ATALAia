@@ -291,6 +291,107 @@ class UserBreakout(Base):
     estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
     fechaRecomendacion = Column(DateTime, nullable=True)
 
+
+class UserSilverBullet(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia SILVER BULLET
+    (ICT Liquidity Sweep + MSS + Fair Value Gap en ventanas London Open / NY Opening / NY AM / NY PM).
+    """
+    __tablename__ = "userSILVERBULLET"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserSilverBulletSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="5min")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    ventana = Column(String(25), default="ALL", nullable=False)
+    fvgMinPct = Column(Float, default=0.0001, nullable=False)
+    minAdx = Column(Float, default=15.0, nullable=False)
+    minRr = Column(Float, default=1.5)
+    maxRr = Column(Float, default=3.0)
+    usarFiltroHtf = Column(Boolean, default=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserQTrend(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia QTREND
+    (Confluencia SuperTrend ATR Stop + Q-Trend EMAs Rápida/Lenta de Sentinel).
+    """
+    __tablename__ = "userQTREND"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserQTrendSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="15min")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    supertrendPeriod = Column(Integer, default=10, nullable=False)
+    supertrendMultiplier = Column(Float, default=3.0, nullable=False)
+    qtrendFast = Column(Integer, default=11, nullable=False)
+    qtrendSlow = Column(Integer, default=26, nullable=False)
+    minRr = Column(Float, default=1.5)
+    maxCrossAge = Column(Integer, default=3, nullable=False)
+    usarFiltroAtr = Column(Boolean, default=True)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserIchimoku(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia ICHIMOKU
+    (Ichimoku Kinko Hyo Cloud + Doble Kumo HTF + Kijun Stop de Sentinel).
+    """
+    __tablename__ = "userICHIMOKU"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserIchimokuSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="15min")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    tenkanPeriod = Column(Integer, default=9, nullable=False)
+    kijunPeriod = Column(Integer, default=26, nullable=False)
+    senkouPeriod = Column(Integer, default=52, nullable=False)
+    displacement = Column(Integer, default=26, nullable=False)
+    minRr = Column(Float, default=1.5)
+    usarFiltroHtf = Column(Boolean, default=True)
+    usarFiltroBb = Column(Boolean, default=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
 class UsuarioCuenta(Base):
     """
     Tabla de relación entre usuarios y cuentas de trading (1 usuario administra N cuentas).
