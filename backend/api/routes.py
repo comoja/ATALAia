@@ -10983,6 +10983,10 @@ async def getBreakoutAnalysis(
             currentPx = float(df["close"].iloc[-1])
             totalBarsCached = len(df)
             _store_analysis_cache(cache_key, {
+                "accountCap": accountCap,
+                "allocPct": allocPct,
+                "multRiesgoVal": multRiesgoVal,
+                "adaptiveCfg": adaptiveCfg,
                 "calcResult": calcResult,
                 "totalBars": totalBarsCached,
                 "historyList": historyList,
