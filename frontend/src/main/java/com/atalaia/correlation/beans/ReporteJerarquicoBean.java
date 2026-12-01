@@ -98,11 +98,16 @@ public class ReporteJerarquicoBean implements Serializable {
 
             this.estrategiasCombo.clear();
             this.estrategiasCombo.add(new SelectItem(null, "Todas las Estrategias"));
-            this.estrategiasCombo.add(new SelectItem("RIDER", "RIDER"));
+            this.estrategiasCombo.add(new SelectItem("RIDER", "RIDER / CART"));
             this.estrategiasCombo.add(new SelectItem("RATIO ATALAia", "RATIOS (ATALAia)"));
             this.estrategiasCombo.add(new SelectItem("SNIPER", "SNIPER (Order Block & ML)"));
+            this.estrategiasCombo.add(new SelectItem("BREAKOUT", "BREAKOUT"));
+            this.estrategiasCombo.add(new SelectItem("SILVERBULLET", "SILVER BULLET"));
+            this.estrategiasCombo.add(new SelectItem("QTREND", "QTREND"));
+            this.estrategiasCombo.add(new SelectItem("ICHIMOKU", "ICHIMOKU"));
             this.estrategiasCombo.add(new SelectItem("COBERTURA", "COBERTURA"));
             this.estrategiasCombo.add(new SelectItem("COBERTURA INICIAL", "COBERTURA INICIAL"));
+            this.estrategiasCombo.add(new SelectItem("FOREX Manual/Externo", "FOREX Manual/Externo"));
 
             // Cargar usuarios si es administrador
             RestTemplate rt = new RestTemplate();

@@ -10,6 +10,7 @@
     <h:inputHidden id="qtrendHistoryJsonData" value="#{dashboardBean.qtrendHistoryJson}" />
     <h:inputHidden id="qtrendStateJsonData" value="#{dashboardBean.qtrendStateJson}" />
     <h:inputHidden id="qtrendActiveTradesJsonData" value="#{dashboardBean.qtrendActiveTradesJson}" />
+    <h:inputHidden id="qtrendActiveCycleSummaryJsonData" value="#{dashboardBean.qtrendActiveCycleSummaryJson}" />
     <h:inputHidden id="qtrendSignalsJsonData" value="#{dashboardBean.qtrendSignalsJson}" />
     <h:inputHidden id="qtrendRealTradesJsonData" value="#{dashboardBean.qtrendRealTradesJson}" />
     <h:inputHidden id="qtrendRealTradesEquityCurveJsonData" value="#{dashboardBean.qtrendRealTradesEquityCurveJson}" />
@@ -18,13 +19,18 @@
     <p:poll id="qtrendLivePoll" widgetVar="qtrendLivePollWidget" interval="10" global="false"
         enabled="#{dashboardBean.activeStrategy eq 'QTREND'}" listener="#{dashboardBean.pollQTrendLive}"
         process="@this"
-        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendRealTradesJsonData"
-        oncomplete="renderQTrendChart(true); if (typeof updateQTrendLiveTimestamp === 'function') updateQTrendLiveTimestamp();" />
+        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendRealTradesJsonData"
+        oncomplete="renderQTrendChart(true); if (typeof renderQTrendActivePositions === 'function') renderQTrendActivePositions(); if (typeof updateQTrendLiveTimestamp === 'function') updateQTrendLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshQTrendChart" actionListener="#{dashboardBean.analyzeQTrendPair}"
         process="@this" global="false"
-        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendRealTradesJsonData :aetherForm:qtrendTabView:qtHeaderTfBadge :aetherForm:qtrendTabView:qtLegendParamsBadge"
-        oncomplete="renderQTrendChart(false); if (typeof updateQTrendLiveTimestamp === 'function') updateQTrendLiveTimestamp();" />
+        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendRealTradesJsonData :aetherForm:qtrendTabView:qtHeaderTfBadge :aetherForm:qtrendTabView:qtLegendParamsBadge"
+        oncomplete="renderQTrendChart(false); if (typeof renderQTrendActivePositions === 'function') renderQTrendActivePositions(); if (typeof updateQTrendLiveTimestamp === 'function') updateQTrendLiveTimestamp();" />
+
+    <p:remoteCommand name="rcCloseQTrendTrade" actionListener="#{dashboardBean.cerrarPosicionQTrendPorParam}"
+        process="@this"
+        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
+        oncomplete="renderQTrendChart(false); if (typeof renderQTrendActivePositions === 'function') renderQTrendActivePositions();" />
 
     <!-- ========================================================================= -->
     <!-- CONTENEDOR ESTRATEGIA 6: QTREND (SUPERTREND + EMAs Q-TREND)               -->
@@ -92,7 +98,9 @@
                         <p:accordionPanel id="qtrendLeftAccordion" widgetVar="qtrendLeftAccordionWidget"
                             multiple="false" activeIndex="#{dashboardBean.activeQTrendAccordionIndex}"
                             styleClass="aether-accordion" style="margin-top: 4px;">
-                            <p:ajax event="tabChange" listener="#{dashboardBean.onQTrendAccordionTabChange}" update="@this" />
+                            <p:ajax event="tabChange" listener="#{dashboardBean.onQTrendAccordionTabChange}"
+                                update="@this :aetherForm:qtrendActiveCycleSummaryJsonData"
+                                oncomplete="if (typeof renderQTrendActivePositions === 'function') renderQTrendActivePositions();" />
 
                             <!-- SUB-SECCIÓN 1: EMISORAS DE LA ESTRATEGIA QTREND -->
                             <p:tab id="tabUserQTrend">
@@ -170,11 +178,13 @@
                                         </span>
                                     </p:column>
                                     <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
-                                        <p:inputSwitch value="#{uqt.operar}" disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onQTrendOperarToggle(uqt)}"
-                                                process="@this"
-                                                update=":aetherForm:qtrendTabView:qtrendLeftAccordion :aetherForm:growl" />
-                                        </p:inputSwitch>
+                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                            <p:inputSwitch value="#{uqt.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onQTrendOperarToggle(uqt)}"
+                                                    process="@this"
+                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
                                     </p:column>
                                 </p:dataTable>
                             </p:tab>
@@ -389,16 +399,20 @@
                             </p:tab>
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS -->
-                            <p:tab id="tabQtActivePositions" title="Posiciones Activas">
-                                <div style="display: flex; justify-content: flex-end; margin-bottom: 6px;">
-                                    <p:commandButton value="Cerrar de Emergencia" icon="pi pi-power-off"
-                                        actionListener="#{dashboardBean.cerrarPosicionQTrend(dashboardBean.selectedQTrendPair)}"
+                            <p:tab id="tabQtActivePositions" title="3. Posiciones Activas">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px;">
+                                    <span id="qtActiveCountBadge" style="font-size: 0.80rem; font-weight: 800; color: #6d28d9; background: #f5f3ff; border: 1px solid #ddd6fe; padding: 2px 8px; border-radius: 6px;">
+                                        0 activas
+                                    </span>
+                                    <p:commandButton value="Cerrar Todo (Emergencia)" icon="pi pi-power-off"
+                                        actionListener="#{dashboardBean.cerrarPosicionQTrend('')}"
                                         disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:qtrendTabView:qtrendLeftAccordion :aetherForm:growl"
-                                        styleClass="ui-button-danger" style="font-size: 0.82rem; padding: 4px 10px; font-weight: 700;" />
+                                        update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
+                                        oncomplete="renderQTrendChart(false); renderQTrendActivePositions();"
+                                        styleClass="ui-button-danger" style="font-size: 0.80rem; padding: 4px 10px; font-weight: 700;" />
                                 </div>
-                                <div id="qtActiveTradesContainer" style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 12px;">
-                                    Monitoreando posiciones activas QTREND en MT5 / broker...
+                                <div id="qtActiveTradesContainer" style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 8px 2px; max-height: 360px; overflow-y: auto;">
+                                    Sin posiciones abiertas en QTREND para esta cuenta.
                                 </div>
                             </p:tab>
                         </p:accordionPanel>
@@ -459,18 +473,23 @@
                             <!-- BANNER DE POSICIÓN ACTIVA EN CURSO -->
                             <div id="qtActiveTradeBanner" class="strategy-active-banner"
                                 style="display: none; background: rgba(124, 58, 237, 0.08); border: 1.5px solid #7c3aed;">
-                                <div style="display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.12rem;">
+                                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.04rem;">
                                     <span id="qtBannerDirBadge" style="font-weight: 900; padding: 2px 10px; border-radius: 6px; color: #ffffff;"></span>
                                     <span><b>Entrada:</b> <b id="qtBannerEntry">—</b></span>
+                                    <span><b>Actual:</b> <b id="qtBannerCurrent" style="color: #0369a1;">—</b></span>
                                     <span style="color: #dc2626;"><b>SL:</b> <b id="qtBannerSl">—</b></span>
                                     <span style="color: #16a34a;"><b>TP:</b> <b id="qtBannerTp">—</b></span>
                                     <span><b>PnL:</b> <b id="qtBannerPnl">$0.00</b></span>
+                                    <span id="qtBannerProgress" style="font-size: 0.86rem; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #f1f5f9; color: #334155;">0%</span>
                                 </div>
-                                <p:commandButton icon="pi pi-times"
-                                    action="#{dashboardBean.cerrarPosicionQTrend(dashboardBean.selectedQTrendPair)}"
-                                    disabled="#{dashboardBean.readOnly}" process="@this" update=":aetherForm"
-                                    oncomplete="handleUserQTrendSelected();" styleClass="aether-btn-secondary"
-                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important;" />
+                                <p:commandButton icon="pi pi-times" value="Cerrar"
+                                    actionListener="#{dashboardBean.cerrarPosicionQTrend(dashboardBean.selectedQTrendPair)}"
+                                    disabled="#{dashboardBean.readOnly}" process="@this"
+                                    update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
+                                    oncomplete="renderQTrendChart(false); renderQTrendActivePositions();"
+                                    styleClass="ui-button-danger"
+                                    title="Cerrar posición activa de emergencia"
+                                    style="height: 28px !important; padding: 0 8px !important; font-size: 0.78rem !important; font-weight: 800 !important;" />
                             </div>
 
                             <!-- LEYENDA TÁCTICA QTREND + TEMPERATURA -->
@@ -829,9 +848,99 @@
                 var hEl = document.getElementById("qtHeaderPairSpan");
                 if (hEl && actPair && actPair.value) hEl.textContent = actPair.value;
                 renderQTrendChart(false);
+                renderQTrendActivePositions();
             }, 60);
         }
         window.handleUserQTrendSelected = handleUserQTrendSelected;
+
+        function closeQTrendSingleTrade(idTrade, symbol) {
+            if (typeof rcCloseQTrendTrade === 'function') {
+                rcCloseQTrendTrade([
+                    { name: 'qtCloseIdTrade', value: String(idTrade || '') },
+                    { name: 'qtCloseSymbol', value: String(symbol || '') }
+                ]);
+            }
+        }
+        window.closeQTrendSingleTrade = closeQTrendSingleTrade;
+
+        function renderQTrendActivePositions() {
+            var container = document.getElementById('qtActiveTradesContainer');
+            var badge = document.getElementById('qtActiveCountBadge');
+            if (!container) return;
+            var el = document.querySelector("[id$='qtrendActiveCycleSummaryJsonData']");
+            var list = [];
+            try {
+                var parsed = (el && el.value) ? JSON.parse(el.value) : [];
+                if (Array.isArray(parsed)) list = parsed;
+                else if (parsed && Array.isArray(parsed.trades)) list = parsed.trades;
+            } catch (e) { list = []; }
+
+            if (badge) {
+                badge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            }
+            if (list.length === 0) {
+                container.innerHTML = '<div style="padding: 12px; color: #64748b; font-size: 0.85rem;">Sin posiciones abiertas en QTREND para esta cuenta.</div>';
+                return;
+            }
+
+            var html = '<div style="display: flex; flex-direction: column; gap: 8px; text-align: left;">';
+            for (var i = 0; i < list.length; i++) {
+                var t = list[i];
+                var sym = String(t.symbol || '');
+                var isBuy = t.isLong || String(t.direction || '').toUpperCase().indexOf('LARG') !== -1 || String(t.direction || '').toUpperCase().indexOf('BUY') !== -1;
+                var dec = 5;
+                if (sym.toUpperCase().indexOf('JPY') !== -1 || sym.toUpperCase().indexOf('XAG') !== -1) dec = 3;
+                else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/i.test(sym)) dec = 2;
+
+                var pnl = Number(t.pnl || 0);
+                var pnlColor = pnl >= 0 ? '#16a34a' : '#dc2626';
+                var pnlSign = pnl >= 0 ? '+$' : '-$';
+                var prog = Number(t.progressPct || 0);
+                var progAbs = Math.min(100, Math.abs(prog));
+                var progColor = prog >= 0 ? '#10b981' : '#ef4444';
+                var progLabel = (prog >= 0 ? '+' : '') + prog.toFixed(1) + '% ' + (prog >= 0 ? '→ TP' : '→ SL');
+                var epStr = t.entryPrice !== null && t.entryPrice !== undefined ? Number(t.entryPrice).toFixed(dec) : '—';
+                var curStr = t.currentPrice !== null && t.currentPrice !== undefined ? Number(t.currentPrice).toFixed(dec) : '—';
+                var slStr = t.stopLoss !== null && t.stopLoss !== undefined ? Number(t.stopLoss).toFixed(dec) : '—';
+                var tpStr = t.takeProfit !== null && t.takeProfit !== undefined ? Number(t.takeProfit).toFixed(dec) : '—';
+
+                html += '<div style="background: #ffffff; border: 1.5px solid ' + (pnl >= 0 ? '#86efac' : '#fca5a5') + '; border-radius: 8px; padding: 8px 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">';
+                html += '  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">';
+                html += '    <div style="display: flex; align-items: center; gap: 6px;">';
+                html += '      <span style="font-weight: 900; font-size: 0.92rem; color: #1e293b;">' + sym + '</span>';
+                html += '      <span style="font-size: 0.72rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; color: #fff; background: ' + (isBuy ? '#16a34a' : '#dc2626') + ';">' + (isBuy ? 'LARGO' : 'CORTO') + '</span>';
+                if (t.isBreakEven) {
+                    html += '  <span style="font-size: 0.70rem; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: #fef3c7; color: #b45309; border: 1px solid #fde68a;">BE</span>';
+                }
+                html += '    </div>';
+                html += '    <span style="font-weight: 900; font-size: 0.96rem; color: ' + pnlColor + ';">' + pnlSign + Math.abs(pnl).toFixed(2) + ' USD</span>';
+                html += '  </div>';
+                html += '  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 0.78rem; color: #475569; margin-bottom: 6px;">';
+                html += '    <span><b>Entrada:</b> ' + epStr + '</span>';
+                html += '    <span><b>Actual:</b> <b style="color: #0369a1;">' + curStr + '</b></span>';
+                html += '    <span style="color: #dc2626;"><b>SL:</b> ' + slStr + '</span>';
+                html += '    <span style="color: #16a34a;"><b>TP:</b> ' + tpStr + '</span>';
+                html += '    <span><b>Vol:</b> ' + Number(t.size || 0) + '</span>';
+                html += '    <span><b>Ticket:</b> ' + (t.ticketId || '#' + t.idTrade) + '</span>';
+                html += '  </div>';
+                html += '  <div style="margin-bottom: 6px;">';
+                html += '    <div style="display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 700; color: ' + progColor + '; margin-bottom: 2px;">';
+                html += '      <span>Avance: ' + progLabel + '</span>';
+                html += '      <span>' + (t.openTime || '') + '</span>';
+                html += '    </div>';
+                html += '    <div style="height: 6px; width: 100%; background: #e2e8f0; border-radius: 3px; overflow: hidden;">';
+                html += '      <div style="height: 100%; width: ' + progAbs.toFixed(1) + '%; background: ' + progColor + '; border-radius: 3px;"></div>';
+                html += '    </div>';
+                html += '  </div>';
+                html += '  <div style="display: flex; justify-content: flex-end;">';
+                html += '    <button type="button" onclick="closeQTrendSingleTrade(' + Number(t.idTrade || 0) + ', \'' + sym.replace(/'/g, "\\'") + '\');" style="background: #dc2626; color: #fff; border: none; border-radius: 5px; padding: 3px 10px; font-size: 0.76rem; font-weight: 800; cursor: pointer;">✕ Cerrar Posición</button>';
+                html += '  </div>';
+                html += '</div>';
+            }
+            html += '</div>';
+            container.innerHTML = html;
+        }
+        window.renderQTrendActivePositions = renderQTrendActivePositions;
 
         function handleQTrendTabShow(index) {
             syncQTrendChartPlacement();
@@ -923,13 +1032,21 @@
                         if (bDir) { bDir.textContent = isBuy ? 'COMPRA' : 'VENTA'; bDir.style.background = isBuy ? '#16a34a' : '#dc2626'; }
                         var setV = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = (v !== null && v !== undefined && !isNaN(Number(v))) ? Number(v).toFixed(dec) : '—'; };
                         setV('qtBannerEntry', activeTrade.entryPrice);
+                        setV('qtBannerCurrent', activeTrade.currentPrice);
                         setV('qtBannerSl', activeTrade.stopLoss);
                         setV('qtBannerTp', activeTrade.takeProfit);
                         var bPnl = document.getElementById('qtBannerPnl');
                         if (bPnl) {
                             var pv = Number(activeTrade.pnl || 0);
-                            bPnl.textContent = (pv >= 0 ? '+$' : '-$') + Math.abs(pv).toFixed(2);
+                            bPnl.textContent = (pv >= 0 ? '+$' : '-$') + Math.abs(pv).toFixed(2) + ' USD';
                             bPnl.style.color = pv >= 0 ? '#16a34a' : '#dc2626';
+                        }
+                        var bProg = document.getElementById('qtBannerProgress');
+                        if (bProg) {
+                            var pr = Number(activeTrade.progressPct || 0);
+                            bProg.textContent = (pr >= 0 ? '+' : '') + pr.toFixed(1) + '% ' + (pr >= 0 ? '→ TP' : '→ SL');
+                            bProg.style.background = pr >= 0 ? '#dcfce7' : '#fee2e2';
+                            bProg.style.color = pr >= 0 ? '#15803d' : '#b91c1c';
                         }
                     } else {
                         banner.style.display = 'none';
@@ -1045,6 +1162,9 @@
                     var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1;
                     tradeBoxes.push({
                         isBuy: atIsBuy, entry: Number(activeTrade.entryPrice),
+                        currentPrice: Number(activeTrade.currentPrice || activeTrade.entryPrice),
+                        pnl: Number(activeTrade.pnl || 0),
+                        progressPct: Number(activeTrade.progressPct || 0),
                         tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss),
                         startTs: atStart, endTs: maxTs, exitReason: null, isLive: true
                     });
@@ -1184,6 +1304,31 @@
                                 ctx.fillStyle = tb.isBuy ? '#15803d' : '#b91c1c'; ctx.font = 'bold 10px sans-serif';
                                 var eLbl = 'Entrada: ' + tb.entry.toFixed(dPlaces) + (tb.exitReason ? (' | ' + String(tb.exitReason).toUpperCase()) : (tb.isLive ? ' | En Vivo' : ''));
                                 ctx.fillText(eLbl, xBoxStart + 6, yEnt - 4);
+
+                                // Avance en Vivo del PnL sobre la gráfica
+                                if (tb.isLive && tb.currentPrice !== undefined && tb.currentPrice !== null) {
+                                    var yCur = yScale.getPixelForValue(tb.currentPrice);
+                                    var livePnl = Number(tb.pnl || 0);
+                                    var liveProg = Number(tb.progressPct || 0);
+                                    var pnlClr = livePnl >= 0 ? '#16a34a' : '#dc2626';
+                                    var pnlBg = livePnl >= 0 ? 'rgba(22, 163, 74, 0.92)' : 'rgba(220, 38, 38, 0.92)';
+                                    var topAv = Math.min(yEnt, yCur), hAv = Math.max(2, Math.abs(yCur - yEnt));
+                                    ctx.fillStyle = livePnl >= 0 ? 'rgba(22, 163, 74, 0.22)' : 'rgba(220, 38, 38, 0.22)';
+                                    ctx.fillRect(xBoxStart, topAv, tBoxW, hAv);
+
+                                    ctx.strokeStyle = pnlClr; ctx.lineWidth = 2.0; ctx.setLineDash([4, 2]);
+                                    ctx.beginPath(); ctx.moveTo(xBoxStart, yCur); ctx.lineTo(xBoxRight, yCur); ctx.stroke(); ctx.setLineDash([]);
+
+                                    var badgeTxt = 'PnL: ' + (livePnl >= 0 ? '+$' : '-$') + Math.abs(livePnl).toFixed(2) + ' (' + (liveProg >= 0 ? '+' : '') + liveProg.toFixed(1) + '% ' + (liveProg >= 0 ? 'TP' : 'SL') + ')';
+                                    ctx.font = 'bold 11px sans-serif';
+                                    var tw = ctx.measureText(badgeTxt).width + 12;
+                                    var bx = Math.max(xScale.left + 4, Math.min(xBoxRight - tw - 4, xBoxStart + tBoxW - tw - 4));
+                                    var by = Math.max(yScale.top + 4, Math.min(yScale.bottom - 22, yCur - 10));
+                                    ctx.fillStyle = pnlBg;
+                                    ctx.fillRect(bx, by, tw, 18);
+                                    ctx.fillStyle = '#ffffff';
+                                    ctx.fillText(badgeTxt, bx + 6, by + 13);
+                                }
                             }
 
                             // 2. Conectores Entrada -> Salida
@@ -1261,6 +1406,7 @@
                     _qtChartInstance.$qtState = qtState;
                 }
                 updateQTrendLiveTimestamp();
+                renderQTrendActivePositions();
             } catch (e) {
                 console.error('Error renderizando gráfica QTREND:', e);
             }
@@ -1277,6 +1423,7 @@
             if (actStratEl && actStratEl.value === 'QTREND') {
                 syncQTrendChartPlacement();
                 renderQTrendChart(false);
+                renderQTrendActivePositions();
             }
         }, 200);
         // ]]>

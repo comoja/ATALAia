@@ -6168,8 +6168,21 @@ def generarDatosReporteJerarquico(
         clauses.append("t.idCuenta = :idCuenta")
         params["idCuenta"] = idCuenta
     if estrategia:
-        if estrategia.upper() in ["RIDER", "CART", "CART ATALAIA", "RIDER ATALAIA"]:
-            clauses.append("(t.strategy = 'RIDER' OR t.strategy LIKE '%CART%')")
+        est_up = estrategia.strip().upper()
+        if est_up in ["RIDER", "CART", "CART ATALAIA", "RIDER ATALAIA"]:
+            clauses.append("(UPPER(t.strategy) = 'RIDER' OR UPPER(t.strategy) LIKE '%CART%')")
+        elif est_up in ["RATIO", "RATIOS", "RATIO ATALAIA"]:
+            clauses.append("UPPER(t.strategy) LIKE '%RATIO%'")
+        elif est_up in ["SNIPER", "SNIPER ATALAIA"]:
+            clauses.append("UPPER(t.strategy) LIKE '%SNIPER%'")
+        elif est_up in ["BREAKOUT", "BREAKOUTNY", "BREAKOUT ATALAIA"]:
+            clauses.append("UPPER(t.strategy) LIKE '%BREAKOUT%'")
+        elif est_up in ["SILVERBULLET", "SILVER BULLET", "SILVER_BULLET", "SILVER BULLET ATALAIA"]:
+            clauses.append("(UPPER(t.strategy) = 'SILVERBULLET' OR UPPER(t.strategy) LIKE '%SILVER%BULLET%')")
+        elif est_up in ["QTREND", "Q-TREND", "QTREND ATALAIA"]:
+            clauses.append("(UPPER(t.strategy) LIKE '%QTREND%' OR UPPER(t.strategy) LIKE '%Q-TREND%')")
+        elif est_up in ["ICHIMOKU", "ICHIMOKU ATALAIA"]:
+            clauses.append("UPPER(t.strategy) LIKE '%ICHIMOKU%'")
         else:
             clauses.append("t.strategy = :estrategia")
             params["estrategia"] = estrategia
@@ -10608,12 +10621,150 @@ def updateUserBreakoutBeTsl(payload: UserBreakoutBeTslUpdate, db: Session = Depe
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _enrich_single_strategy_open_trades(db: Session, idCuenta: int, rows, fallback_px: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Calcula precio actual en vivo, PnL flotante, pips y avance % hacia TP/SL para trades OPEN."""
+    if not rows:
+        return []
+    excent_positions = get_excent_positions_map(idCuenta, db)
+    sym_meta_cache: Dict[str, tuple] = {}
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        sym = str(r.get("symbol") or r.get("setup") or "").strip()
+        clean = sym.replace("/", "").upper()
+        if clean not in sym_meta_cache:
+            row_s = db.execute(text("SELECT pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+            pip_sz = float(row_s[0]) if row_s and row_s[0] is not None and float(row_s[0]) > 0 else (0.01 if "JPY" in sym else 0.0001)
+            p_off = float(row_s[1]) if row_s and len(row_s) > 1 and row_s[1] is not None else 0.0
+            sym_meta_cache[clean] = (pip_sz, p_off)
+        pip_size, p_offset = sym_meta_cache[clean]
+
+        d_str = str(r.get("direction") or "LARGO").upper()
+        is_long = ("LARG" in d_str or "BUY" in d_str)
+        ep = float(r.get("entryPrice") or fallback_px or 0.0)
+        sl = float(r["stopLoss"]) if r.get("stopLoss") is not None else None
+        tp = float(r["takeProfit"]) if r.get("takeProfit") is not None else None
+        sz = float(r.get("size") or 0.0)
+        mg = float(r.get("margin_used") or 0.0)
+        ticket = str(r.get("ticketId") or "").strip()
+
+        ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
+        if ex_pos:
+            cur_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else float(fallback_px or ep or 1.0)
+            live_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
+            live_pips = round(((cur_px - ep) if is_long else (ep - cur_px)) / pip_size, 1) if pip_size > 0 else 0.0
+            if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
+                mg = float(ex_pos["marginRequired"])
+        else:
+            mt5_px = get_live_price_from_mt5(sym, direction=d_str)
+            if mt5_px is not None and float(mt5_px) > 0:
+                cur_px = float(mt5_px) + p_offset
+            elif fallback_px is not None and float(fallback_px) > 0:
+                cur_px = float(fallback_px)
+            else:
+                row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                cur_px = (float(row_c[0]) + p_offset) if (row_c and row_c[0]) else float(ep or 1.0)
+            live_pnl, live_pips, _, _ = calculate_unrealized_pnl(
+                symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size
+            )
+            live_pnl = round(float(live_pnl or 0.0), 2)
+            live_pips = round(float(live_pips or 0.0), 1)
+
+        progress_pct = 0.0
+        if ep > 0:
+            diff_px = (cur_px - ep) if is_long else (ep - cur_px)
+            if diff_px >= 0 and tp is not None and abs(tp - ep) > 1e-9:
+                progress_pct = round(min(150.0, (diff_px / abs(tp - ep)) * 100.0), 1)
+            elif diff_px < 0 and sl is not None and abs(ep - sl) > 1e-9:
+                progress_pct = round(max(-150.0, (diff_px / abs(ep - sl)) * 100.0), 1)
+
+        dt_v = r.get("openTime") or r.get("candleTime")
+        out.append({
+            "idTrade": r["idTrade"],
+            "symbol": sym,
+            "direction": d_str,
+            "isLong": is_long,
+            "size": sz,
+            "entryPrice": ep,
+            "currentPrice": round(cur_px, 5),
+            "stopLoss": sl,
+            "takeProfit": tp,
+            "isBreakEven": bool(r.get("isBreakEven", 0)),
+            "margin": round(mg, 2),
+            "pnl": live_pnl,
+            "pips": live_pips,
+            "progressPct": progress_pct,
+            "ticketId": ticket,
+            "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or "")
+        })
+    return out
+
+
+async def _execute_manual_strategy_close(
+    db: Session, idCuenta: int, strategy_name: str, where_strategy_sql: str, payload: Dict[str, Any]
+) -> Dict[str, Any]:
+    from backend.services.trade_executor import execute_single_asset_close
+    symbol = unquote(unquote(str((payload or {}).get("symbol") or ""))).strip()
+    idTrade = (payload or {}).get("idTrade")
+    if idTrade:
+        rows = db.execute(text("""
+            SELECT * FROM trades
+            WHERE idCuenta = :idc AND idTrade = :idt AND status = 'OPEN'
+        """), {"idc": idCuenta, "idt": int(idTrade)}).mappings().fetchall()
+    elif symbol:
+        rows = db.execute(text(f"""
+            SELECT * FROM trades
+            WHERE idCuenta = :idc AND status = 'OPEN' AND ({where_strategy_sql})
+              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
+            ORDER BY idTrade ASC
+        """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+    else:
+        rows = db.execute(text(f"""
+            SELECT * FROM trades
+            WHERE idCuenta = :idc AND status = 'OPEN' AND ({where_strategy_sql})
+            ORDER BY idTrade ASC
+        """), {"idc": idCuenta}).mappings().fetchall()
+
+    if not rows:
+        return {"status": "ok", "closed": 0, "message": f"No hay posiciones abiertas de {strategy_name} para {symbol or 'esta cuenta'}"}
+
+    closed_count = 0
+    errors = []
+    for r in rows:
+        t_sym = str(r.get("symbol") or symbol)
+        d = str(r.get("direction") or "LARGO").upper()
+        px = get_live_price_from_mt5(t_sym, direction=d)
+        if not px or float(px) <= 0:
+            clean = t_sym.replace("/", "").upper()
+            row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+            px = float(row_c[0]) if row_c and row_c[0] else float(r.get("entryPrice") or 0.0)
+        res = await asyncio.to_thread(
+            execute_single_asset_close,
+            dbSession=db,
+            idCuenta=idCuenta,
+            tradeRow=dict(r),
+            strategy=strategy_name,
+            exitPrice=float(px),
+            closeReason=f"Cierre Manual de Emergencia {strategy_name}"
+        )
+        if isinstance(res, dict) and res.get("success"):
+            closed_count += 1
+        else:
+            errors.append(str(res.get("error") if isinstance(res, dict) else res))
+
+    _invalidate_analysis_cache(strategy_name)
+    if closed_count == 0 and errors:
+        return {"status": "error", "closed": 0, "message": f"No se pudo cerrar {strategy_name}: {'; '.join(errors)}"}
+    return {
+        "status": "success",
+        "closed": closed_count,
+        "message": f"Cierre {strategy_name} ejecutado: {closed_count} posición(es) cerradas" + (f" (Avisos: {'; '.join(errors)})" if errors else "")
+    }
+
+
 @router.get("/trades/active-summary-breakout/{idCuenta}")
 def getActiveBreakoutTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
-    """
-    Obtiene las posiciones activas en trades para la estrategia BREAKOUT en la cuenta.
-    """
-    sql = text("""
+    """Obtiene las posiciones activas en trades para la estrategia BREAKOUT en la cuenta con PnL en vivo."""
+    rows = db.execute(text("""
         SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
                openTime, size, entryPrice, stopLoss, takeProfit, isBreakEven,
                margin_used, pnl, intervalo, candleTime, status, ticketId
@@ -10622,168 +10773,25 @@ def getActiveBreakoutTradesSummary(idCuenta: int, db: Session = Depends(get_db))
           AND status = 'OPEN'
           AND strategy IN ('BREAKOUT', 'BreakoutNY')
         ORDER BY symbol, openTime ASC, idTrade ASC
-    """)
-    rows = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
-    if not rows:
-        return []
-
-    excent_positions = get_excent_positions_map(idCuenta, db)
-
-    by_symbol = {}
-    for r in rows:
-        sym = r["symbol"] or r["setup"] or "BREAKOUT"
-        by_symbol.setdefault(sym, []).append(r)
-
-    results = []
-    for sym, t_list in by_symbol.items():
-        clean = sym.replace("/", "").upper()
-        row_s = db.execute(text("SELECT quote_currency, pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
-        pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
-        p_offset = float(row_s[2]) if row_s and len(row_s) > 2 and row_s[2] is not None else 0.0
-
-        tot_margin = 0.0
-        tot_pnl = 0.0
-        tot_size = 0.0
-        w_entry = 0.0
-        open_dates = []
-        dir_str = ""
-        trade_items = []
-        last_px = None
-
-        for t in t_list:
-            sz = float(t["size"] or 0.0)
-            ep = float(t["entryPrice"] or 0.0)
-            mg = float(t["margin_used"] or 0.0)
-            d_str = str(t["direction"] or "LARGO").upper()
-            dir_str = d_str
-
-            ticket = str(t.get("ticketId") or "").strip()
-            ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
-
-            if ex_pos:
-                cur_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else float(ep or 1.0)
-                item_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
-                if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
-                    mg = float(ex_pos["marginRequired"])
-            else:
-                live_px = get_live_price_from_mt5(sym, direction=d_str)
-                if live_px is not None:
-                    cur_px = float(live_px)
-                else:
-                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
-                    cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
-                if p_offset != 0.0:
-                    cur_px = cur_px + p_offset
-
-                item_pnl, _, _, _ = calculate_unrealized_pnl(
-                    symbol=sym,
-                    direction=d_str,
-                    entry_price=ep,
-                    current_price=cur_px,
-                    size=sz,
-                    pip_size=pip_size
-                )
-                item_pnl = round(float(item_pnl or 0.0), 2)
-
-            last_px = cur_px
-            tot_size += sz
-            tot_margin += mg
-            tot_pnl += item_pnl
-            w_entry += (ep * sz)
-            if t["openTime"]:
-                open_dates.append(t["openTime"])
-
-            trade_items.append({
-                "idTrade": t["idTrade"],
-                "ticketId": ticket,
-                "direction": d_str,
-                "size": sz,
-                "entryPrice": ep,
-                "currentPrice": cur_px,
-                "stopLoss": float(t["stopLoss"]) if t.get("stopLoss") is not None else None,
-                "takeProfit": float(t["takeProfit"]) if t.get("takeProfit") is not None else None,
-                "pnl": item_pnl,
-                "margin": mg,
-                "openTime": str(t["openTime"] or "")
-            })
-
-        avg_entry = round(w_entry / tot_size, 5) if tot_size > 0 else 0.0
-        earliest_open = min(open_dates) if open_dates else ""
-        first_open_str = str(earliest_open).split(".")[0] if earliest_open else ""
-
-        results.append({
-            "idTrade": t_list[0]["idTrade"],
-            "idCuenta": idCuenta,
-            "strategy": "BREAKOUT",
-            "symbol": sym,
-            "direction": dir_str,
-            "size": round(tot_size, 2),
-            "entryPrice": avg_entry,
-            "currentPrice": last_px,
-            "margin": round(tot_margin, 2),
-            "pnl": round(tot_pnl, 2),
-            "openTime": first_open_str,
-            "tradesCount": len(t_list),
-            "trades": trade_items
-        })
-    return results
+    """), {"idc": idCuenta}).mappings().fetchall()
+    return _enrich_single_strategy_open_trades(db, idCuenta, rows)
 
 
 @router.post("/trades/close-breakout/{idCuenta}")
 async def manual_close_breakout(
     idCuenta: int,
-    payload: Dict[str, Any],
+    payload: Dict[str, Any] = {},
     db: Session = Depends(get_db)
 ):
-    """
-    Cierre manual de emergencia para posiciones de la estrategia BREAKOUT.
-    """
+    """Cierre manual de emergencia para posiciones de la estrategia BREAKOUT."""
     try:
-        from backend.services.trade_executor import execute_single_asset_close
-        symbol = str(payload.get("symbol") or "").strip()
-        if not symbol:
-            raise HTTPException(status_code=400, detail="Falta el símbolo para cerrar la posición de BREAKOUT")
-
-        sql = text("""
-            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
-            FROM trades
-            WHERE idCuenta = :idc
-              AND status = 'OPEN'
-              AND strategy IN ('BREAKOUT', 'BreakoutNY')
-              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
-        """)
-        rows = db.execute(sql, {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
-        if not rows:
-            return {"status": "ok", "message": f"No hay posiciones abiertas de BREAKOUT para {symbol}"}
-
-        closed_count = 0
-        for r in rows:
-            trade_id = r["idTrade"]
-            direction = str(r["direction"] or "LARGO").upper()
-            close_dir = "SELL" if "LARG" in direction or "BUY" in direction else "BUY"
-            size = float(r["size"] or 0.0)
-            ticket = r["ticketId"]
-            success = await asyncio.to_thread(
-                execute_single_asset_close,
-                idCuenta=idCuenta,
-                symbol=symbol,
-                direction=close_dir,
-                size=size,
-                ticketId=ticket,
-                tradeId=trade_id,
-                strategy="BREAKOUT"
-            )
-            if success:
-                closed_count += 1
-
-        return {
-            "status": "success",
-            "message": f"Cierre ejecutado: {closed_count} sub-orden(es) cerradas para {symbol}"
-        }
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "BREAKOUT", "strategy IN ('BREAKOUT', 'BreakoutNY')", payload
+        )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error cerrando posición BREAKOUT para {symbol}: {e}", exc_info=True)
+        logger.error(f"Error cerrando posición BREAKOUT cuenta #{idCuenta}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -11010,34 +11018,9 @@ async def getBreakoutAnalysis(
             """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
 
         if openTradeRows:
-            for row in openTradeRows:
-                rDir = str(row["direction"] or "LARGO").upper()
-                rIsLong = "LARG" in rDir or "BUY" in rDir
-                rEntryPx = float(row["entryPrice"] or currentPx)
-                rSl = float(row["stopLoss"]) if row.get("stopLoss") is not None else None
-                rTp = float(row["takeProfit"]) if row.get("takeProfit") is not None else None
-                rIsBe = bool(row.get("isBreakEven", 0))
-                rSize = float(row["size"] or 0.0)
-                rMargin = float(row["margin_used"] or 0.0)
-                dt_val = row["openTime"] or row["candleTime"]
-
-                activeTradesList.append({
-                    "idTrade": row["idTrade"],
-                    "symbol": symbol,
-                    "direction": rDir,
-                    "isLong": rIsLong,
-                    "entryPrice": rEntryPx,
-                    "currentPrice": currentPx,
-                    "stopLoss": rSl,
-                    "takeProfit": rTp,
-                    "isBreakEven": rIsBe,
-                    "size": rSize,
-                    "margin": rMargin,
-                    "pnl": round(float(row.get("pnl") or 0.0), 2),
-                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
-                    "ticketId": str(row.get("ticketId") or "")
-                })
-            activeTrade = activeTradesList[0]
+            activeTradesList = _enrich_single_strategy_open_trades(db, idCuenta, openTradeRows, fallback_px=currentPx)
+            if activeTradesList:
+                activeTrade = activeTradesList[0]
 
         return {
             "status": "success",
@@ -11426,7 +11409,7 @@ def updateUserSilverBulletBeTsl(payload: UserSilverBulletBeTslUpdate, db: Sessio
 
 @router.get("/trades/active-summary-silverbullet/{idCuenta}")
 def getActiveSilverBulletTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
-    sql = text("""
+    rows = db.execute(text("""
         SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
                openTime, size, entryPrice, stopLoss, takeProfit, isBreakEven,
                margin_used, pnl, intervalo, candleTime, status, ticketId
@@ -11435,139 +11418,20 @@ def getActiveSilverBulletTradesSummary(idCuenta: int, db: Session = Depends(get_
           AND status = 'OPEN'
           AND (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
         ORDER BY symbol, openTime ASC, idTrade ASC
-    """)
-    rows = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
-    if not rows:
-        return []
-
-    excent_positions = get_excent_positions_map(idCuenta, db)
-    by_symbol = {}
-    for r in rows:
-        sym = r["symbol"] or r["setup"] or "SILVERBULLET"
-        by_symbol.setdefault(sym, []).append(r)
-
-    results = []
-    for sym, t_list in by_symbol.items():
-        clean = sym.replace("/", "").upper()
-        row_s = db.execute(text("SELECT quote_currency, pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
-        pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
-        p_offset = float(row_s[2]) if row_s and len(row_s) > 2 and row_s[2] is not None else 0.0
-
-        tot_margin = tot_pnl = tot_size = w_entry = 0.0
-        open_dates = []
-        dir_str = ""
-        trade_items = []
-        last_px = None
-
-        for t in t_list:
-            sz = float(t["size"] or 0.0)
-            ep = float(t["entryPrice"] or 0.0)
-            mg = float(t["margin_used"] or 0.0)
-            d_str = str(t["direction"] or "LARGO").upper()
-            dir_str = d_str
-            ticket = str(t.get("ticketId") or "").strip()
-            ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
-
-            if ex_pos:
-                cur_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else float(ep or 1.0)
-                item_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
-                if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
-                    mg = float(ex_pos["marginRequired"])
-            else:
-                live_px = get_live_price_from_mt5(sym, direction=d_str)
-                if live_px is not None:
-                    cur_px = float(live_px)
-                else:
-                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
-                    cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
-                if p_offset != 0.0:
-                    cur_px = cur_px + p_offset
-                item_pnl, _, _, _ = calculate_unrealized_pnl(symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size)
-                item_pnl = round(float(item_pnl or 0.0), 2)
-
-            last_px = cur_px
-            tot_size += sz
-            tot_margin += mg
-            tot_pnl += item_pnl
-            w_entry += (ep * sz)
-            if t["openTime"]:
-                open_dates.append(t["openTime"])
-
-            trade_items.append({
-                "idTrade": t["idTrade"],
-                "ticketId": ticket,
-                "direction": d_str,
-                "size": sz,
-                "entryPrice": ep,
-                "currentPrice": cur_px,
-                "stopLoss": float(t["stopLoss"]) if t.get("stopLoss") is not None else None,
-                "takeProfit": float(t["takeProfit"]) if t.get("takeProfit") is not None else None,
-                "pnl": item_pnl,
-                "margin": mg,
-                "openTime": str(t["openTime"] or "")
-            })
-
-        avg_entry = round(w_entry / tot_size, 5) if tot_size > 0 else 0.0
-        earliest_open = min(open_dates) if open_dates else ""
-        results.append({
-            "idTrade": t_list[0]["idTrade"],
-            "idCuenta": idCuenta,
-            "strategy": "SILVERBULLET",
-            "symbol": sym,
-            "direction": dir_str,
-            "size": round(tot_size, 2),
-            "entryPrice": avg_entry,
-            "currentPrice": last_px,
-            "margin": round(tot_margin, 2),
-            "pnl": round(tot_pnl, 2),
-            "openTime": str(earliest_open).split(".")[0] if earliest_open else "",
-            "tradesCount": len(t_list),
-            "trades": trade_items
-        })
-    return results
+    """), {"idc": idCuenta}).mappings().fetchall()
+    return _enrich_single_strategy_open_trades(db, idCuenta, rows)
 
 
 @router.post("/trades/close-silverbullet/{idCuenta}")
 async def manual_close_silverbullet(
     idCuenta: int,
-    payload: Dict[str, Any],
+    payload: Dict[str, Any] = {},
     db: Session = Depends(get_db)
 ):
     try:
-        from backend.services.trade_executor import execute_single_asset_close
-        symbol = str(payload.get("symbol") or "").strip()
-        if not symbol:
-            raise HTTPException(status_code=400, detail="Falta el símbolo para cerrar posición SILVER BULLET")
-
-        sql = text("""
-            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
-            FROM trades
-            WHERE idCuenta = :idc
-              AND status = 'OPEN'
-              AND (UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%')
-              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
-        """)
-        rows = db.execute(sql, {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
-        if not rows:
-            return {"status": "ok", "message": f"No hay posiciones abiertas de SILVER BULLET para {symbol}"}
-
-        closed_count = 0
-        for r in rows:
-            direction = str(r["direction"] or "LARGO").upper()
-            close_dir = "SELL" if "LARG" in direction or "BUY" in direction else "BUY"
-            success = await asyncio.to_thread(
-                execute_single_asset_close,
-                idCuenta=idCuenta,
-                symbol=symbol,
-                direction=close_dir,
-                size=float(r["size"] or 0.0),
-                ticketId=r["ticketId"],
-                tradeId=r["idTrade"],
-                strategy="SILVERBULLET"
-            )
-            if success:
-                closed_count += 1
-        return {"status": "success", "message": f"Cierre ejecutado: {closed_count} posición(es) SILVER BULLET cerradas para {symbol}"}
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "SILVERBULLET", "UPPER(strategy) LIKE '%%SILVER%%' OR UPPER(strategy) LIKE '%%BULLET%%'", payload
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -11747,25 +11611,7 @@ async def getSilverBulletAnalysis(
                   AND status = 'OPEN'
                 ORDER BY idTrade ASC
             """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
-            for row in openTradeRows:
-                rDir = str(row["direction"] or "LARGO").upper()
-                dt_val = row["openTime"] or row["candleTime"]
-                activeTradesList.append({
-                    "idTrade": row["idTrade"],
-                    "symbol": symbol,
-                    "direction": rDir,
-                    "isLong": ("LARG" in rDir or "BUY" in rDir),
-                    "entryPrice": float(row["entryPrice"] or currentPx),
-                    "currentPrice": currentPx,
-                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
-                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
-                    "isBreakEven": bool(row.get("isBreakEven", 0)),
-                    "size": float(row["size"] or 0.0),
-                    "margin": float(row["margin_used"] or 0.0),
-                    "pnl": round(float(row.get("pnl") or 0.0), 2),
-                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
-                    "ticketId": str(row.get("ticketId") or "")
-                })
+            activeTradesList = _enrich_single_strategy_open_trades(db, idCuenta, openTradeRows, fallback_px=currentPx)
             if activeTradesList:
                 activeTrade = activeTradesList[0]
 
@@ -12113,53 +11959,141 @@ def getActiveQTrendTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
     rows = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
     if not rows:
         return []
-    return [
-        {
+
+    excent_positions = get_excent_positions_map(idCuenta, db)
+    results = []
+    for r in rows:
+        sym = str(r["symbol"] or r["setup"] or "").strip()
+        clean = sym.replace("/", "").upper()
+        d_str = str(r["direction"] or "LARGO").upper()
+        is_long = ("LARG" in d_str or "BUY" in d_str)
+        sz = float(r["size"] or 0.0)
+        ep = float(r["entryPrice"] or 0.0)
+        sl = float(r["stopLoss"]) if r.get("stopLoss") is not None else None
+        tp = float(r["takeProfit"]) if r.get("takeProfit") is not None else None
+        mg = float(r["margin_used"] or 0.0)
+        ticket = str(r.get("ticketId") or "").strip()
+
+        row_s = db.execute(text("SELECT pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
+        pip_size = float(row_s[0]) if row_s and row_s[0] is not None and float(row_s[0]) > 0 else (0.01 if "JPY" in sym else 0.0001)
+        p_offset = float(row_s[1]) if row_s and len(row_s) > 1 and row_s[1] is not None else 0.0
+
+        ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
+        if ex_pos:
+            cur_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else float(ep or 1.0)
+            item_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
+            pips_val = round(((cur_px - ep) if is_long else (ep - cur_px)) / pip_size, 1) if pip_size > 0 else 0.0
+            if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
+                mg = float(ex_pos["marginRequired"])
+        else:
+            live_px = get_live_price_from_mt5(sym, direction=d_str)
+            if live_px is not None and float(live_px) > 0:
+                cur_px = float(live_px)
+            else:
+                row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
+            if p_offset != 0.0:
+                cur_px = cur_px + p_offset
+            item_pnl, pips_val, _, _ = calculate_unrealized_pnl(
+                symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size
+            )
+            item_pnl = round(float(item_pnl or 0.0), 2)
+            pips_val = round(float(pips_val or 0.0), 1)
+
+        progress_pct = 0.0
+        if ep > 0:
+            diff_px = (cur_px - ep) if is_long else (ep - cur_px)
+            if diff_px >= 0 and tp is not None and abs(tp - ep) > 1e-9:
+                progress_pct = round(min(150.0, (diff_px / abs(tp - ep)) * 100.0), 1)
+            elif diff_px < 0 and sl is not None and abs(ep - sl) > 1e-9:
+                progress_pct = round(max(-150.0, (diff_px / abs(ep - sl)) * 100.0), 1)
+
+        dt_v = r.get("openTime") or r.get("candleTime")
+        results.append({
             "idTrade": r["idTrade"],
-            "symbol": r["symbol"] or r["setup"],
-            "direction": str(r["direction"] or "LARGO").upper(),
-            "size": float(r["size"] or 0.0),
-            "entryPrice": float(r["entryPrice"] or 0.0),
-            "stopLoss": float(r["stopLoss"]) if r.get("stopLoss") is not None else None,
-            "takeProfit": float(r["takeProfit"]) if r.get("takeProfit") is not None else None,
-            "pnl": round(float(r.get("pnl") or 0.0), 2),
-            "openTime": str(r["openTime"] or "")
-        }
-        for r in rows
-    ]
+            "symbol": sym,
+            "direction": d_str,
+            "isLong": is_long,
+            "size": sz,
+            "entryPrice": ep,
+            "currentPrice": round(cur_px, 5),
+            "stopLoss": sl,
+            "takeProfit": tp,
+            "isBreakEven": bool(r.get("isBreakEven", 0)),
+            "margin": round(mg, 2),
+            "pnl": item_pnl,
+            "pips": pips_val,
+            "progressPct": progress_pct,
+            "ticketId": ticket,
+            "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or "")
+        })
+    return results
 
 
 @router.post("/trades/close-qtrend/{idCuenta}")
-async def manual_close_qtrend(idCuenta: int, payload: Dict[str, Any], db: Session = Depends(get_db)):
+async def manual_close_qtrend(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
     try:
         from backend.services.trade_executor import execute_single_asset_close
-        symbol = str(payload.get("symbol") or "").strip()
-        if not symbol:
-            raise HTTPException(status_code=400, detail="Falta el símbolo para cerrar posición QTREND")
-        rows = db.execute(text("""
-            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
-            FROM trades
-            WHERE idCuenta = :idc AND status = 'OPEN' AND UPPER(strategy) LIKE '%%QTREND%%'
-              AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
-        """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        symbol = unquote(unquote(str(payload.get("symbol") or ""))).strip()
+        idTrade = payload.get("idTrade")
+        if idTrade:
+            rows = db.execute(text("""
+                SELECT * FROM trades
+                WHERE idCuenta = :idc AND idTrade = :idt AND status = 'OPEN'
+            """), {"idc": idCuenta, "idt": int(idTrade)}).mappings().fetchall()
+        elif symbol:
+            rows = db.execute(text("""
+                SELECT * FROM trades
+                WHERE idCuenta = :idc AND status = 'OPEN' AND UPPER(strategy) LIKE '%%QTREND%%'
+                  AND (UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) OR setup = :sym)
+                ORDER BY idTrade ASC
+            """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        else:
+            rows = db.execute(text("""
+                SELECT * FROM trades
+                WHERE idCuenta = :idc AND status = 'OPEN' AND UPPER(strategy) LIKE '%%QTREND%%'
+                ORDER BY idTrade ASC
+            """), {"idc": idCuenta}).mappings().fetchall()
+
         if not rows:
-            return {"status": "ok", "message": f"No hay posiciones abiertas de QTREND para {symbol}"}
+            return {"status": "ok", "closed": 0, "message": f"No hay posiciones abiertas de QTREND para {symbol or 'esta cuenta'}"}
+
         closed_count = 0
+        errors = []
         for r in rows:
-            d = str(r["direction"] or "LARGO").upper()
-            close_dir = "SELL" if "LARG" in d or "BUY" in d else "BUY"
-            ok = await asyncio.to_thread(
+            t_sym = str(r.get("symbol") or symbol)
+            d = str(r.get("direction") or "LARGO").upper()
+            px = get_live_price_from_mt5(t_sym, direction=d)
+            if not px or float(px) <= 0:
+                clean = t_sym.replace("/", "").upper()
+                row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                px = float(row_c[0]) if row_c and row_c[0] else float(r.get("entryPrice") or 0.0)
+            res = await asyncio.to_thread(
                 execute_single_asset_close,
-                idCuenta=idCuenta, symbol=symbol, direction=close_dir,
-                size=float(r["size"] or 0.0), ticketId=r["ticketId"],
-                tradeId=r["idTrade"], strategy="QTREND"
+                dbSession=db,
+                idCuenta=idCuenta,
+                tradeRow=dict(r),
+                strategy="QTREND",
+                exitPrice=float(px),
+                closeReason="Cierre Manual de Emergencia QTREND"
             )
-            if ok:
+            if isinstance(res, dict) and res.get("success"):
                 closed_count += 1
-        return {"status": "success", "message": f"Cierre QTREND ejecutado: {closed_count} posición(es) cerradas"}
+            else:
+                errors.append(str(res.get("error") if isinstance(res, dict) else res))
+
+        _invalidate_analysis_cache("QTREND")
+        if closed_count == 0 and errors:
+            return {"status": "error", "closed": 0, "message": f"No se pudo cerrar QTREND: {'; '.join(errors)}"}
+        return {
+            "status": "success",
+            "closed": closed_count,
+            "message": f"Cierre QTREND ejecutado: {closed_count} posición(es) cerradas" + (f" (Avisos: {'; '.join(errors)})" if errors else "")
+        }
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"Error en manual_close_qtrend cuenta #{idCuenta}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -12284,14 +12218,15 @@ async def getQTrendAnalysis(
                 initialCapital=accountCap, riskPct=allocPct
             )
 
-            df_live = df.tail(360)
+            liveLen = min(360, len(df))
+            df_live = df.tail(liveLen)
             historyList = []
             localTz = pytz.timezone("America/Mexico_City")
             ind = calcResult.get("indicators", {})
-            emaFList = ind.get("emaFast", [])
-            emaSList = ind.get("emaSlow", [])
-            stTrList = ind.get("stTrail", [])
-            stDirList = ind.get("stTrend", [])
+            emaFList = (ind.get("emaFast", []) or [])[-liveLen:]
+            emaSList = (ind.get("emaSlow", []) or [])[-liveLen:]
+            stTrList = (ind.get("stTrail", []) or [])[-liveLen:]
+            stDirList = (ind.get("stTrend", []) or [])[-liveLen:]
 
             for pos_i, (idx, row) in enumerate(df_live.iterrows()):
                 ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
@@ -12314,7 +12249,8 @@ async def getQTrendAnalysis(
                     "stTrail": stTrList[pos_i] if pos_i < len(stTrList) else None,
                     "stTrend": stDirList[pos_i] if pos_i < len(stDirList) else 1
                 })
-            currentPx = float(df["close"].iloc[-1])
+            patched_px = _patch_last_candle_with_live_tick(historyList, symbol)
+            currentPx = float(patched_px) if (patched_px and patched_px > 0) else float(df["close"].iloc[-1])
             totalBarsCached = len(df)
             _store_analysis_cache(cache_key, {
                 "accountCap": accountCap, "allocPct": allocPct, "multRiesgoVal": multRiesgoVal,
@@ -12335,27 +12271,66 @@ async def getQTrendAnalysis(
                   AND status = 'OPEN'
                 ORDER BY idTrade ASC
             """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
-            for row in openTradeRows:
-                rDir = str(row["direction"] or "LARGO").upper()
-                dt_val = row["openTime"] or row["candleTime"]
-                activeTradesList.append({
-                    "idTrade": row["idTrade"],
-                    "symbol": symbol,
-                    "direction": rDir,
-                    "isLong": ("LARG" in rDir or "BUY" in rDir),
-                    "entryPrice": float(row["entryPrice"] or currentPx),
-                    "currentPrice": currentPx,
-                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
-                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
-                    "isBreakEven": bool(row.get("isBreakEven", 0)),
-                    "size": float(row["size"] or 0.0),
-                    "margin": float(row["margin_used"] or 0.0),
-                    "pnl": round(float(row.get("pnl") or 0.0), 2),
-                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
-                    "ticketId": str(row.get("ticketId") or "")
-                })
-            if activeTradesList:
-                activeTrade = activeTradesList[0]
+            if openTradeRows:
+                clean_sym = symbol.replace("/", "").upper()
+                row_s = db.execute(text("SELECT pip, priceOffset FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean_sym}).fetchone()
+                pip_size = float(row_s[0]) if row_s and row_s[0] is not None and float(row_s[0]) > 0 else (0.01 if "JPY" in symbol else 0.0001)
+                p_offset = float(row_s[1]) if row_s and len(row_s) > 1 and row_s[1] is not None else 0.0
+                excent_positions = get_excent_positions_map(idCuenta, db)
+
+                for row in openTradeRows:
+                    rDir = str(row["direction"] or "LARGO").upper()
+                    is_long = ("LARG" in rDir or "BUY" in rDir)
+                    ep = float(row["entryPrice"] or currentPx)
+                    sl_v = float(row["stopLoss"]) if row.get("stopLoss") is not None else None
+                    tp_v = float(row["takeProfit"]) if row.get("takeProfit") is not None else None
+                    sz = float(row["size"] or 0.0)
+                    mg = float(row["margin_used"] or 0.0)
+                    ticket = str(row.get("ticketId") or "").strip()
+                    ex_pos = excent_positions.get(ticket) if (excent_positions and ticket) else None
+
+                    if ex_pos:
+                        live_px = float(ex_pos["currentPrice"]) if ex_pos.get("currentPrice") else currentPx
+                        live_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
+                        live_pips = round(((live_px - ep) if is_long else (ep - live_px)) / pip_size, 1) if pip_size > 0 else 0.0
+                    else:
+                        mt5_px = get_live_price_from_mt5(symbol, direction=rDir)
+                        live_px = (float(mt5_px) + p_offset) if (mt5_px is not None and float(mt5_px) > 0) else currentPx
+                        live_pnl, live_pips, _, _ = calculate_unrealized_pnl(
+                            symbol=symbol, direction=rDir, entry_price=ep, current_price=live_px, size=sz, pip_size=pip_size
+                        )
+                        live_pnl = round(float(live_pnl or 0.0), 2)
+                        live_pips = round(float(live_pips or 0.0), 1)
+
+                    progress_pct = 0.0
+                    if ep > 0:
+                        diff_px = (live_px - ep) if is_long else (ep - live_px)
+                        if diff_px >= 0 and tp_v is not None and abs(tp_v - ep) > 1e-9:
+                            progress_pct = round(min(150.0, (diff_px / abs(tp_v - ep)) * 100.0), 1)
+                        elif diff_px < 0 and sl_v is not None and abs(ep - sl_v) > 1e-9:
+                            progress_pct = round(max(-150.0, (diff_px / abs(ep - sl_v)) * 100.0), 1)
+
+                    dt_val = row["openTime"] or row["candleTime"]
+                    activeTradesList.append({
+                        "idTrade": row["idTrade"],
+                        "symbol": symbol,
+                        "direction": rDir,
+                        "isLong": is_long,
+                        "entryPrice": ep,
+                        "currentPrice": round(live_px, 5),
+                        "stopLoss": sl_v,
+                        "takeProfit": tp_v,
+                        "isBreakEven": bool(row.get("isBreakEven", 0)),
+                        "size": sz,
+                        "margin": round(mg, 2),
+                        "pnl": live_pnl,
+                        "pips": live_pips,
+                        "progressPct": progress_pct,
+                        "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
+                        "ticketId": ticket
+                    })
+                if activeTradesList:
+                    activeTrade = activeTradesList[0]
 
         return {
             "status": "success",
@@ -12689,54 +12664,28 @@ def updateUserIchimokuOperar(payload: UserIchimokuOperarUpdate, db: Session = De
 def getActiveSummaryIchimoku(idCuenta: int, db: Session = Depends(get_db)):
     try:
         rows = db.execute(text("""
-            SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit,
-                   isBreakEven, margin_used, pnl, openTime, candleTime, ticketId
+            SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
+                   openTime, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                   margin_used, pnl, intervalo, candleTime, status, ticketId
             FROM trades
             WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND status = 'OPEN'
-            ORDER BY idTrade ASC
+            ORDER BY symbol, openTime ASC, idTrade ASC
         """), {"idc": idCuenta}).mappings().fetchall()
-        out = []
-        for r in rows:
-            sym = str(r["symbol"] or "")
-            cur_px = get_live_price_from_mt5(sym, direction=str(r["direction"] or "LARGO")) or float(r["entryPrice"] or 0.0)
-            dt_v = r["openTime"] or r["candleTime"]
-            out.append({
-                "idTrade": r["idTrade"], "symbol": sym, "direction": str(r["direction"] or ""),
-                "size": float(r["size"] or 0.0), "entryPrice": float(r["entryPrice"] or 0.0),
-                "currentPrice": float(cur_px or 0.0),
-                "stopLoss": float(r["stopLoss"]) if r.get("stopLoss") is not None else None,
-                "takeProfit": float(r["takeProfit"]) if r.get("takeProfit") is not None else None,
-                "isBreakEven": bool(r.get("isBreakEven", 0)), "margin": float(r.get("margin_used") or 0.0),
-                "pnl": round(float(r.get("pnl") or 0.0), 2),
-                "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or ""),
-                "ticketId": str(r.get("ticketId") or "")
-            })
-        return {"status": "success", "count": len(out), "trades": out}
+        return _enrich_single_strategy_open_trades(db, idCuenta, rows)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/trades/close-ichimoku/{idCuenta}")
-def closeIchimokuManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+async def closeIchimokuManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
     try:
-        from backend.services.trade_executor import execute_single_asset_close
-        sym = unquote(unquote(str(payload.get("symbol") or ""))).strip()
-        idTrade = payload.get("idTrade")
-        if idTrade:
-            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND idTrade = :idt AND status = 'OPEN'"), {"idc": idCuenta, "idt": int(idTrade)}).mappings().fetchall()
-        elif sym:
-            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND (REPLACE(symbol,'/','') = REPLACE(:sym,'/','') OR setup = :sym) AND status = 'OPEN'"), {"idc": idCuenta, "sym": sym}).mappings().fetchall()
-        else:
-            rows = db.execute(text("SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%ICHIMOKU%%' AND status = 'OPEN'"), {"idc": idCuenta}).mappings().fetchall()
-        closed_n = 0
-        for tr in rows:
-            t_sym = str(tr["symbol"] or sym)
-            px = get_live_price_from_mt5(t_sym, direction=str(tr["direction"] or "LARGO")) or float(tr["entryPrice"] or 0.0)
-            res = execute_single_asset_close(dbSession=db, idCuenta=idCuenta, tradeRow=dict(tr), strategy="ICHIMOKU", exitPrice=px, closeReason="Cierre Manual Dashboard ICHIMOKU")
-            if res.get("success"):
-                closed_n += 1
-        return {"status": "success", "closed": closed_n, "message": f"{closed_n} operación(es) ICHIMOKU cerradas."}
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "ICHIMOKU", "UPPER(strategy) LIKE '%%ICHIMOKU%%'", payload
+        )
+    except HTTPException:
+        raise
     except Exception as e:
+        logger.error(f"Error cerrando ICHIMOKU cuenta #{idCuenta}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -12915,25 +12864,7 @@ async def getIchimokuAnalysis(
                   AND status = 'OPEN'
                 ORDER BY idTrade ASC
             """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
-            for row in openTradeRows:
-                rDir = str(row["direction"] or "LARGO").upper()
-                dt_val = row["openTime"] or row["candleTime"]
-                activeTradesList.append({
-                    "idTrade": row["idTrade"],
-                    "symbol": symbol,
-                    "direction": rDir,
-                    "isLong": ("LARG" in rDir or "BUY" in rDir),
-                    "entryPrice": float(row["entryPrice"] or currentPx),
-                    "currentPrice": currentPx,
-                    "stopLoss": float(row["stopLoss"]) if row.get("stopLoss") is not None else None,
-                    "takeProfit": float(row["takeProfit"]) if row.get("takeProfit") is not None else None,
-                    "isBreakEven": bool(row.get("isBreakEven", 0)),
-                    "size": float(row["size"] or 0.0),
-                    "margin": float(row["margin_used"] or 0.0),
-                    "pnl": round(float(row.get("pnl") or 0.0), 2),
-                    "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
-                    "ticketId": str(row.get("ticketId") or "")
-                })
+            activeTradesList = _enrich_single_strategy_open_trades(db, idCuenta, openTradeRows, fallback_px=currentPx)
             if activeTradesList:
                 activeTrade = activeTradesList[0]
 

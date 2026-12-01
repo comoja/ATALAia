@@ -11,6 +11,7 @@
     <h:inputHidden id="silverBulletWindowJsonData" value="#{dashboardBean.silverBulletWindowJson}" />
     <h:inputHidden id="silverBulletZoomJsonData" value="#{dashboardBean.silverBulletZoomJson}" />
     <h:inputHidden id="silverBulletActiveTradesJsonData" value="#{dashboardBean.silverBulletActiveTradesJson}" />
+    <h:inputHidden id="silverBulletActiveCycleSummaryJsonData" value="#{dashboardBean.silverBulletActiveCycleSummaryJson}" />
     <h:inputHidden id="silverBulletSignalsJsonData" value="#{dashboardBean.silverBulletSignalsJson}" />
     <h:inputHidden id="silverBulletRealTradesJsonData" value="#{dashboardBean.silverBulletRealTradesJson}" />
     <h:inputHidden id="silverBulletRealTradesEquityCurveJsonData" value="#{dashboardBean.silverBulletRealTradesEquityCurveJson}" />
@@ -19,13 +20,18 @@
     <p:poll id="silverBulletLivePoll" widgetVar="silverBulletLivePollWidget" interval="10" global="false"
         enabled="#{dashboardBean.activeStrategy eq 'SILVERBULLET'}" listener="#{dashboardBean.pollSilverBulletLive}"
         process="@this"
-        update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletRealTradesJsonData"
-        oncomplete="renderSilverBulletChart(true); if (typeof updateSilverBulletLiveTimestamp === 'function') updateSilverBulletLiveTimestamp();" />
+        update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletRealTradesJsonData"
+        oncomplete="renderSilverBulletChart(true); if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); if (typeof updateSilverBulletLiveTimestamp === 'function') updateSilverBulletLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshSilverBulletChart" actionListener="#{dashboardBean.analyzeSilverBulletPair}"
         process="@this" global="false"
-        update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge"
-        oncomplete="renderSilverBulletChart(false); if (typeof updateSilverBulletLiveTimestamp === 'function') updateSilverBulletLiveTimestamp();" />
+        update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge"
+        oncomplete="renderSilverBulletChart(false); if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); if (typeof updateSilverBulletLiveTimestamp === 'function') updateSilverBulletLiveTimestamp();" />
+
+    <p:remoteCommand name="rcCloseSilverBulletTrade" actionListener="#{dashboardBean.cerrarPosicionSilverBulletPorParam}"
+        process="@this"
+        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+        oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();" />
 
     <!-- ========================================================================= -->
     <!-- CONTENEDOR ESTRATEGIA 5: SILVER BULLET (SENTINEL ICT)                     -->
@@ -93,7 +99,9 @@
                         <p:accordionPanel id="silverBulletLeftAccordion" widgetVar="silverBulletLeftAccordionWidget"
                             multiple="false" activeIndex="#{dashboardBean.activeSilverBulletAccordionIndex}"
                             styleClass="aether-accordion" style="margin-top: 4px;">
-                            <p:ajax event="tabChange" listener="#{dashboardBean.onSilverBulletAccordionTabChange}" update="@this" />
+                            <p:ajax event="tabChange" listener="#{dashboardBean.onSilverBulletAccordionTabChange}"
+                                update="@this :aetherForm:silverBulletActiveCycleSummaryJsonData"
+                                oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions();" />
 
                             <!-- SUB-SECCIÓN 1: EMISORAS DE LA ESTRATEGIA SILVER BULLET -->
                             <p:tab id="tabUserSilverBullet">
@@ -171,11 +179,13 @@
                                         </span>
                                     </p:column>
                                     <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
-                                        <p:inputSwitch value="#{usb.operar}" disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle(usb)}"
-                                                process="@this"
-                                                update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion :aetherForm:growl" />
-                                        </p:inputSwitch>
+                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                            <p:inputSwitch value="#{usb.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle(usb)}"
+                                                    process="@this"
+                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
                                     </p:column>
                                 </p:dataTable>
                             </p:tab>
@@ -362,17 +372,23 @@
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS SILVER BULLET -->
                             <p:tab id="tabSbActivePositions" title="Posiciones Activas">
-                                <div style="display: flex; justify-content: flex-end; margin-bottom: 6px;">
-                                    <p:commandButton value="Cerrar de Emergencia" icon="pi pi-power-off"
-                                        actionListener="#{dashboardBean.cerrarPosicionSilverBullet(dashboardBean.selectedSilverBulletPair)}"
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
+                                    <span id="sbActiveCountBadge"
+                                        style="font-size: 0.78rem; font-weight: 800; color: #334155; background: rgba(71, 85, 105, 0.12); border: 1px solid #cbd5e1; padding: 2px 8px; border-radius: 999px;">
+                                        0 activas
+                                    </span>
+                                    <p:commandButton value="Cerrar Todo (Emergencia)" icon="pi pi-power-off"
+                                        actionListener="#{dashboardBean.cerrarPosicionSilverBullet('')}"
                                         disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion :aetherForm:growl"
+                                        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+                                        oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();"
                                         styleClass="ui-button-danger"
-                                        style="font-size: 0.82rem; padding: 4px 10px; font-weight: 700;" />
+                                        style="font-size: 0.78rem; padding: 4px 9px; font-weight: 800;"
+                                        title="Cierra inmediatamente TODAS las posiciones SILVER BULLET abiertas de esta cuenta" />
                                 </div>
                                 <div id="sbActiveTradesContainer"
-                                    style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 12px;">
-                                    Monitoreando posiciones activas SILVER BULLET en MT5 / broker...
+                                    style="display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; color: #64748b;">
+                                    <div style="text-align: center; padding: 12px;">Sin posiciones activas SILVER BULLET en este momento.</div>
                                 </div>
                             </p:tab>
                         </p:accordionPanel>
@@ -436,20 +452,26 @@
 
                             <!-- BANNER DE POSICIÓN ACTIVA EN CURSO -->
                             <div id="sbActiveTradeBanner" class="strategy-active-banner"
-                                style="display: none; background: rgba(71, 85, 105, 0.08); border: 1.5px solid #475569;">
-                                <div style="display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.12rem;">
+                                style="display: none; background: rgba(71, 85, 105, 0.08); border: 1.5px solid #475569; align-items: center; justify-content: space-between; gap: 8px;">
+                                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; overflow-x: auto; font-size: 1.05rem;">
                                     <span id="sbBannerDirBadge"
-                                        style="font-weight: 900; padding: 2px 10px; border-radius: 6px; color: #ffffff;"></span>
-                                    <span><b>Entrada:</b> <b id="sbBannerEntry">—</b></span>
-                                    <span style="color: #dc2626;"><b>SL:</b> <b id="sbBannerSl">—</b></span>
-                                    <span style="color: #16a34a;"><b>TP:</b> <b id="sbBannerTp">—</b></span>
-                                    <span><b>PnL:</b> <b id="sbBannerPnl">$0.00</b></span>
+                                        style="font-weight: 900; padding: 2px 10px; border-radius: 6px; color: #ffffff; white-space: nowrap;"></span>
+                                    <span style="white-space: nowrap;"><b>Entrada:</b> <b id="sbBannerEntry">—</b></span>
+                                    <span style="white-space: nowrap; color: #0369a1;"><b>Actual:</b> <b id="sbBannerCurrent">—</b></span>
+                                    <span style="white-space: nowrap; color: #dc2626;"><b>SL:</b> <b id="sbBannerSl">—</b></span>
+                                    <span style="white-space: nowrap; color: #16a34a;"><b>TP:</b> <b id="sbBannerTp">—</b></span>
+                                    <span style="white-space: nowrap;"><b>PnL:</b> <b id="sbBannerPnl">$0.00</b></span>
+                                    <span id="sbBannerProgress"
+                                        style="font-weight: 800; font-size: 0.88rem; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; white-space: nowrap;">0%</span>
                                 </div>
-                                <p:commandButton icon="pi pi-times"
-                                    action="#{dashboardBean.cerrarPosicionSilverBullet(dashboardBean.selectedSilverBulletPair)}"
-                                    disabled="#{dashboardBean.readOnly}" process="@this" update=":aetherForm"
-                                    oncomplete="handleUserSilverBulletSelected();" styleClass="aether-btn-secondary"
-                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important;" />
+                                <p:commandButton value="Cerrar" icon="pi pi-times"
+                                    title="Cerrar posición activa de #{dashboardBean.selectedSilverBulletPair}"
+                                    actionListener="#{dashboardBean.cerrarPosicionSilverBullet(dashboardBean.selectedSilverBulletPair)}"
+                                    disabled="#{dashboardBean.readOnly}" process="@this"
+                                    update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+                                    oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();"
+                                    styleClass="ui-button-danger"
+                                    style="height: 28px !important; padding: 0 10px !important; font-size: 0.82rem !important; font-weight: 800 !important; flex-shrink: 0;" />
                             </div>
 
                             <!-- LEYENDA TÁCTICA ICT SILVER BULLET -->
@@ -913,6 +935,7 @@
                 else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(pName)) dec = 2;
 
                 // Banner de trade activo
+                var lastClosePx = rawCandles.length > 0 ? Number(rawCandles[rawCandles.length - 1].close) : null;
                 var banner = document.getElementById('sbActiveTradeBanner');
                 if (banner) {
                     if (activeTrade && activeTrade.idTrade) {
@@ -921,14 +944,23 @@
                         var bDir = document.getElementById('sbBannerDirBadge');
                         if (bDir) { bDir.textContent = isBuy ? 'COMPRA' : 'VENTA'; bDir.style.background = isBuy ? '#16a34a' : '#dc2626'; }
                         var setVal = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = (v !== null && v !== undefined && !isNaN(Number(v))) ? Number(v).toFixed(dec) : '—'; };
+                        var curPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice))) ? Number(activeTrade.currentPrice) : lastClosePx;
                         setVal('sbBannerEntry', activeTrade.entryPrice);
+                        setVal('sbBannerCurrent', curPx);
                         setVal('sbBannerSl', activeTrade.stopLoss);
                         setVal('sbBannerTp', activeTrade.takeProfit);
                         var bPnl = document.getElementById('sbBannerPnl');
+                        var pv = Number(activeTrade.pnl || 0);
                         if (bPnl) {
-                            var pv = Number(activeTrade.pnl || 0);
                             bPnl.textContent = (pv >= 0 ? '+$' : '-$') + Math.abs(pv).toFixed(2);
                             bPnl.style.color = pv >= 0 ? '#16a34a' : '#dc2626';
+                        }
+                        var bProg = document.getElementById('sbBannerProgress');
+                        if (bProg) {
+                            var pct = (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : 0;
+                            bProg.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% ' + (pct >= 0 ? '→ TP' : '→ SL');
+                            bProg.style.background = pct >= 0 ? 'rgba(22, 163, 74, 0.14)' : 'rgba(220, 38, 38, 0.14)';
+                            bProg.style.color = pct >= 0 ? '#15803d' : '#b91c1c';
                         }
                     } else {
                         banner.style.display = 'none';
@@ -1035,6 +1067,9 @@
                 if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit) {
                     var atStart = parseSbDateMs(activeTrade.openTime) || minTs;
                     var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1 || String(activeTrade.direction || '').toUpperCase().indexOf('BUY') !== -1;
+                    var atCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice)))
+                        ? Number(activeTrade.currentPrice)
+                        : (pricePoints.length > 0 ? pricePoints[pricePoints.length - 1].y : Number(activeTrade.entryPrice));
                     tradeBoxes.push({
                         isBuy: atIsBuy,
                         entry: Number(activeTrade.entryPrice),
@@ -1043,7 +1078,10 @@
                         startTs: atStart,
                         endTs: maxTs,
                         exitReason: null,
-                        isLive: true
+                        isLive: true,
+                        currentPrice: atCurPx,
+                        pnl: Number(activeTrade.pnl || 0),
+                        progressPct: (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : null
                     });
                 }
 
@@ -1325,6 +1363,44 @@
                                 ctx.font = 'bold 10px sans-serif';
                                 var eLbl = 'Entrada: ' + tb.entry.toFixed(dPlaces) + (tb.exitReason ? (' | ' + String(tb.exitReason).toUpperCase()) : (tb.isLive ? ' | En Vivo' : ''));
                                 ctx.fillText(eLbl, xBoxStart + 6, yEnt - 4);
+
+                                // Avance en vivo de PnL sobre la gráfica
+                                if (tb.isLive && tb.currentPrice !== null && tb.currentPrice !== undefined && !isNaN(Number(tb.currentPrice))) {
+                                    var curPxLive = Number(tb.currentPrice);
+                                    var yCur = yScale.getPixelForValue(curPxLive);
+                                    if (!isNaN(yCur)) {
+                                        var inProfit = tb.isBuy ? (curPxLive >= tb.entry) : (curPxLive <= tb.entry);
+                                        var pTop = Math.min(yEnt, yCur);
+                                        var pH = Math.max(2, Math.abs(yCur - yEnt));
+                                        ctx.fillStyle = inProfit ? 'rgba(22, 163, 74, 0.28)' : 'rgba(220, 38, 38, 0.26)';
+                                        ctx.fillRect(xBoxStart, pTop, tBoxW, pH);
+
+                                        ctx.strokeStyle = inProfit ? '#15803d' : '#b91c1c';
+                                        ctx.lineWidth = 2.0;
+                                        ctx.setLineDash([4, 2]);
+                                        ctx.beginPath();
+                                        ctx.moveTo(xBoxStart, yCur);
+                                        ctx.lineTo(xBoxRight, yCur);
+                                        ctx.stroke();
+                                        ctx.setLineDash([]);
+
+                                        var pnlNum = Number(tb.pnl || 0);
+                                        var pctNum = (tb.progressPct !== null && tb.progressPct !== undefined) ? Number(tb.progressPct) : null;
+                                        var badgeTxt = (pnlNum >= 0 ? '+$' : '-$') + Math.abs(pnlNum).toFixed(2)
+                                            + (pctNum !== null ? (' (' + (pctNum >= 0 ? '+' : '') + pctNum.toFixed(0) + '%)') : '');
+                                        ctx.font = 'bold 11px sans-serif';
+                                        var bw = ctx.measureText(badgeTxt).width + 12;
+                                        var bx = Math.max(xScale.left + 4, Math.min(xBoxRight - bw - 4, xScale.right - bw - 6));
+                                        var by = Math.max(yScale.top + 4, Math.min(yCur - 10, yScale.bottom - 22));
+                                        ctx.fillStyle = inProfit ? '#15803d' : '#b91c1c';
+                                        ctx.beginPath();
+                                        if (ctx.roundRect) ctx.roundRect(bx, by, bw, 20, 4);
+                                        else ctx.rect(bx, by, bw, 20);
+                                        ctx.fill();
+                                        ctx.fillStyle = '#ffffff';
+                                        ctx.fillText(badgeTxt, bx + 6, by + 14);
+                                    }
+                                }
                             }
 
                             // 3. Líneas conectoras punteadas Entrada -> Salida
@@ -1427,11 +1503,97 @@
                     _sbChartInstance.$sbState = sbState;
                 }
                 updateSilverBulletLiveTimestamp();
+                renderSilverBulletActivePositions();
             } catch (e) {
                 console.error('Error renderizando gráfica SILVER BULLET:', e);
             }
         }
         window.renderSilverBulletChart = renderSilverBulletChart;
+
+        function closeSilverBulletSingleTrade(symbol, idTrade) {
+            if (typeof rcCloseSilverBulletTrade === 'function') {
+                rcCloseSilverBulletTrade([
+                    { name: 'symbol', value: symbol || '' },
+                    { name: 'idTrade', value: idTrade ? String(idTrade) : '' }
+                ]);
+            }
+        }
+        window.closeSilverBulletSingleTrade = closeSilverBulletSingleTrade;
+
+        function renderSilverBulletActivePositions() {
+            var container = document.getElementById('sbActiveTradesContainer');
+            var countBadge = document.getElementById('sbActiveCountBadge');
+            if (!container) return;
+            var el = document.querySelector("[id$='silverBulletActiveCycleSummaryJsonData']");
+            var list = [];
+            try {
+                if (el && el.value && el.value !== '[]') {
+                    var parsed = JSON.parse(el.value);
+                    if (Array.isArray(parsed)) list = parsed;
+                }
+            } catch (e) { list = []; }
+
+            if (countBadge) {
+                countBadge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            }
+            if (list.length === 0) {
+                container.innerHTML = '<div style="text-align: center; padding: 12px; color: #64748b;">Sin posiciones activas SILVER BULLET en este momento.</div>';
+                return;
+            }
+
+            var html = '';
+            for (var i = 0; i < list.length; i++) {
+                var t = list[i];
+                var sym = String(t.symbol || '');
+                var isBuy = t.isLong || String(t.direction || '').toUpperCase().indexOf('LARG') !== -1 || String(t.direction || '').toUpperCase().indexOf('BUY') !== -1;
+                var dec = 5;
+                if (sym.toUpperCase().indexOf('JPY') !== -1 || sym.toUpperCase().indexOf('XAG') !== -1) dec = 3;
+                else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(sym.toUpperCase())) dec = 2;
+                var pnl = Number(t.pnl || 0);
+                var pct = (t.progressPct !== null && t.progressPct !== undefined && !isNaN(Number(t.progressPct))) ? Number(t.progressPct) : 0;
+                var barWidth = Math.min(100, Math.abs(pct));
+                var pnlColor = pnl >= 0 ? '#15803d' : '#dc2626';
+                var barColor = pct >= 0 ? '#16a34a' : '#dc2626';
+                var entryTxt = (t.entryPrice !== null && t.entryPrice !== undefined) ? Number(t.entryPrice).toFixed(dec) : '—';
+                var curTxt = (t.currentPrice !== null && t.currentPrice !== undefined) ? Number(t.currentPrice).toFixed(dec) : '—';
+                var slTxt = (t.stopLoss !== null && t.stopLoss !== undefined) ? Number(t.stopLoss).toFixed(dec) : '—';
+                var tpTxt = (t.takeProfit !== null && t.takeProfit !== undefined) ? Number(t.takeProfit).toFixed(dec) : '—';
+                var safeSym = sym.replace(/'/g, "\\'");
+
+                html += '<div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;">'
+                    + '<div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">'
+                    + '<div style="display: flex; align-items: center; gap: 6px;">'
+                    + '<span style="font-weight: 900; font-size: 0.92rem; color: #0f172a;">' + sym + '</span>'
+                    + '<span style="font-size: 0.72rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; color: #fff; background: ' + (isBuy ? '#16a34a' : '#dc2626') + ';">' + (isBuy ? 'COMPRA' : 'VENTA') + '</span>'
+                    + '</div>'
+                    + '<span style="font-weight: 900; font-size: 0.92rem; color: ' + pnlColor + ';">' + (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toFixed(2) + '</span>'
+                    + '</div>'
+                    + '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; font-size: 0.76rem; color: #334155;">'
+                    + '<span><b>Entrada:</b> ' + entryTxt + '</span>'
+                    + '<span style="color: #0369a1;"><b>Actual:</b> ' + curTxt + '</span>'
+                    + '<span style="color: #dc2626;"><b>SL:</b> ' + slTxt + '</span>'
+                    + '<span style="color: #16a34a;"><b>TP:</b> ' + tpTxt + '</span>'
+                    + '</div>'
+                    + '<div style="display: flex; flex-direction: column; gap: 2px;">'
+                    + '<div style="display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; color: ' + barColor + ';">'
+                    + '<span>Avance hacia ' + (pct >= 0 ? 'TP' : 'SL') + '</span>'
+                    + '<span>' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%</span>'
+                    + '</div>'
+                    + '<div style="width: 100%; height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">'
+                    + '<div style="width: ' + barWidth.toFixed(1) + '%; height: 100%; background: ' + barColor + ';"></div>'
+                    + '</div>'
+                    + '</div>'
+                    + '<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 2px;">'
+                    + '<span style="font-size: 0.72rem; color: #64748b;">#' + (t.ticketId || t.idTrade || '') + ' · Vol ' + Number(t.size || 0).toFixed(2) + '</span>'
+                    + '<button type="button" onclick="closeSilverBulletSingleTrade(\'' + safeSym + '\', ' + (t.idTrade || 0) + ');" '
+                    + 'style="background: #dc2626; color: #fff; border: none; border-radius: 5px; padding: 3px 9px; font-size: 0.74rem; font-weight: 800; cursor: pointer;">'
+                    + 'Cerrar</button>'
+                    + '</div>'
+                    + '</div>';
+            }
+            container.innerHTML = html;
+        }
+        window.renderSilverBulletActivePositions = renderSilverBulletActivePositions;
 
         window.addEventListener('resize', function () {
             syncSilverBulletChartPlacement();
@@ -1443,6 +1605,7 @@
             if (actStratEl && actStratEl.value === 'SILVERBULLET') {
                 syncSilverBulletChartPlacement();
                 renderSilverBulletChart(false);
+                renderSilverBulletActivePositions();
             }
         }, 200);
         // ]]>

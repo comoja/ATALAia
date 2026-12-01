@@ -11,6 +11,7 @@
     <h:inputHidden id="breakoutRangeJsonData" value="#{dashboardBean.breakoutRangeJson}" />
     <h:inputHidden id="breakoutZoomJsonData" value="#{dashboardBean.breakoutZoomJson}" />
     <h:inputHidden id="breakoutActiveTradesJsonData" value="#{dashboardBean.breakoutActiveTradesJson}" />
+    <h:inputHidden id="breakoutActiveCycleSummaryJsonData" value="#{dashboardBean.breakoutActiveCycleSummaryJson}" />
     <h:inputHidden id="breakoutSignalsJsonData" value="#{dashboardBean.breakoutSignalsJson}" />
     <h:inputHidden id="breakoutRealTradesJsonData" value="#{dashboardBean.breakoutRealTradesJson}" />
     <h:inputHidden id="breakoutRealTradesEquityCurveJsonData"
@@ -23,13 +24,18 @@
     <p:poll id="breakoutLivePoll" widgetVar="breakoutLivePollWidget" interval="10" global="false"
         enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.pollBreakoutLive}"
         process="@this"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
-        oncomplete="renderBreakoutChart(true); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
+        oncomplete="renderBreakoutChart(true); if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshBreakoutChart" actionListener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
         global="false"
-        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
-        oncomplete="renderBreakoutChart(false); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
+        update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
+        oncomplete="renderBreakoutChart(false); if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />
+
+    <p:remoteCommand name="rcCloseBreakoutTrade" actionListener="#{dashboardBean.cerrarPosicionBreakoutPorParam}"
+        process="@this"
+        update=":aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:growl"
+        oncomplete="if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); rcRefreshBreakoutChart();" />
 
     <!-- ========================================================================= -->
     <!-- CONTENEDOR ESTRATEGIA 4: BREAKOUT (TEMA EMBER FLAME #ea580c)              -->
@@ -109,7 +115,8 @@
                             multiple="false" activeIndex="#{dashboardBean.activeBreakoutAccordionIndex}"
                             styleClass="aether-accordion" style="margin-top: 4px;">
                             <p:ajax event="tabChange" listener="#{dashboardBean.onBreakoutAccordionTabChange}"
-                                update="@this" />
+                                update="@this :aetherForm:breakoutActiveCycleSummaryJsonData"
+                                oncomplete="if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions();" />
 
                             <!-- SUB-SECCIÓN 1: EMISORAS DE LA ESTRATEGIA BREAKOUT -->
                             <p:tab id="tabUserBreakout">
@@ -201,11 +208,13 @@
                                     </p:column>
                                     <p:column headerText="Auto"
                                         style="text-align: center; padding: 1px 1px !important;">
-                                        <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
-                                                process="@this"
-                                                update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:growl" />
-                                        </p:inputSwitch>
+                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                            <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
+                                                    process="@this"
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
                                     </p:column>
                                 </p:dataTable>
                             </p:tab>
@@ -422,17 +431,23 @@
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS BREAKOUT -->
                             <p:tab id="tabBreakoutActivePositions" title="Posiciones Activas">
-                                <div style="display: flex; justify-content: flex-end; margin-bottom: 6px;">
-                                    <p:commandButton value="Cerrar de Emergencia" icon="pi pi-power-off"
-                                        actionListener="#{dashboardBean.cerrarPosicionBreakout(dashboardBean.selectedBreakoutPair)}"
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
+                                    <span id="breakoutActiveCountBadge"
+                                        style="font-size: 0.78rem; font-weight: 800; color: #c2410c; background: rgba(234, 88, 12, 0.12); border: 1px solid #fed7aa; padding: 2px 8px; border-radius: 999px;">
+                                        0 activas
+                                    </span>
+                                    <p:commandButton value="Cerrar Todo (Emergencia)" icon="pi pi-power-off"
+                                        actionListener="#{dashboardBean.cerrarPosicionBreakout('')}"
                                         disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:growl"
+                                        update=":aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:growl"
+                                        oncomplete="if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); rcRefreshBreakoutChart();"
                                         styleClass="ui-button-danger"
-                                        style="font-size: 0.82rem; padding: 4px 10px; font-weight: 700;" />
+                                        style="font-size: 0.78rem; padding: 4px 9px; font-weight: 800;"
+                                        title="Cierra inmediatamente TODAS las posiciones BREAKOUT abiertas de esta cuenta" />
                                 </div>
                                 <div id="breakoutActiveTradesContainer"
-                                    style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 12px;">
-                                    Monitoreando órdenes activas en MT5 / broker...
+                                    style="display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; color: #64748b;">
+                                    <div style="text-align: center; padding: 12px;">Sin posiciones activas BREAKOUT en este momento.</div>
                                 </div>
                             </p:tab>
                         </p:accordionPanel>
@@ -527,6 +542,14 @@
                                             style="color: #0f172a; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
 
+                                    <div class="mobile-hide-banner-detail"
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #0369a1; text-transform: uppercase;">Actual:</span>
+                                        <b id="breakoutBannerCurrent"
+                                            style="color: #0369a1; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
+                                    </div>
+
                                     <div id="breakoutBannerSlContainer" class="mobile-hide-banner-detail"
                                         style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
@@ -566,13 +589,17 @@
                                         <b id="breakoutBannerPnl"
                                             style="font-size: 1.15rem; font-weight: 900; line-height: 1;">$0.00</b>
                                     </div>
+                                    <span id="breakoutBannerProgress"
+                                        style="font-weight: 800; font-size: 0.88rem; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #334155; white-space: nowrap;">0%</span>
                                 </div>
-                                <p:commandButton icon="pi pi-times"
+                                <p:commandButton value="Cerrar" icon="pi pi-times"
                                     title="Cerrar Posición Activa de #{dashboardBean.selectedBreakoutPair}"
-                                    action="#{dashboardBean.cerrarPosicionBreakout(dashboardBean.selectedBreakoutPair)}"
-                                    disabled="#{dashboardBean.readOnly}" process="@this" update=":aetherForm"
-                                    oncomplete="handleUserBreakoutSelected();" styleClass="aether-btn-secondary"
-                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important; font-size: 0.95rem !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px !important;" />
+                                    actionListener="#{dashboardBean.cerrarPosicionBreakout(dashboardBean.selectedBreakoutPair)}"
+                                    disabled="#{dashboardBean.readOnly}" process="@this"
+                                    update=":aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutRealTradesJsonData :aetherForm:growl"
+                                    oncomplete="if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); rcRefreshBreakoutChart();"
+                                    styleClass="ui-button-danger"
+                                    style="height: 28px !important; padding: 0 10px !important; font-size: 0.82rem !important; font-weight: 800 !important; flex-shrink: 0;" />
                             </div>
 
                             <!-- LEYENDA TÁCTICA Y DE TEMPERATURA -->
@@ -1254,7 +1281,10 @@
                                 }
                             }
                         };
+                        var bLastClosePx = rawCandles.length > 0 ? Number(rawCandles[rawCandles.length - 1].close) : null;
+                        var bCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice))) ? Number(activeTrade.currentPrice) : bLastClosePx;
                         bSetTxt('breakoutBannerEntry', activeTrade.entryPrice);
+                        bSetTxt('breakoutBannerCurrent', bCurPx);
                         var bSlC = document.getElementById('breakoutBannerSlContainer');
                         if (activeTrade.stopLoss) {
                             if (bSlC) bSlC.style.display = 'inline-flex';
@@ -1288,6 +1318,13 @@
                             var bPnl = Number(activeTrade.pnl || 0);
                             bPnlEl.textContent = (bPnl >= 0 ? '+$' : '-$') + Math.abs(bPnl).toFixed(2);
                             bPnlEl.style.color = bPnl >= 0 ? '#16a34a' : '#dc2626';
+                        }
+                        var bProgEl = document.getElementById('breakoutBannerProgress');
+                        if (bProgEl) {
+                            var bPct = (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : 0;
+                            bProgEl.textContent = (bPct >= 0 ? '+' : '') + bPct.toFixed(1) + '% ' + (bPct >= 0 ? '→ TP' : '→ SL');
+                            bProgEl.style.background = bPct >= 0 ? 'rgba(22, 163, 74, 0.14)' : 'rgba(220, 38, 38, 0.14)';
+                            bProgEl.style.color = bPct >= 0 ? '#15803d' : '#b91c1c';
                         }
                     } else {
                         bBanner.style.display = 'none';
@@ -1329,6 +1366,9 @@
 
                 if (activeTrade && activeTrade.idTrade && activeTrade.entryPrice) {
                     var isBuy = activeTrade.isLong || (activeTrade.direction && activeTrade.direction.indexOf('LARG') !== -1);
+                    var bLiveCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice)))
+                        ? Number(activeTrade.currentPrice)
+                        : (rawCandles.length > 0 ? Number(rawCandles[rawCandles.length - 1].close) : Number(activeTrade.entryPrice));
                     tradeBox = {
                         isBuy: isBuy,
                         entry: Number(activeTrade.entryPrice),
@@ -1336,6 +1376,10 @@
                         sl: (activeTrade.hasTsl && activeTrade.tslPrice) ? Number(activeTrade.tslPrice) : Number(activeTrade.stopLoss),
                         startTs: parseBreakoutDateMs(activeTrade.openTime),
                         endTs: activeTrade.closeTime ? parseBreakoutDateMs(activeTrade.closeTime) : null,
+                        isLive: !activeTrade.closeTime,
+                        currentPrice: bLiveCurPx,
+                        pnl: Number(activeTrade.pnl || 0),
+                        progressPct: (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : null,
                         label: 'Operación Activa #' + (activeTrade.ticketId || activeTrade.idTrade)
                     };
                 } else if (todaySignal && todaySignal.entry) {
@@ -2085,6 +2129,44 @@
                                     entLabel += ' | En Vivo';
                                 }
                                 ctx.fillText(entLabel, xBoxStart + 8, yEnt - 4);
+
+                                // Avance en vivo de PnL sobre la gráfica
+                                if (tradeBox.isLive && !closeTs && tradeBox.currentPrice !== null && tradeBox.currentPrice !== undefined && !isNaN(Number(tradeBox.currentPrice))) {
+                                    var bCurLive = Number(tradeBox.currentPrice);
+                                    var yCurB = yScale.getPixelForValue(bCurLive);
+                                    if (!isNaN(yCurB)) {
+                                        var bInProfit = tradeBox.isBuy ? (bCurLive >= tradeBox.entry) : (bCurLive <= tradeBox.entry);
+                                        var bProgTop = Math.min(yEnt, yCurB);
+                                        var bProgH = Math.max(2, Math.abs(yCurB - yEnt));
+                                        ctx.fillStyle = bInProfit ? 'rgba(22, 163, 74, 0.28)' : 'rgba(220, 38, 38, 0.26)';
+                                        ctx.fillRect(xBoxStart, bProgTop, tBoxW, bProgH);
+
+                                        ctx.strokeStyle = bInProfit ? '#15803d' : '#b91c1c';
+                                        ctx.lineWidth = 2.0;
+                                        ctx.setLineDash([4, 2]);
+                                        ctx.beginPath();
+                                        ctx.moveTo(xBoxStart, yCurB);
+                                        ctx.lineTo(xBoxRight, yCurB);
+                                        ctx.stroke();
+                                        ctx.setLineDash([]);
+
+                                        var bPnlNum = Number(tradeBox.pnl || 0);
+                                        var bPctNum = (tradeBox.progressPct !== null && tradeBox.progressPct !== undefined) ? Number(tradeBox.progressPct) : null;
+                                        var bBadgeTxt = (bPnlNum >= 0 ? '+$' : '-$') + Math.abs(bPnlNum).toFixed(2)
+                                            + (bPctNum !== null ? (' (' + (bPctNum >= 0 ? '+' : '') + bPctNum.toFixed(0) + '%)') : '');
+                                        ctx.font = 'bold 11px sans-serif';
+                                        var bBw = ctx.measureText(bBadgeTxt).width + 12;
+                                        var bBx = Math.max(xScale.left + 4, Math.min(xBoxRight - bBw - 4, xScale.right - bBw - 6));
+                                        var bBy = Math.max(yScale.top + 4, Math.min(yCurB - 10, yScale.bottom - 22));
+                                        ctx.fillStyle = bInProfit ? '#15803d' : '#b91c1c';
+                                        ctx.beginPath();
+                                        if (ctx.roundRect) ctx.roundRect(bBx, bBy, bBw, 20, 4);
+                                        else ctx.rect(bBx, bBy, bBw, 20);
+                                        ctx.fill();
+                                        ctx.fillStyle = '#ffffff';
+                                        ctx.fillText(bBadgeTxt, bBx + 6, bBy + 14);
+                                    }
+                                }
                             }
 
                             // 5. Líneas conectoras punteadas Entrada -> Salida (estilo unificado con RIDER y SNIPER)
@@ -2277,11 +2359,97 @@
                 }
 
                 updateBreakoutLiveTimestamp();
+                renderBreakoutActivePositions();
 
             } catch (e) {
                 console.error('Error renderizando gráfica BREAKOUT:', e);
             }
         }
+
+        function closeBreakoutSingleTrade(symbol, idTrade) {
+            if (typeof rcCloseBreakoutTrade === 'function') {
+                rcCloseBreakoutTrade([
+                    { name: 'symbol', value: symbol || '' },
+                    { name: 'idTrade', value: idTrade ? String(idTrade) : '' }
+                ]);
+            }
+        }
+        window.closeBreakoutSingleTrade = closeBreakoutSingleTrade;
+
+        function renderBreakoutActivePositions() {
+            var container = document.getElementById('breakoutActiveTradesContainer');
+            var countBadge = document.getElementById('breakoutActiveCountBadge');
+            if (!container) return;
+            var el = document.querySelector("[id$='breakoutActiveCycleSummaryJsonData']");
+            var list = [];
+            try {
+                if (el && el.value && el.value !== '[]') {
+                    var parsed = JSON.parse(el.value);
+                    if (Array.isArray(parsed)) list = parsed;
+                }
+            } catch (e) { list = []; }
+
+            if (countBadge) {
+                countBadge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            }
+            if (list.length === 0) {
+                container.innerHTML = '<div style="text-align: center; padding: 12px; color: #64748b;">Sin posiciones activas BREAKOUT en este momento.</div>';
+                return;
+            }
+
+            var html = '';
+            for (var i = 0; i < list.length; i++) {
+                var t = list[i];
+                var sym = String(t.symbol || '');
+                var isBuy = t.isLong || String(t.direction || '').toUpperCase().indexOf('LARG') !== -1 || String(t.direction || '').toUpperCase().indexOf('BUY') !== -1;
+                var dec = 5;
+                if (sym.toUpperCase().indexOf('JPY') !== -1 || sym.toUpperCase().indexOf('XAG') !== -1) dec = 3;
+                else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(sym.toUpperCase())) dec = 2;
+                var pnl = Number(t.pnl || 0);
+                var pct = (t.progressPct !== null && t.progressPct !== undefined && !isNaN(Number(t.progressPct))) ? Number(t.progressPct) : 0;
+                var barWidth = Math.min(100, Math.abs(pct));
+                var pnlColor = pnl >= 0 ? '#15803d' : '#dc2626';
+                var barColor = pct >= 0 ? '#16a34a' : '#dc2626';
+                var entryTxt = (t.entryPrice !== null && t.entryPrice !== undefined) ? Number(t.entryPrice).toFixed(dec) : '—';
+                var curTxt = (t.currentPrice !== null && t.currentPrice !== undefined) ? Number(t.currentPrice).toFixed(dec) : '—';
+                var slTxt = (t.stopLoss !== null && t.stopLoss !== undefined) ? Number(t.stopLoss).toFixed(dec) : '—';
+                var tpTxt = (t.takeProfit !== null && t.takeProfit !== undefined) ? Number(t.takeProfit).toFixed(dec) : '—';
+                var safeSym = sym.replace(/'/g, "\\'");
+
+                html += '<div style="background: #fffaf5; border: 1.5px solid #fed7aa; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;">'
+                    + '<div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">'
+                    + '<div style="display: flex; align-items: center; gap: 6px;">'
+                    + '<span style="font-weight: 900; font-size: 0.92rem; color: #0f172a;">' + sym + '</span>'
+                    + '<span style="font-size: 0.72rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; color: #fff; background: ' + (isBuy ? '#16a34a' : '#dc2626') + ';">' + (isBuy ? 'COMPRA' : 'VENTA') + '</span>'
+                    + '</div>'
+                    + '<span style="font-weight: 900; font-size: 0.92rem; color: ' + pnlColor + ';">' + (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toFixed(2) + '</span>'
+                    + '</div>'
+                    + '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; font-size: 0.76rem; color: #334155;">'
+                    + '<span><b>Entrada:</b> ' + entryTxt + '</span>'
+                    + '<span style="color: #0369a1;"><b>Actual:</b> ' + curTxt + '</span>'
+                    + '<span style="color: #dc2626;"><b>SL:</b> ' + slTxt + '</span>'
+                    + '<span style="color: #16a34a;"><b>TP:</b> ' + tpTxt + '</span>'
+                    + '</div>'
+                    + '<div style="display: flex; flex-direction: column; gap: 2px;">'
+                    + '<div style="display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 800; color: ' + barColor + ';">'
+                    + '<span>Avance hacia ' + (pct >= 0 ? 'TP' : 'SL') + '</span>'
+                    + '<span>' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%</span>'
+                    + '</div>'
+                    + '<div style="width: 100%; height: 6px; background: #ffedd5; border-radius: 999px; overflow: hidden;">'
+                    + '<div style="width: ' + barWidth.toFixed(1) + '%; height: 100%; background: ' + barColor + ';"></div>'
+                    + '</div>'
+                    + '</div>'
+                    + '<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 2px;">'
+                    + '<span style="font-size: 0.72rem; color: #64748b;">#' + (t.ticketId || t.idTrade || '') + ' · Vol ' + Number(t.size || 0).toFixed(2) + '</span>'
+                    + '<button type="button" onclick="closeBreakoutSingleTrade(\'' + safeSym + '\', ' + (t.idTrade || 0) + ');" '
+                    + 'style="background: #dc2626; color: #fff; border: none; border-radius: 5px; padding: 3px 9px; font-size: 0.74rem; font-weight: 800; cursor: pointer;">'
+                    + 'Cerrar</button>'
+                    + '</div>'
+                    + '</div>';
+            }
+            container.innerHTML = html;
+        }
+        window.renderBreakoutActivePositions = renderBreakoutActivePositions;
 
         window.addEventListener('resize', function () {
             syncBreakoutChartPlacement();
@@ -2296,6 +2464,7 @@
             if (actStrat === 'BREAKOUT' || actStrat === 'BREAKOUTNY') {
                 syncBreakoutChartPlacement();
                 renderBreakoutChart();
+                renderBreakoutActivePositions();
             }
         }, 200);
         // ]]>

@@ -11412,6 +11412,7 @@ public class DashboardBean implements Serializable {
                     loadBreakoutRealTradesMovimientos();
                 }
             }
+            loadBreakoutActiveCycles();
         } catch (Exception e) {
             log.error("Error en pollBreakoutLive: {}", e.getMessage());
         }
@@ -11851,47 +11852,66 @@ public class DashboardBean implements Serializable {
         try {
             if (this.selectedAccountId == null) return;
             String url = backendUrl + "/api/v1/trades/active-summary-breakout/" + this.selectedAccountId;
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
-            String resp = restTemplate.getForObject(url, String.class);
-            this.breakoutActiveTradesJson = (resp != null && !resp.trim().isEmpty() && !"null".equalsIgnoreCase(resp.trim()))
-                    ? resp
-                    : "[]";
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            this.breakoutActiveCycleSummaryJson = (resp != null && !resp.trim().isEmpty() && !"null".equalsIgnoreCase(resp.trim()))
+                    ? resp : "[]";
         } catch (Exception e) {
             log.warn("Error cargando posiciones activas de BREAKOUT: {}", e.getMessage());
-            this.breakoutActiveTradesJson = "[]";
+            this.breakoutActiveCycleSummaryJson = "[]";
+        }
+    }
+
+    private void dispatchStrategyManualClose(String endpointPath, String strategyLabel, String symbol, Integer idTrade, Runnable afterClose) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) payload.put("idTrade", idTrade);
+            if (symbol != null && !symbol.trim().isEmpty()) payload.put("symbol", symbol.trim());
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+                    backendUrl + endpointPath + this.selectedAccountId,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            String msg = "Cierre " + strategyLabel + " ejecutado";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                if (root.has("message")) msg = root.path("message").asText(msg);
+                if ("error".equalsIgnoreCase(root.path("status").asText(""))) {
+                    sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                }
+            }
+            if (afterClose != null) afterClose.run();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(sev, "Cierre " + strategyLabel, msg));
+        } catch (Exception e) {
+            log.error("Error cerrando posición {}: {}", strategyLabel, e.getMessage(), e);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error al Cerrar " + strategyLabel, e.getMessage()));
         }
     }
 
     public void cerrarPosicionBreakout(String symbol) {
-        if (isReadOnly()) return;
-        try {
-            if (this.selectedAccountId == null) return;
-            String targetSymbol = (symbol != null && !symbol.trim().isEmpty()) ? symbol : this.selectedBreakoutPair;
-            String url = backendUrl + "/api/v1/trades/close-breakout/" + this.selectedAccountId;
-
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
-            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-
-            java.util.Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("symbol", targetSymbol);
-            org.springframework.http.HttpEntity<java.util.Map<String, Object>> req = new org.springframework.http.HttpEntity<>(payload, headers);
-            restTemplate.postForEntity(url, req, String.class);
-
-            this.breakoutOperar = false;
+        dispatchStrategyManualClose("/api/v1/trades/close-breakout/", "BREAKOUT", symbol, null, () -> {
             loadUserBreakoutList();
             loadBreakoutActiveCycles();
             analyzeBreakoutPair();
+            loadBreakoutRealTradesMovimientos();
+        });
+    }
 
-            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
-                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
-                            "Posición BREAKOUT Cerrada", "Se ha cerrado la posición en mercado para " + targetSymbol));
-        } catch (Exception e) {
-            log.error("Error cerrando posición BREAKOUT: {}", e.getMessage(), e);
-            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
-                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
-                            "Error al Cerrar Posición BREAKOUT", e.getMessage()));
-        }
+    public void cerrarPosicionBreakoutPorParam() {
+        java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
+        String sym = params.get("closeSymbol");
+        String idStr = params.get("closeIdTrade");
+        Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        dispatchStrategyManualClose("/api/v1/trades/close-breakout/", "BREAKOUT", sym, idTr, () -> {
+            loadUserBreakoutList();
+            loadBreakoutActiveCycles();
+            analyzeBreakoutPair();
+            loadBreakoutRealTradesMovimientos();
+        });
     }
 
     public void loadBreakoutRealTradesMovimientos() {
@@ -12310,6 +12330,7 @@ public class DashboardBean implements Serializable {
                 JsonNode sg = root.path("signals");
                 this.silverBulletSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
             }
+            loadSilverBulletActiveCycles();
         } catch (Exception e) {
             log.error("Error en pollSilverBulletLive: {}", e.getMessage());
         }
@@ -12601,23 +12622,25 @@ public class DashboardBean implements Serializable {
     }
 
     public void cerrarPosicionSilverBullet(String symbol) {
-        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
-        try {
-            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            java.util.Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("symbol", symbol.trim());
-            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-silverbullet/" + this.selectedAccountId,
-                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+        dispatchStrategyManualClose("/api/v1/trades/close-silverbullet/", "SILVER BULLET", symbol, null, () -> {
+            loadUserSilverBulletList();
             loadSilverBulletActiveCycles();
             analyzeSilverBulletPair();
             loadSilverBulletRealTradesMovimientos();
-            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
-                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
-                            "Posición SILVER BULLET Cerrada", "Orden de cierre enviada para " + symbol));
-        } catch (Exception e) {
-            log.error("Error cerrando posición SILVER BULLET: {}", e.getMessage(), e);
-        }
+        });
+    }
+
+    public void cerrarPosicionSilverBulletPorParam() {
+        java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
+        String sym = params.get("closeSymbol");
+        String idStr = params.get("closeIdTrade");
+        Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        dispatchStrategyManualClose("/api/v1/trades/close-silverbullet/", "SILVER BULLET", sym, idTr, () -> {
+            loadUserSilverBulletList();
+            loadSilverBulletActiveCycles();
+            analyzeSilverBulletPair();
+            loadSilverBulletRealTradesMovimientos();
+        });
     }
 
     public void loadSilverBulletRealTradesMovimientos() {
@@ -12966,6 +12989,7 @@ public class DashboardBean implements Serializable {
                 JsonNode sg = root.path("signals");
                 this.qtrendSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
             }
+            loadQTrendActiveCycles();
         } catch (Exception e) {
             log.error("Error en pollQTrendLive: {}", e.getMessage());
         }
@@ -13227,19 +13251,79 @@ public class DashboardBean implements Serializable {
     }
 
     public void cerrarPosicionQTrend(String symbol) {
-        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
+        if (isReadOnly() || this.selectedAccountId == null) return;
         try {
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("symbol", symbol.trim());
-            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
+            if (symbol != null && !symbol.trim().isEmpty()) {
+                payload.put("symbol", symbol.trim());
+            }
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+                    backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
                     new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            String msg = "Cierre QTREND ejecutado";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                if (root.has("message")) msg = root.path("message").asText(msg);
+                if ("error".equalsIgnoreCase(root.path("status").asText(""))) {
+                    sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                }
+            }
+            loadUserQTrendList();
             loadQTrendActiveCycles();
             analyzeQTrendPair();
             loadQTrendRealTradesMovimientos();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(sev, "Cierre QTREND", msg));
         } catch (Exception e) {
             log.error("Error cerrando posición QTREND: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error Cierre QTREND", e.getMessage()));
+        }
+    }
+
+    public void cerrarPosicionQTrendPorParam() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance()
+                    .getExternalContext().getRequestParameterMap();
+            String symParam = params.get("qtCloseSymbol");
+            String idParam = params.get("qtCloseIdTrade");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (idParam != null && !idParam.trim().isEmpty()) {
+                payload.put("idTrade", Integer.parseInt(idParam.trim()));
+            }
+            if (symParam != null && !symParam.trim().isEmpty()) {
+                payload.put("symbol", symParam.trim());
+            }
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+                    backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            String msg = "Cierre QTREND ejecutado";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                if (root.has("message")) msg = root.path("message").asText(msg);
+                if ("error".equalsIgnoreCase(root.path("status").asText(""))) {
+                    sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                }
+            }
+            loadUserQTrendList();
+            loadQTrendActiveCycles();
+            analyzeQTrendPair();
+            loadQTrendRealTradesMovimientos();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(sev, "Cierre QTREND", msg));
+        } catch (Exception e) {
+            log.error("Error cerrando posición QTREND por param: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error Cierre QTREND", e.getMessage()));
         }
     }
 
@@ -13571,6 +13655,7 @@ public class DashboardBean implements Serializable {
                 JsonNode sg = root.path("signals");
                 this.ichimokuSignalsJson = (sg.isArray() && sg.size() > 0) ? SHARED_MAPPER.writeValueAsString(sg) : "[]";
             }
+            loadIchimokuActiveCycles();
         } catch (Exception e) {
             log.error("Error en pollIchimokuLive: {}", e.getMessage());
         }
@@ -13829,20 +13914,25 @@ public class DashboardBean implements Serializable {
     }
 
     public void cerrarPosicionIchimoku(String symbol) {
-        if (isReadOnly() || this.selectedAccountId == null || symbol == null || symbol.trim().isEmpty()) return;
-        try {
-            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            java.util.Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("symbol", symbol.trim());
-            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-ichimoku/" + this.selectedAccountId,
-                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+        dispatchStrategyManualClose("/api/v1/trades/close-ichimoku/", "ICHIMOKU", symbol, null, () -> {
+            loadUserIchimokuList();
             loadIchimokuActiveCycles();
             analyzeIchimokuPair();
             loadIchimokuRealTradesMovimientos();
-        } catch (Exception e) {
-            log.error("Error cerrando posición ICHIMOKU: {}", e.getMessage());
-        }
+        });
+    }
+
+    public void cerrarPosicionIchimokuPorParam() {
+        java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
+        String sym = params.get("closeSymbol");
+        String idStr = params.get("closeIdTrade");
+        Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        dispatchStrategyManualClose("/api/v1/trades/close-ichimoku/", "ICHIMOKU", sym, idTr, () -> {
+            loadUserIchimokuList();
+            loadIchimokuActiveCycles();
+            analyzeIchimokuPair();
+            loadIchimokuRealTradesMovimientos();
+        });
     }
 
     public void loadIchimokuRealTradesMovimientos() {
