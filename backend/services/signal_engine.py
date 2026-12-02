@@ -199,7 +199,11 @@ class SignalEngine:
             hasSignalB = False
             sameSideMean = True
 
-        if sameSideDeviation or (not hasSignalA and not hasSignalB):
+        # RESTRICCIÓN DE ENTRADA 3: Separación mínima obligatoria entre ambas patas (|normA - normB| >= 0.40)
+        spreadDiff = abs(currNormA - currNormB)
+        insufficientSpread = bool(spreadDiff < 0.40)
+
+        if sameSideDeviation or insufficientSpread or (not hasSignalA and not hasSignalB):
             hasSignalA = False
             hasSignalB = False
             hasSignalBoth = False
@@ -300,7 +304,9 @@ class SignalEngine:
             "symbolAAction": symbolAAction,
             "symbolBAction": symbolBAction,
             "sameSideDeviation": sameSideDeviation,
-            "sameSideMean": sameSideMean
+            "sameSideMean": sameSideMean,
+            "insufficientSpread": insufficientSpread,
+            "spreadDiff": round(spreadDiff, 4)
         }
 
     @staticmethod

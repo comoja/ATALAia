@@ -2718,6 +2718,7 @@ line-height: 1.2;">
                 let maxA = (fixedMaxAInput && fixedMaxAInput.value && !isNaN(parseFloat(fixedMaxAInput.value))) ? parseFloat(fixedMaxAInput.value) : null;
                 let minB = (fixedMinBInput && fixedMinBInput.value && !isNaN(parseFloat(fixedMinBInput.value))) ? parseFloat(fixedMinBInput.value) : null;
                 let maxB = (fixedMaxBInput && fixedMaxBInput.value && !isNaN(parseFloat(fixedMaxBInput.value))) ? parseFloat(fixedMaxBInput.value) : null;
+                const hasFixedLimitsBt = (minA !== null && maxA !== null && minB !== null && maxB !== null);
 
                 if (minA === null || maxA === null || minB === null || maxB === null) {
                     const calibStartInput = document.querySelector("[id$=signalBtCalibStartDate]") || document.querySelector("[id$=ratioStartDate]");
@@ -2778,24 +2779,33 @@ line-height: 1.2;">
                     priceMeanSeries.push({ x: ts, y: meanVal });
                 }
 
-                // 3. Promedio de la Media y Desviaciones Estándar Ancladas
+                // 3. Promedio de la Media y Desviaciones Estándar Ancladas (sincronizado con signal_engine.py)
                 const validMeanValues = priceMeanSeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
-                let avgOfMean = 0.5;
-                if (validMeanValues.length > 0) {
-                    avgOfMean = validMeanValues.reduce((a, b) => a + b, 0) / validMeanValues.length;
-                }
-                const avgMeanSeries = dates.map(ts => ({ x: ts, y: avgOfMean }));
-
                 const validNormA = priceASeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
                 const validNormB = priceBSeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
+                const daysBackElBt = document.querySelector("[id$='daysBackParam_input'], [id$='daysBackParam']");
+                const calibKBt = (daysBackElBt && daysBackElBt.value && !isNaN(parseInt(daysBackElBt.value, 10))) ? parseInt(daysBackElBt.value, 10) : 0;
+                const kSliceBt = hasFixedLimitsBt
+                    ? ((calibKBt > 0 && calibKBt < validMeanValues.length) ? calibKBt : Math.min(validMeanValues.length, 48))
+                    : validMeanValues.length;
+                const sliceMeanBt = hasFixedLimitsBt ? validMeanValues.slice(-kSliceBt) : validMeanValues;
+                const sliceNormABt = hasFixedLimitsBt ? validNormA.slice(-kSliceBt) : validNormA;
+                const sliceNormBBt = hasFixedLimitsBt ? validNormB.slice(-kSliceBt) : validNormB;
+
+                let avgOfMean = 0.5;
+                if (sliceMeanBt.length > 0) {
+                    avgOfMean = sliceMeanBt.reduce((a, b) => a + b, 0) / sliceMeanBt.length;
+                }
+                const avgMeanSeries = dates.map(ts => ({ x: ts, y: avgOfMean }));
                 const baseCenter = avgOfMean;
 
                 let stdAboveA = baseCenter, stdBelowA = baseCenter;
                 let rawStdAboveA = null, rawStdBelowA = null;
-                if (validNormA.length > 0) {
-                    const meanNormA = validNormA.reduce((a, b) => a + b, 0) / validNormA.length;
-                    const varianceA = validNormA.reduce((a, b) => a + Math.pow(b - meanNormA, 2), 0) / validNormA.length;
-                    const stdNormA = Math.sqrt(varianceA);
+                if (sliceNormABt.length > 0) {
+                    const meanNormA = sliceNormABt.reduce((a, b) => a + b, 0) / sliceNormABt.length;
+                    const denomA = sliceNormABt.length > 1 ? (sliceNormABt.length - 1) : 1;
+                    const varianceA = sliceNormABt.reduce((a, b) => a + Math.pow(b - meanNormA, 2), 0) / denomA;
+                    const stdNormA = Math.sqrt(varianceA) || 0.25;
                     stdAboveA = baseCenter + stdNormA;
                     stdBelowA = baseCenter - stdNormA;
                     rawStdAboveA = minA + (stdAboveA * rangeA);
@@ -2804,10 +2814,11 @@ line-height: 1.2;">
 
                 let stdAboveB = baseCenter, stdBelowB = baseCenter;
                 let rawStdAboveB = null, rawStdBelowB = null;
-                if (validNormB.length > 0) {
-                    const meanNormB = validNormB.reduce((a, b) => a + b, 0) / validNormB.length;
-                    const varianceB = validNormB.reduce((a, b) => a + Math.pow(b - meanNormB, 2), 0) / validNormB.length;
-                    const stdNormB = Math.sqrt(varianceB);
+                if (sliceNormBBt.length > 0) {
+                    const meanNormB = sliceNormBBt.reduce((a, b) => a + b, 0) / sliceNormBBt.length;
+                    const denomB = sliceNormBBt.length > 1 ? (sliceNormBBt.length - 1) : 1;
+                    const varianceB = sliceNormBBt.reduce((a, b) => a + Math.pow(b - meanNormB, 2), 0) / denomB;
+                    const stdNormB = Math.sqrt(varianceB) || 0.25;
                     stdAboveB = baseCenter + stdNormB;
                     stdBelowB = baseCenter - stdNormB;
                     rawStdAboveB = minB + (stdAboveB * rangeB);
@@ -2914,7 +2925,8 @@ line-height: 1.2;">
                             cycleDirection = null;
                         }
 
-                        if (bothAbove || bothBelow || isMeanCrossOnDate) {
+                        const insufficientSpread = Math.abs(currP_A - currP_B) < 0.40;
+                        if (bothAbove || bothBelow || isMeanCrossOnDate || insufficientSpread) {
                             hasSignal_A = false;
                             hasSignal_B = false;
                         }
@@ -4973,6 +4985,7 @@ line-height: 1.2;">
                 let maxA = (fixedMaxAInput && fixedMaxAInput.value && !isNaN(parseFloat(fixedMaxAInput.value))) ? parseFloat(fixedMaxAInput.value) : null;
                 let minB = (fixedMinBInput && fixedMinBInput.value && !isNaN(parseFloat(fixedMinBInput.value))) ? parseFloat(fixedMinBInput.value) : null;
                 let maxB = (fixedMaxBInput && fixedMaxBInput.value && !isNaN(parseFloat(fixedMaxBInput.value))) ? parseFloat(fixedMaxBInput.value) : null;
+                const hasFixedLimitsMain = (minA !== null && maxA !== null && minB !== null && maxB !== null);
 
                 if (minA === null || maxA === null || minB === null || maxB === null) {
                     const calibStartAether = document.querySelector("[id$='ratioStartDate']");
@@ -5045,11 +5058,17 @@ line-height: 1.2;">
                     }
                 }
 
-                // Calcular Promedio de la Media (línea horizontal recta punteada negra)
+                // Calcular Promedio de la Media (línea horizontal recta punteada negra, sincronizada con signal_engine.py)
                 const validMeanValues = priceMeanSeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
+                const daysBackElMain = document.querySelector("[id$='daysBackParam_input'], [id$='daysBackParam']");
+                const calibKMain = (daysBackElMain && daysBackElMain.value && !isNaN(parseInt(daysBackElMain.value, 10))) ? parseInt(daysBackElMain.value, 10) : 0;
+                const kSliceMain = hasFixedLimitsMain
+                    ? ((calibKMain > 0 && calibKMain < validMeanValues.length) ? calibKMain : Math.min(validMeanValues.length, 48))
+                    : validMeanValues.length;
+                const sliceMeanMain = hasFixedLimitsMain ? validMeanValues.slice(-kSliceMain) : validMeanValues;
                 let avgOfMean = null;
-                if (validMeanValues.length > 0) {
-                    avgOfMean = validMeanValues.reduce((a, b) => a + b, 0) / validMeanValues.length;
+                if (sliceMeanMain.length > 0) {
+                    avgOfMean = sliceMeanMain.reduce((a, b) => a + b, 0) / sliceMeanMain.length;
                 }
                 const avgMeanSeries = rawData.map((d, i) => ({ x: dates[i], y: avgOfMean }));
 
@@ -5108,15 +5127,18 @@ line-height: 1.2;">
                 // -------------------------------------------------------------
                 const validNormA = priceASeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
                 const validNormB = priceBSeries.map(p => p.y).filter(y => y !== null && !isNaN(y));
+                const sliceNormAMain = hasFixedLimitsMain ? validNormA.slice(-kSliceMain) : validNormA;
+                const sliceNormBMain = hasFixedLimitsMain ? validNormB.slice(-kSliceMain) : validNormB;
                 const baseCenter = (avgOfMean !== null && !isNaN(avgOfMean)) ? avgOfMean : 0.5;
 
                 // Par A
                 let meanNormA = null, stdNormA = null, stdAboveA = null, stdBelowA = null;
                 let rawStdAboveA = null, rawStdBelowA = null;
-                if (validNormA.length > 0) {
-                    meanNormA = validNormA.reduce((a, b) => a + b, 0) / validNormA.length;
-                    const varianceA = validNormA.reduce((a, b) => a + Math.pow(b - meanNormA, 2), 0) / validNormA.length;
-                    stdNormA = Math.sqrt(varianceA);
+                if (sliceNormAMain.length > 0) {
+                    meanNormA = sliceNormAMain.reduce((a, b) => a + b, 0) / sliceNormAMain.length;
+                    const denomA = sliceNormAMain.length > 1 ? (sliceNormAMain.length - 1) : 1;
+                    const varianceA = sliceNormAMain.reduce((a, b) => a + Math.pow(b - meanNormA, 2), 0) / denomA;
+                    stdNormA = Math.sqrt(varianceA) || 0.25;
                     stdAboveA = baseCenter + stdNormA;
                     stdBelowA = baseCenter - stdNormA;
                     rawStdAboveA = minA + (stdAboveA * rangeA);
@@ -5126,10 +5148,11 @@ line-height: 1.2;">
                 // Par B
                 let meanNormB = null, stdNormB = null, stdAboveB = null, stdBelowB = null;
                 let rawStdAboveB = null, rawStdBelowB = null;
-                if (validNormB.length > 0) {
-                    meanNormB = validNormB.reduce((a, b) => a + b, 0) / validNormB.length;
-                    const varianceB = validNormB.reduce((a, b) => a + Math.pow(b - meanNormB, 2), 0) / validNormB.length;
-                    stdNormB = Math.sqrt(varianceB);
+                if (sliceNormBMain.length > 0) {
+                    meanNormB = sliceNormBMain.reduce((a, b) => a + b, 0) / sliceNormBMain.length;
+                    const denomB = sliceNormBMain.length > 1 ? (sliceNormBMain.length - 1) : 1;
+                    const varianceB = sliceNormBMain.reduce((a, b) => a + Math.pow(b - meanNormB, 2), 0) / denomB;
+                    stdNormB = Math.sqrt(varianceB) || 0.25;
                     stdAboveB = baseCenter + stdNormB;
                     stdBelowB = baseCenter - stdNormB;
                     rawStdAboveB = minB + (stdAboveB * rangeB);
@@ -5261,7 +5284,9 @@ line-height: 1.2;">
                                 hasSignal_B = false;
                             }
 
-                            if (sameSideDeviation) {
+                            // RESTRICCIÓN DE ENTRADA 3: Separación mínima obligatoria entre patas (|normA - normB| >= 0.40)
+                            const insufficientSpread = Math.abs(currP_A - currP_B) < 0.40;
+                            if (sameSideDeviation || insufficientSpread) {
                                 hasSignal_A = false;
                                 hasSignal_B = false;
                             }

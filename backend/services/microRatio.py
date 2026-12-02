@@ -2285,6 +2285,8 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
     isPriceCross = targetSignal.get("isPriceCross", False)
     sameSide = targetSignal.get("sameSideDeviation", False)
     sameSideMean = targetSignal.get("sameSideMean", False)
+    spreadDiff = abs(nA - nB)
+    insufficientSpread = bool(targetSignal.get("insufficientSpread", False) or spreadDiff < 0.40)
 
     logger.info(
         f"📊 [{accHeader}] EVALUACIÓN: "
@@ -2943,10 +2945,15 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
             f"🛡️ [{accHeader}] Par contrario en el mismo lado de la línea recta negra / promedio de la media "
             f"({numerador}: {nA:.4f} vs {denominador}: {nB:.4f} | Media: {normInfo.get('avgOfMean', 0.5):.4f}). Entrada restringida."
         )
+    if insufficientSpread:
+        logger.info(
+            f"🛡️ [{accHeader}] Separación insuficiente entre patas "
+            f"(|{nA:.4f} - {nB:.4f}| = {spreadDiff:.4f} < 0.40). Entrada restringida."
+        )
 
     # 4. EVALUACIÓN DE ENTRADA, REVERSAL (CAMBIO DE DIRECCIÓN) O ACUMULACIÓN
     sigTypeRaw = targetSignal.get("signalType")
-    hasEntrySignal = bool(sigTypeRaw) and not sameSide and not sameSideMean
+    hasEntrySignal = bool(sigTypeRaw) and not sameSide and not sameSideMean and not insufficientSpread
     latestSig = targetSignal
 
     if hasEntrySignal:
