@@ -19,11 +19,12 @@
     <h:inputHidden id="cartHoraInicioHidden" value="#{dashboardBean.cartHoraInicio}" />
     <h:inputHidden id="cartHoraFinHidden" value="#{dashboardBean.cartHoraFin}" />
     <h:inputHidden id="cartUsarTslHidden" value="#{dashboardBean.cartUsarTSL}" />
+    <h:inputHidden id="cartSalirBreakevenHidden" value="#{dashboardBean.cartSalirBreakeven}" />
 
     <!-- Polling en vivo ligero para RIDER (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="cartLivePoll" widgetVar="cartLivePollWidget" interval="10" global="false"
         enabled="#{dashboardBean.activeStrategy eq 'CART'}" listener="#{dashboardBean.pollCartLive}" process="@this"
-        update=":aetherForm:cartHistoryJsonData :aetherForm:cartActiveTradesJsonData :aetherForm:cartActiveCycleSummaryJsonData :aetherForm:cartFiltroHorarioHidden :aetherForm:cartHoraInicioHidden :aetherForm:cartHoraFinHidden :aetherForm:cartUsarTslHidden"
+        update=":aetherForm:cartHistoryJsonData :aetherForm:cartActiveTradesJsonData :aetherForm:cartActiveCycleSummaryJsonData :aetherForm:cartFiltroHorarioHidden :aetherForm:cartHoraInicioHidden :aetherForm:cartHoraFinHidden :aetherForm:cartUsarTslHidden :aetherForm:cartSalirBreakevenHidden"
         oncomplete="renderCartChart(true); if (typeof updateCartLiveTimestamp === 'function') updateCartLiveTimestamp();" />
 
     <p:remoteCommand name="rcRefreshCartChart" actionListener="#{dashboardBean.analyzeCartPair}" process="@this"
@@ -64,8 +65,11 @@
                                     style="display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 0;">
                                     <span class="aether-calibracion-title"
                                         style="font-weight: 700; color: #0d9488; font-size: 1.25rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
-                                        <i class="pi pi-cog"
-                                            style="font-size: 1.25rem; color: #0d9488; vertical-align: middle;"></i>Calibración</span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="130 200 720 580"
+                                            fill="currentColor" style="display: inline-block; vertical-align: middle; flex-shrink: 0;">
+                                            <path
+                                                d="M148,390h21v88h-21Z M148,501h21v88h-21Z M192,345h21v133h-21Z M192,501h21v133h-21Z M236,257h21v221h-21Z M236,501h21v221h-21Z M280,368h21v110h-21Z M280,501h21v110h-21Z M324,345h21v133h-21Z M324,501h21v133h-21Z M369,290h21v188h-21Z M369,501h21v188h-21Z M413,312h21v166h-21Z M413,501h21v166h-21Z M457,345h21v133h-21Z M457,501h21v133h-21Z M501,224h21v254h-21Z M501,501h21v254h-21Z M545,323h21v155h-21Z M545,501h21v155h-21Z M589,345h21v133h-21Z M589,501h21v133h-21Z M633,423h21v55h-21Z M633,501h21v55h-21Z M677,401h21v77h-21Z M677,501h21v77h-21Z M722,345h21v133h-21Z M722,501h21v133h-21Z M766,323h21v155h-21Z M766,501h21v155h-21Z M810,368h21v110h-21Z M810,501h21v110h-21Z" />
+                                        </svg>Calibración</span>
                                 </div>
                                 <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
                                     style="display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; flex-shrink: 0; flex-wrap: nowrap;">
@@ -435,7 +439,7 @@
                                             value="#{dashboardBean.cartSalirBreakeven}"
                                             disabled="#{dashboardBean.readOnly}">
                                             <p:ajax listener="#{dashboardBean.onCartBreakEvenChange}" process="@this"
-                                                update=":aetherForm:cartTabView:cartLeftAccordion :aetherForm:growl"
+                                                update=":aetherForm:cartTabView:cartLeftAccordion :aetherForm:cartSalirBreakevenHidden :aetherForm:cartHistoryJsonData :aetherForm:cartBtHistoryJsonData :aetherForm:cartBtTradesJsonData :aetherForm:cartBtEquityCurveJsonData :aetherForm:growl"
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>
@@ -2277,10 +2281,22 @@
                             // • Venta (CORTO ▼): Cierra en CAR Inferior al reingresar, o por Stop Loss (-0.15%).
                             if (chartEntryPx !== null) {
                                 var slRate = slRatio; // Stop Loss dinámico adaptado por volatilidad (NATR)
+                                var tslHiddenEl = document.querySelector("[id$='cartUsarTslHidden']");
+                                var usarTslChart = tslHiddenEl ? (String(tslHiddenEl.value).toLowerCase() === 'true') : true;
+                                var beHiddenEl = document.querySelector("[id$='cartSalirBreakevenHidden']");
+                                var usarBe = beHiddenEl ? (String(beHiddenEl.value).toLowerCase() === 'true') : false;
+                                var lastHistItem = (rawData && rawData.length > 0) ? rawData[rawData.length - 1] : null;
+                                var atrVal = (lastHistItem && lastHistItem.atr14 !== undefined && lastHistItem.atr14 !== null && Number(lastHistItem.atr14) > 0)
+                                    ? Number(lastHistItem.atr14) : (chartEntryPx * slRate);
+                                var beTriggerMult = 0.80;
+                                var beFloorMult = 0.25;
+                                var beArmedChart = false;
+                                var beFloorChartPx = usarBe ? (isBuy ? Math.max(chartEntryPx, chartEntryPx + beFloorMult * atrVal) : Math.min(chartEntryPx, chartEntryPx - beFloorMult * atrVal)) : null;
+
                                 var runningExtreme = chartEntryPx;
                                 var currentSl = isBuy ? (chartEntryPx * (1.0 - slRate)) : (chartEntryPx * (1.0 + slRate));
-                                var lastBoundaryPx = currentSl;
-                                var isBoundaryAtCar = false;
+                                var lastBoundaryPx = null;
+                                var isBoundaryAtCar = true;
 
                                 // Dibujar Trailing SL continuo e indicadores horizontales ÚNICAMENTE para la posición activa / vigente
                                 var shouldRenderTrail = isOpen;
@@ -2293,59 +2309,73 @@
                                             var curCMax = (carMaxSeries[pi] && carMaxSeries[pi].y !== null) ? Number(carMaxSeries[pi].y) : null;
                                             var curCMin = (carMinSeries[pi] && carMinSeries[pi].y !== null) ? Number(carMinSeries[pi].y) : null;
 
-                                            var effectiveExitBoundary = currentSl;
+                                            var effectiveExitBoundary = usarTslChart ? currentSl : (isBuy ? curCMax : curCMin);
                                             if (curY !== null) {
                                                 if (isBuy) {
-                                                    // COMPRA (LARGO ▲): si el precio sube, el SL de NATR avanza
+                                                    // COMPRA (LARGO ▲): si el precio sube, el extremo avanza
                                                     if (curY > runningExtreme) {
                                                         runningExtreme = curY;
                                                     }
-                                                    var candidateSl = runningExtreme * (1.0 - slRate);
-                                                    currentSl = Math.max(currentSl, candidateSl); // NUNCA DISMINUYE
-
-                                                    // BreakEven Adaptativo por NATR (Opción 1):
-                                                    // Si el trade ha avanzado a favor >= 1.0 * NATR, el SL salta inmediatamente a Entrada + 0.10 * NATR
-                                                    if (chartEntryPx && runningExtreme >= chartEntryPx * (1.0 + slRate)) {
-                                                        var beFloorPx = chartEntryPx * (1.0 + 0.10 * slRate);
-                                                        currentSl = Math.max(currentSl, beFloorPx);
+                                                    if (usarTslChart) {
+                                                        var candidateSl = runningExtreme * (1.0 - slRate);
+                                                        currentSl = Math.max(currentSl, candidateSl); // NUNCA DISMINUYE
+                                                    }
+                                                    // BreakEven independiente basado en ATR(14) real (Gatillo 0.80 ATR | Piso +0.25 ATR)
+                                                    if (usarBe && chartEntryPx && atrVal > 0 && runningExtreme >= (chartEntryPx + beTriggerMult * atrVal)) {
+                                                        beArmedChart = true;
                                                     }
 
                                                     // En LARGO el reingreso al CAR es en el Límite SUPERIOR (curCMax)
-                                                    if (curCMax !== null) {
-                                                        effectiveExitBoundary = Math.max(currentSl, curCMax);
-                                                        isBoundaryAtCar = (effectiveExitBoundary === curCMax);
+                                                    if (usarTslChart) {
+                                                        if (curCMax !== null) {
+                                                            effectiveExitBoundary = Math.max(currentSl, curCMax);
+                                                            isBoundaryAtCar = (effectiveExitBoundary === curCMax);
+                                                        } else {
+                                                            effectiveExitBoundary = currentSl;
+                                                            isBoundaryAtCar = false;
+                                                        }
+                                                        if (lastBoundaryPx !== null) {
+                                                            effectiveExitBoundary = Math.max(lastBoundaryPx, effectiveExitBoundary);
+                                                        }
                                                     } else {
-                                                        effectiveExitBoundary = currentSl;
+                                                        effectiveExitBoundary = (curCMax !== null) ? curCMax : currentSl;
+                                                        isBoundaryAtCar = (curCMax !== null);
                                                     }
-                                                    // Monotonicidad estricta para COMPRA: la frontera de salida NUNCA retrocede hacia abajo
-                                                    effectiveExitBoundary = Math.max(lastBoundaryPx, effectiveExitBoundary);
                                                 } else {
-                                                    // VENTA (CORTO ▼): si el precio cae, el SL de NATR avanza
+                                                    // VENTA (CORTO ▼): si el precio cae, el extremo avanza
                                                     if (curY < runningExtreme) {
                                                         runningExtreme = curY;
                                                     }
-                                                    var candidateSl = runningExtreme * (1.0 + slRate);
-                                                    currentSl = Math.min(currentSl, candidateSl); // NUNCA AUMENTA
-
-                                                    // BreakEven Adaptativo por NATR (Opción 1):
-                                                    // Si el trade ha caído a favor >= 1.0 * NATR, el SL salta inmediatamente a Entrada - 0.10 * NATR
-                                                    if (chartEntryPx && runningExtreme <= chartEntryPx * (1.0 - slRate)) {
-                                                        var beCeilPx = chartEntryPx * (1.0 - 0.10 * slRate);
-                                                        currentSl = Math.min(currentSl, beCeilPx);
+                                                    if (usarTslChart) {
+                                                        var candidateSl = runningExtreme * (1.0 + slRate);
+                                                        currentSl = Math.min(currentSl, candidateSl); // NUNCA AUMENTA
+                                                    }
+                                                    // BreakEven independiente basado en ATR(14) real (Gatillo -0.80 ATR | Piso -0.25 ATR)
+                                                    if (usarBe && chartEntryPx && atrVal > 0 && runningExtreme <= (chartEntryPx - beTriggerMult * atrVal)) {
+                                                        beArmedChart = true;
                                                     }
 
                                                     // En CORTO el reingreso al CAR es en el Límite INFERIOR (curCMin)
-                                                    if (curCMin !== null) {
-                                                        effectiveExitBoundary = Math.min(currentSl, curCMin);
-                                                        isBoundaryAtCar = (effectiveExitBoundary === curCMin);
+                                                    if (usarTslChart) {
+                                                        if (curCMin !== null) {
+                                                            effectiveExitBoundary = Math.min(currentSl, curCMin);
+                                                            isBoundaryAtCar = (effectiveExitBoundary === curCMin);
+                                                        } else {
+                                                            effectiveExitBoundary = currentSl;
+                                                            isBoundaryAtCar = false;
+                                                        }
+                                                        if (lastBoundaryPx !== null) {
+                                                            effectiveExitBoundary = Math.min(lastBoundaryPx, effectiveExitBoundary);
+                                                        }
                                                     } else {
-                                                        effectiveExitBoundary = currentSl;
+                                                        effectiveExitBoundary = (curCMin !== null) ? curCMin : currentSl;
+                                                        isBoundaryAtCar = (curCMin !== null);
                                                     }
-                                                    // Monotonicidad estricta para VENTA: la frontera de salida NUNCA retrocede hacia arriba
-                                                    effectiveExitBoundary = Math.min(lastBoundaryPx, effectiveExitBoundary);
                                                 }
                                             }
-                                            lastBoundaryPx = effectiveExitBoundary;
+                                            if (effectiveExitBoundary !== null && effectiveExitBoundary !== undefined) {
+                                                lastBoundaryPx = effectiveExitBoundary;
+                                            }
                                             if (!isBtChart) {
                                                 // El sombreado JAMÁS debe pasar al lado contrario del TSL o del canal:
                                                 var boundedCurY = curY;
@@ -2394,9 +2424,47 @@
                                         }
                                     };
 
+                                    // Línea de BreakEven independiente basada en ATR(14) real (0.80 ATR gatillo -> ±0.25 ATR piso)
+                                    if (usarBe && beFloorChartPx !== null) {
+                                        annotations['cartBreakEvenLine_' + annotId] = {
+                                            type: 'line',
+                                            scaleID: 'y',
+                                            value: beFloorChartPx,
+                                            xMin: entryTs,
+                                            xMax: slEndTs,
+                                            borderColor: '#2563eb',
+                                            borderWidth: beArmedChart ? 2.4 : 1.6,
+                                            borderDash: beArmedChart ? [6, 3] : [3, 4],
+                                            label: {
+                                                display: true,
+                                                content: (beArmedChart ? 'BE ARMADO @ ' : 'BE Pendiente @ ') + beFloorChartPx.toFixed(pairDec),
+                                                position: 'center',
+                                                backgroundColor: beArmedChart ? 'rgba(37, 99, 235, 0.95)' : 'rgba(59, 130, 246, 0.72)',
+                                                color: '#ffffff',
+                                                font: { size: 10, weight: 'bold' },
+                                                padding: 4
+                                            }
+                                        };
+                                    }
+
+                                    // Actualizar badge BE en el banner superior de la gráfica
+                                    var bBeEl = document.getElementById('cartBannerBe');
+                                    var bBeCont = document.getElementById('cartBannerBeContainer');
+                                    if (bBeEl && bBeCont) {
+                                        if (usarBe && beFloorChartPx !== null) {
+                                            bBeEl.textContent = beFloorChartPx.toFixed(pairDec) + (beArmedChart ? ' (ARMADO)' : ' (Pend.)');
+                                            bBeCont.style.display = 'inline-flex';
+                                        } else {
+                                            bBeCont.style.display = 'none';
+                                        }
+                                    }
+
                                     // Anotación de Línea de Cierre:
                                     // Largo -> Reingreso CAR Superior
                                     // Corto -> Reingreso CAR Inferior
+                                    if (lastBoundaryPx === null || lastBoundaryPx === undefined) {
+                                        lastBoundaryPx = currentSl;
+                                    }
                                     var labelContent = isBoundaryAtCar
                                         ? (isBuy ? 'Cierre Reingreso CAR Superior: ' : 'Cierre Reingreso CAR Inferior: ') + lastBoundaryPx.toFixed(pairDec)
                                         : (isBuy ? ('Stop Loss (-' + slPctStr + '): ') : ('Stop Loss (+' + slPctStr + '): ')) + lastBoundaryPx.toFixed(pairDec);

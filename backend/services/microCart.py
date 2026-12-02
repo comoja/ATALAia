@@ -469,6 +469,62 @@ def calcCarChannel(
     return {"max": carMax, "min": carMin}
 
 
+CART_BE_TRIGGER_ATR_MULT = 0.80
+CART_BE_FLOOR_ATR_MULT = 0.25
+
+
+def calcAtrSeries(
+    highs: List[Optional[float]],
+    lows: List[Optional[float]],
+    closes: List[Optional[float]],
+    period: int = 14
+) -> List[Optional[float]]:
+    """
+    Calcula la serie ATR(period) adaptable a la emisora y temporalidad sobre sus velas reales.
+    Usa True Range estándar con suavizado Wilder (EMA alpha = 1/period).
+    """
+    n = len(closes)
+    if n == 0:
+        return []
+    p = max(2, int(period or 14))
+    trs: List[Optional[float]] = []
+    prevClose: Optional[float] = None
+    for i in range(n):
+        c = closes[i]
+        h = highs[i] if (i < len(highs) and highs[i] is not None) else c
+        l = lows[i] if (i < len(lows) and lows[i] is not None) else c
+        if c is None or h is None or l is None:
+            trs.append(None)
+            continue
+        if prevClose is None:
+            tr = abs(h - l)
+        else:
+            tr = max(abs(h - l), abs(h - prevClose), abs(l - prevClose))
+        trs.append(tr)
+        prevClose = c
+
+    atrSeries: List[Optional[float]] = [None] * n
+    alpha = 1.0 / p
+    runningAtr: Optional[float] = None
+    seedVals: List[float] = []
+    for i, tr in enumerate(trs):
+        if tr is None:
+            atrSeries[i] = runningAtr
+            continue
+        if runningAtr is None:
+            seedVals.append(tr)
+            runningAtr = sum(seedVals) / len(seedVals) if len(seedVals) < p else (sum(seedVals) / len(seedVals))
+            if len(seedVals) < p:
+                atrSeries[i] = runningAtr
+                runningAtr = None
+            else:
+                atrSeries[i] = runningAtr
+        else:
+            runningAtr = (runningAtr * (1.0 - alpha)) + (tr * alpha)
+            atrSeries[i] = runningAtr
+    return atrSeries
+
+
 def evaluateCartSignals(
     df: pd.DataFrame,
     symbol: str,
@@ -479,7 +535,8 @@ def evaluateCartSignals(
     timeframe: str = "1h",
     dbSession = None,
     usarTSL: bool = True,
-    minRvol: float = 0.8
+    minRvol: float = 0.8,
+    salirBreakeven: bool = False
 ) -> Dict[str, Any]:
     """
     Evalúa las series de precios reales y el Canal Adaptativo de Ruido (CAR: EMA 20 ± 1.5σ)
@@ -513,6 +570,7 @@ def evaluateCartSignals(
     car = calcCarChannel(prices, ema20, int(carWindow or 20), float(carMultiplier or 1.0))
     carMax = car["max"]
     carMin = car["min"]
+    atr14Series = calcAtrSeries(highs, lows, prices, period=14)
 
     # Cálculo de límites Min-Max para Precio Normalizado [0.0 - 1.0]
     valid_prices = [p for p in prices if p is not None]
@@ -610,27 +668,37 @@ def evaluateCartSignals(
                 #    B. Salida por Reingreso al CAR:
                 #       - Evaluado ÚNICAMENTE al Cierre de Vela (Close / px).
                 #       - Las mechas intradiarias no sacan la posición si el cierre se mantiene por fuera.
+                atrVal = atr14Series[i] if (i < len(atr14Series) and atr14Series[i] is not None and atr14Series[i] > 0) else (px * stopLossRatio)
+
                 if activeDir == "COMPRA":
                     peakPx = max(peakPx if peakPx is not None else (activeEntryPx or px), highVal if highVal is not None else px)
                     candidateSl = peakPx * (1.0 - stopLossRatio)
                     activeSl = candidateSl if activeSl is None else max(activeSl, candidateSl)  # NUNCA DISMINUYE
 
-                    # BreakEven Adaptativo por NATR:
-                    # En cuanto el precio avanza favorablemente >= 1.0 * NATR, el SL se asegura inmediatamente en Entrada + 0.10 * NATR
-                    if activeEntryPx and peakPx >= activeEntryPx * (1.0 + stopLossRatio):
-                        beFloorPx = activeEntryPx * (1.0 + 0.10 * stopLossRatio)
-                        activeSl = max(activeSl, beFloorPx)
+                    # BreakEven independiente de TSL basado en ATR(14) real de la emisora:
+                    # Gatillo: +0.80 * ATR(14) | Piso BE: Entrada + 0.25 * ATR(14) (siempre >= Entrada)
+                    beArmed = bool(salirBreakeven and activeEntryPx and atrVal > 0 and peakPx >= (activeEntryPx + CART_BE_TRIGGER_ATR_MULT * atrVal))
+                    beFloorPx = (activeEntryPx + CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and activeEntryPx) else None
+                    hitBeExit = bool(beArmed and beFloorPx is not None and ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx)))
 
-                    # Salida por TSL / BreakEven: sólo si ya superó el precio de entrada y aseguró ganancias (si usarTSL está habilitado)
+                    # Salida por TSL (si usarTSL está habilitado): se conserva intacta
                     hasMeaningfulGain = bool(activeEntryPx and peakPx >= activeEntryPx * (1.0 + stopLossRatio))
                     hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl > activeEntryPx and activeSl > cMax and ((lowVal is not None and lowVal <= activeSl) or (px <= activeSl)))
                     hitCarReentry = bool(px <= cMax)
 
-                    if hitTrailingSl:
+                    if hitTrailingSl and (not hitBeExit or (beFloorPx is not None and activeSl > beFloorPx)):
                         hasBuyExit = True
                         exitPxVal = activeSl
-                        isBe = bool(activeEntryPx and activeSl <= activeEntryPx * (1.0 + 0.15 * stopLossRatio))
-                        signalLabel = f"BreakEven (+{natrPct:.2f}% @ {activeSl:.5f})" if isBe else f"Trailing Stop Loss (-{natrPct:.2f}% @ {activeSl:.5f})"
+                        signalLabel = f"Trailing Stop Loss (-{natrPct:.2f}% @ {activeSl:.5f})"
+                        activeDir = None
+                        activeEntryPx = None
+                        peakPx = None
+                        valleyPx = None
+                        activeSl = None
+                    elif hitBeExit:
+                        hasBuyExit = True
+                        exitPxVal = beFloorPx
+                        signalLabel = f"BreakEven (+{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beFloorPx:.5f})"
                         activeDir = None
                         activeEntryPx = None
                         peakPx = None
@@ -651,22 +719,30 @@ def evaluateCartSignals(
                     candidateSl = valleyPx * (1.0 + stopLossRatio)
                     activeSl = candidateSl if activeSl is None else min(activeSl, candidateSl)  # NUNCA AUMENTA
 
-                    # BreakEven Adaptativo por NATR:
-                    # En cuanto el precio cae favorablemente <= -1.0 * NATR, el SL se asegura inmediatamente en Entrada - 0.10 * NATR
-                    if activeEntryPx and valleyPx <= activeEntryPx * (1.0 - stopLossRatio):
-                        beCeilPx = activeEntryPx * (1.0 - 0.10 * stopLossRatio)
-                        activeSl = min(activeSl, beCeilPx)
+                    # BreakEven independiente de TSL basado en ATR(14) real de la emisora:
+                    # Gatillo: -0.80 * ATR(14) | Piso BE: Entrada - 0.25 * ATR(14) (siempre <= Entrada)
+                    beArmed = bool(salirBreakeven and activeEntryPx and atrVal > 0 and valleyPx <= (activeEntryPx - CART_BE_TRIGGER_ATR_MULT * atrVal))
+                    beCeilPx = (activeEntryPx - CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and activeEntryPx) else None
+                    hitBeExit = bool(beArmed and beCeilPx is not None and ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx)))
 
-                    # Salida por TSL / BreakEven: sólo si ya cayó por debajo del precio de entrada y aseguró ganancias (si usarTSL está habilitado)
+                    # Salida por TSL (si usarTSL está habilitado): se conserva intacta
                     hasMeaningfulGain = bool(activeEntryPx and valleyPx <= activeEntryPx * (1.0 - stopLossRatio))
                     hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl < activeEntryPx and activeSl < cMin and ((highVal is not None and highVal >= activeSl) or (px >= activeSl)))
                     hitCarReentry = bool(px >= cMin)
 
-                    if hitTrailingSl:
+                    if hitTrailingSl and (not hitBeExit or (beCeilPx is not None and activeSl < beCeilPx)):
                         hasSellExit = True
                         exitPxVal = activeSl
-                        isBe = bool(activeEntryPx and activeSl >= activeEntryPx * (1.0 - 0.15 * stopLossRatio))
-                        signalLabel = f"BreakEven (+{natrPct:.2f}% @ {activeSl:.5f})" if isBe else f"Trailing Stop Loss (+{natrPct:.2f}% @ {activeSl:.5f})"
+                        signalLabel = f"Trailing Stop Loss (+{natrPct:.2f}% @ {activeSl:.5f})"
+                        activeDir = None
+                        activeEntryPx = None
+                        peakPx = None
+                        valleyPx = None
+                        activeSl = None
+                    elif hitBeExit:
+                        hasSellExit = True
+                        exitPxVal = beCeilPx
+                        signalLabel = f"BreakEven (-{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beCeilPx:.5f})"
                         activeDir = None
                         activeEntryPx = None
                         peakPx = None
@@ -759,7 +835,8 @@ def evaluateCartSignals(
             "hasSellExit": hasSellExit,
             "isInsideCar": bool(px is not None and cMax is not None and cMin is not None and cMin <= px <= cMax),
             "natrPct": round(float(natrPct), 3),
-            "slRatio": round(float(stopLossRatio), 5)
+            "slRatio": round(float(stopLossRatio), 5),
+            "atr14": round(float(atr14Series[i]), 6) if (i < len(atr14Series) and atr14Series[i] is not None) else None
         }
         signals.append(sigItem)
         history.append(sigItem)
@@ -787,7 +864,8 @@ def runCartBacktest(
     dbSession = None,
     natrPct: Optional[float] = None,
     usarTSL: bool = True,
-    minRvol: float = 0.8
+    minRvol: float = 0.8,
+    salirBreakeven: bool = False
 ) -> Dict[str, Any]:
     """
     Ejecuta el BackTest de la estrategia CART sobre un solo par en precios reales:
@@ -823,7 +901,8 @@ def runCartBacktest(
         timeframe=timeframe,
         dbSession=dbSession,
         usarTSL=usarTSL,
-        minRvol=minRvol
+        minRvol=minRvol,
+        salirBreakeven=salirBreakeven
     )
     signals = evalRes.get("signals", [])
     if not signals:
@@ -906,26 +985,32 @@ def runCartBacktest(
             highVal = sig.get("highPrice") if sig.get("highPrice") is not None else px
             lowVal = sig.get("lowPrice") if sig.get("lowPrice") is not None else px
             openVal = sig.get("openPrice") if sig.get("openPrice") is not None else px
+            sigAtr = sig.get("atr14")
+            atrVal = float(sigAtr) if (sigAtr is not None and float(sigAtr) > 0) else (px * stopLossRatio)
 
             if currentDir == "COMPRA":
                 btPeakPx = max(btPeakPx if btPeakPx is not None else entryPxRef, highVal)
                 candidateSl = btPeakPx * (1.0 - stopLossRatio)
                 btActiveSl = candidateSl if btActiveSl is None else max(btActiveSl, candidateSl)  # NUNCA DISMINUYE
 
-                # BreakEven Adaptativo por NATR:
-                if entryPxRef and btPeakPx >= entryPxRef * (1.0 + stopLossRatio):
-                    beFloorPx = entryPxRef * (1.0 + 0.10 * stopLossRatio)
-                    btActiveSl = max(btActiveSl, beFloorPx)
+                # BreakEven independiente de TSL basado en ATR(14) real de la emisora:
+                # Gatillo: +0.80 * ATR(14) | Piso BE: Entrada + 0.25 * ATR(14) (siempre >= Entrada)
+                beArmed = bool(salirBreakeven and entryPxRef and atrVal > 0 and btPeakPx >= (entryPxRef + CART_BE_TRIGGER_ATR_MULT * atrVal))
+                beFloorPx = (entryPxRef + CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and entryPxRef) else None
+                hitBeExit = bool(beArmed and beFloorPx is not None and ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx)))
 
                 hasMeaningfulGain = bool(entryPxRef and btPeakPx >= entryPxRef * (1.0 + stopLossRatio))
-                hitTrailingSl = bool(hasMeaningfulGain and btActiveSl > entryPxRef and btActiveSl > cMax and ((lowVal is not None and lowVal <= btActiveSl) or (px <= btActiveSl)))
+                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl > entryPxRef and btActiveSl > cMax and ((lowVal is not None and lowVal <= btActiveSl) or (px <= btActiveSl)))
                 hitCarReentry = bool(px <= cMax)
 
-                if hitTrailingSl:
+                if hitTrailingSl and (not hitBeExit or (beFloorPx is not None and btActiveSl > beFloorPx)):
                     shouldClose = True
                     exitBoundaryPx = openVal if (openVal is not None and openVal < btActiveSl) else btActiveSl
-                    isBe = bool(entryPxRef and btActiveSl <= entryPxRef * (1.0 + 0.15 * stopLossRatio))
-                    exitReasonLabel = f"BreakEven (+{natrPct:.2f}% @ {btActiveSl:.5f})" if isBe else f"Trailing Stop Loss (-{natrPct:.2f}% @ {btActiveSl:.5f})"
+                    exitReasonLabel = f"Trailing Stop Loss (-{natrPct:.2f}% @ {btActiveSl:.5f})"
+                elif hitBeExit:
+                    shouldClose = True
+                    exitBoundaryPx = openVal if (openVal is not None and openVal < beFloorPx) else beFloorPx
+                    exitReasonLabel = f"BreakEven (+{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beFloorPx:.5f})"
                 elif hitCarReentry:
                     shouldClose = True
                     exitBoundaryPx = openVal if (openVal is not None and openVal < cMax) else cMax
@@ -936,20 +1021,24 @@ def runCartBacktest(
                 candidateSl = btValleyPx * (1.0 + stopLossRatio)
                 btActiveSl = candidateSl if btActiveSl is None else min(btActiveSl, candidateSl)  # NUNCA AUMENTA
 
-                # BreakEven Adaptativo por NATR:
-                if entryPxRef and btValleyPx <= entryPxRef * (1.0 - stopLossRatio):
-                    beCeilPx = entryPxRef * (1.0 - 0.10 * stopLossRatio)
-                    btActiveSl = min(btActiveSl, beCeilPx)
+                # BreakEven independiente de TSL basado en ATR(14) real de la emisora:
+                # Gatillo: -0.80 * ATR(14) | Piso BE: Entrada - 0.25 * ATR(14) (siempre <= Entrada)
+                beArmed = bool(salirBreakeven and entryPxRef and atrVal > 0 and btValleyPx <= (entryPxRef - CART_BE_TRIGGER_ATR_MULT * atrVal))
+                beCeilPx = (entryPxRef - CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and entryPxRef) else None
+                hitBeExit = bool(beArmed and beCeilPx is not None and ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx)))
 
                 hasMeaningfulGain = bool(entryPxRef and btValleyPx <= entryPxRef * (1.0 - stopLossRatio))
-                hitTrailingSl = bool(hasMeaningfulGain and btActiveSl < entryPxRef and btActiveSl < cMin and ((highVal is not None and highVal >= btActiveSl) or (px >= btActiveSl)))
+                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl < entryPxRef and btActiveSl < cMin and ((highVal is not None and highVal >= btActiveSl) or (px >= btActiveSl)))
                 hitCarReentry = bool(px >= cMin)
 
-                if hitTrailingSl:
+                if hitTrailingSl and (not hitBeExit or (beCeilPx is not None and btActiveSl < beCeilPx)):
                     shouldClose = True
                     exitBoundaryPx = openVal if (openVal is not None and openVal > btActiveSl) else btActiveSl
-                    isBe = bool(entryPxRef and btActiveSl >= entryPxRef * (1.0 - 0.15 * stopLossRatio))
-                    exitReasonLabel = f"BreakEven (+{natrPct:.2f}% @ {btActiveSl:.5f})" if isBe else f"Trailing Stop Loss (+{natrPct:.2f}% @ {btActiveSl:.5f})"
+                    exitReasonLabel = f"Trailing Stop Loss (+{natrPct:.2f}% @ {btActiveSl:.5f})"
+                elif hitBeExit:
+                    shouldClose = True
+                    exitBoundaryPx = openVal if (openVal is not None and openVal > beCeilPx) else beCeilPx
+                    exitReasonLabel = f"BreakEven (-{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beCeilPx:.5f})"
                 elif hitCarReentry:
                     shouldClose = True
                     exitBoundaryPx = openVal if (openVal is not None and openVal > cMin) else cMin
@@ -1604,6 +1693,7 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
     else:
         tslPct = max(0.15, float(rawTsl))
 
+    salirBreakeven = bool(cartRecord.get("salirBreakeven", False))
     evalRes = evaluateCartSignals(
         df=df,
         symbol=symbol,
@@ -1613,7 +1703,8 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         natrPct=tslPct,
         timeframe=timeframe,
         dbSession=dbSession,
-        usarTSL=usarTSL
+        usarTSL=usarTSL,
+        salirBreakeven=salirBreakeven
     )
     latestSig = evalRes.get("latestSignal", {})
     if not latestSig:
@@ -1640,10 +1731,10 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         isLong = "LARG" in firstDir or "BUY" in firstDir or "COMPRA" in firstDir
         avgEntryPx = sum(float(tr["entryPrice"] or px) for tr in openTrades) / len(openTrades)
 
-        # Trailing Stop Loss Dinámico por NATR (Normalized ATR unificado con RATIO):
-        # Sigue al precio a una distancia adaptada a la volatilidad real del símbolo.
-        # Si el precio avanza favorablemente, el SL avanza; si el precio retrocede, el SL jamás retrocede (estrictamente monótono).
+        # Trailing Stop Loss Dinámico por NATR + BreakEven Independiente basado en ATR(14) real de la emisora
         stopLossRatio = tslPct / 100.0
+        latestAtr = latestSig.get("atr14")
+        atrVal = float(latestAtr) if (latestAtr is not None and float(latestAtr) > 0) else (px * stopLossRatio)
         runningExtreme = avgEntryPx
         currentSl = avgEntryPx * (1.0 - stopLossRatio) if isLong else avgEntryPx * (1.0 + stopLossRatio)
 
@@ -1662,11 +1753,6 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                             runningExtreme = cCandlePeak
                         candidateSl = runningExtreme * (1.0 - stopLossRatio)
                         currentSl = max(currentSl, candidateSl)  # NUNCA DISMINUYE
-
-                        # BreakEven Adaptativo por NATR (Opción 1):
-                        if runningExtreme >= avgEntryPx * (1.0 + stopLossRatio):
-                            beFloorPx = avgEntryPx * (1.0 + 0.10 * stopLossRatio)
-                            currentSl = max(currentSl, beFloorPx)
                     else:
                         cCandleValley = min(v for v in [cLow, cClose] if v is not None) if (cLow is not None or cClose is not None) else None
                         if cCandleValley is not None and cCandleValley < runningExtreme:
@@ -1674,15 +1760,24 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                         candidateSl = runningExtreme * (1.0 + stopLossRatio)
                         currentSl = min(currentSl, candidateSl)  # NUNCA AUMENTA
 
-                        # BreakEven Adaptativo por NATR (Opción 1):
-                        if runningExtreme <= avgEntryPx * (1.0 - stopLossRatio):
-                            beCeilPx = avgEntryPx * (1.0 - 0.10 * stopLossRatio)
-                            currentSl = min(currentSl, beCeilPx)
+        # Actualizar extremo con precio actual en vivo
+        if isLong:
+            if px > runningExtreme:
+                runningExtreme = px
+            candidateSl = runningExtreme * (1.0 - stopLossRatio)
+            currentSl = max(currentSl, candidateSl)
+        else:
+            if px < runningExtreme:
+                runningExtreme = px
+            candidateSl = runningExtreme * (1.0 + stopLossRatio)
+            currentSl = min(currentSl, candidateSl)
 
         # Evaluación de Salidas:
-        # Regla 1: Reingreso al CAR en tiempo real (si el precio reingresa al interior del canal CAR).
-        # Regla 2: Piso de Breakeven en nivel de entrada (en caso extremo, cerrar mínimo al precio de entrada).
-        # Regla 3: Trailing Stop Loss activo en tiempo real adaptado por NATR.
+        # Regla 1: Reingreso al CAR en tiempo real (conservada intacta).
+        # Regla 2: BreakEven independiente de TSL (salirBreakeven) basado en ATR(14) real de la emisora:
+        #          - Gatillo: avance >= 0.80 * ATR(14)
+        #          - Piso BE: Entrada ± 0.25 * ATR(14) (garantizando siempre >= Entrada en largo / <= Entrada en corto)
+        # Regla 3: Trailing Stop Loss activo en tiempo real adaptado por NATR (conservada intacta).
         # Regla 4: Stop Catastrófico de Emergencia.
 
         # 1. Reingreso al CAR en tiempo real
@@ -1692,49 +1787,35 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         elif not isLong and cMin is not None:
             hitCarReentry = bool(px >= cMin)
 
-        # 2. Piso de Breakeven en nivel de entrada (si salirBreakeven y usarTSL están activos)
+        # 2. BreakEven Independiente basado en ATR(14) (funciona con o sin TSL)
+        beArmed = False
+        beFloorPx = None
         hitBreakevenExit = False
-        if bool(cartRecord.get("salirBreakeven", False)) and usarTSL:
+        if salirBreakeven and atrVal > 0:
             if isLong:
-                hitBreakevenExit = bool(px <= avgEntryPx)
+                beArmed = bool(runningExtreme >= (avgEntryPx + CART_BE_TRIGGER_ATR_MULT * atrVal))
+                beFloorPx = max(avgEntryPx, avgEntryPx + CART_BE_FLOOR_ATR_MULT * atrVal)
+                if beArmed:
+                    hitBreakevenExit = bool(px <= beFloorPx)
             else:
-                hitBreakevenExit = bool(px >= avgEntryPx)
+                beArmed = bool(runningExtreme <= (avgEntryPx - CART_BE_TRIGGER_ATR_MULT * atrVal))
+                beFloorPx = min(avgEntryPx, avgEntryPx - CART_BE_FLOOR_ATR_MULT * atrVal)
+                if beArmed:
+                    hitBreakevenExit = bool(px >= beFloorPx)
 
         # 3. Trailing Stop Loss Dinámico y Stop Catastrófico de Emergencia
         hitTrailingSl = False
         hitEmergencySl = False
 
         if isLong:
-            if px > runningExtreme:
-                runningExtreme = px
-            candidateSl = runningExtreme * (1.0 - stopLossRatio)
-            currentSl = max(currentSl, candidateSl)  # NUNCA DISMINUYE
-
-            # BreakEven Adaptativo por NATR (Opción 1):
-            if runningExtreme >= avgEntryPx * (1.0 + stopLossRatio):
-                beFloorPx = avgEntryPx * (1.0 + 0.10 * stopLossRatio)
-                currentSl = max(currentSl, beFloorPx)
-
             if usarTSL and px <= currentSl:
                 hitTrailingSl = True
-
             # Stop catastrófico de emergencia: pérdida del CAR opuesto (o caída severa del 2% si usarTSL está activo)
             if px <= cMin or (usarTSL and px <= avgEntryPx * 0.98):
                 hitEmergencySl = True
         else:
-            if px < runningExtreme:
-                runningExtreme = px
-            candidateSl = runningExtreme * (1.0 + stopLossRatio)
-            currentSl = min(currentSl, candidateSl)  # NUNCA AUMENTA
-
-            # BreakEven Adaptativo por NATR (Opción 1):
-            if runningExtreme <= avgEntryPx * (1.0 - stopLossRatio):
-                beCeilPx = avgEntryPx * (1.0 - 0.10 * stopLossRatio)
-                currentSl = min(currentSl, beCeilPx)
-
             if usarTSL and px >= currentSl:
                 hitTrailingSl = True
-
             # Stop catastrófico de emergencia: pérdida del CAR opuesto (o rebote severo del 2% si usarTSL está activo)
             if px >= cMax or (usarTSL and px >= avgEntryPx * 1.02):
                 hitEmergencySl = True
@@ -1761,25 +1842,30 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         if shouldLogStatus(idCuenta, symbol, 30.0) or shouldClose:
             logger.info(
                 f"📈 [CART] Cuenta {idCuenta} | {symbol} ({timeframe}) | "
-                f"Px={px:.5f} | CAR=[{cMin:.5f}, {cMax:.5f}] | TrailingSL={trailingSlPx:.5f} (Extremo={runningExtreme:.5f} | NATR={tslPct:.2f}% | usarTSL={usarTSL}) | "
+                f"Px={px:.5f} | CAR=[{cMin:.5f}, {cMax:.5f}] | ATR14={atrVal:.5f} | "
+                f"BE(on={salirBreakeven}, armed={beArmed}, floor={f'{beFloorPx:.5f}' if beFloorPx else '-'}) | "
+                f"TrailingSL={trailingSlPx:.5f} (Extremo={runningExtreme:.5f} | NATR={tslPct:.2f}% | usarTSL={usarTSL}) | "
                 f"hitCar={hitCarReentry} | hitBE={hitBreakevenExit} | hitSL={hitTrailingSl} | hitWeekend={hitWeekendClose} | hitDiv={hitDividendClose} | OpenTrades={len(openTrades)}"
             )
 
         if shouldClose:
+            tslBetterThanBe = bool(
+                hitTrailingSl and beFloorPx is not None and (
+                    (isLong and trailingSlPx > beFloorPx) or (not isLong and trailingSlPx < beFloorPx)
+                )
+            )
             if hitDividendClose:
                 closeReasonComment = f"Cierre preventivo RIDER por periodo de dividendos ({dividendReason}) para {symbol}"
             elif hitWeekendClose:
                 closeReasonComment = f"Cierre preventivo RIDER por fin de semana (15:30 CDMX - 30min antes del cierre de mercado para {symbol})"
+            elif tslBetterThanBe:
+                closeReasonComment = f"Cierre RIDER por Trailing Stop Loss NATR ({'-' if isLong else '+'}{tslPct:.2f}% @ {trailingSlPx:.5f})"
+            elif hitBreakevenExit and beFloorPx is not None:
+                closeReasonComment = f"Cierre RIDER por BreakEven ({'+' if isLong else '-'}{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beFloorPx:.5f})"
+            elif hitTrailingSl:
+                closeReasonComment = f"Cierre RIDER por Trailing Stop Loss NATR ({'-' if isLong else '+'}{tslPct:.2f}% @ {trailingSlPx:.5f})"
             elif hitCarReentry:
                 closeReasonComment = f"Cierre RIDER por reingreso al CAR (Px={px:.5f} vs Límite={cMax if isLong else cMin:.5f})"
-            elif hitBreakevenExit:
-                closeReasonComment = f"Cierre RIDER por piso de Breakeven en Entrada @ {avgEntryPx:.5f}"
-            elif hitTrailingSl:
-                isBeTriggered = bool(trailingSlPx >= avgEntryPx) if isLong else bool(trailingSlPx <= avgEntryPx)
-                if isBeTriggered:
-                    closeReasonComment = f"Cierre RIDER por BreakEven Adaptativo NATR ({'+' if isLong else '-'}{tslPct:.2f}% @ {trailingSlPx:.5f})"
-                else:
-                    closeReasonComment = f"Cierre RIDER por Trailing Stop Loss NATR ({'-' if isLong else '+'}{tslPct:.2f}% @ {trailingSlPx:.5f})"
             else:
                 closeReasonComment = "Cierre RIDER por Stop Catastrófico de Emergencia"
             logger.info(
@@ -2024,8 +2110,9 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         margenPct = float(rowSym[1] or 0.5) if rowSym else 0.5
         minMargen1Lot = max(0.01, calculate_margin(symbol, minLots, px, margenPct))
         availableEquity = max(0.0, equity - totalMargin)
+        sizingBase = min(availableEquity, max(0.0, cap - totalMargin))
 
-        entryBudget = availableEquity * allocationRate
+        entryBudget = sizingBase * allocationRate
         multA = max(1, int(entryBudget // minMargen1Lot)) if (entryBudget >= minMargen1Lot and minMargen1Lot > 0) else 1
         marginUsed = round(multA * minMargen1Lot, 2)
         projectedTotalMargin = totalMargin + marginUsed

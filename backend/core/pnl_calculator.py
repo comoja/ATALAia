@@ -69,6 +69,14 @@ def calculate_unrealized_pnl(
     if cur_px <= 0.0:
         cur_px = entry
 
+    # Guardrail de coherencia de escala 100x (ej. entrada Excent ~87.xx vs feed MT5 ~8711.76)
+    if entry > 0.0 and cur_px > 0.0:
+        px_ratio = cur_px / entry
+        if px_ratio > 50.0:
+            cur_px = round(cur_px / 100.0, 5)
+        elif px_ratio < 0.02:
+            cur_px = round(cur_px * 100.0, 5)
+
     d = str(direction or "").upper()
     is_long = ("LARG" in d) or ("BUY" in d) or ("LONG" in d) or ("COMPRA" in d)
 

@@ -7811,7 +7811,7 @@ public class DashboardBean implements Serializable {
 
     public String getCalibrationTabTitle() {
         Integer rId = getCurrentRatioId();
-        String base = (rId != null && rId > 0) ? ("2. Calibración del Ratio " + rId) : "2. Calibración del Ratio";
+        String base = (rId != null && rId > 0) ? ("2. Calibración " + rId) : "2. Calibración";
         ActiveCycleSummaryDto summary = getActiveCycleSummary();
         if (summary != null && summary.isHasActiveCycle()) {
             return base + " (" + summary.getRetSign() + summary.getFormattedReturnPct() + "%)";
@@ -8095,8 +8095,8 @@ public class DashboardBean implements Serializable {
 
     public String getCartCalibrationTabTitle() {
         return (currentCartId != null && currentCartId > 0)
-                ? ("2. Calibración RIDER " + currentCartId + " (" + selectedCartPair + ")")
-                : ("2. Calibración RIDER (" + selectedCartPair + ")");
+                ? ("2. Calibración " + currentCartId + " (" + selectedCartPair + ")")
+                : ("2. Calibración (" + selectedCartPair + ")");
     }
 
     public String getSelectedCartPair() { return selectedCartPair; }
@@ -8137,6 +8137,7 @@ public class DashboardBean implements Serializable {
     public void onCartBreakEvenChange() {
         log.info("▶ CART BreakEven cambiado a: {} para {} (Cuenta: {})", this.cartSalirBreakeven, this.selectedCartPair, this.selectedAccountId);
         actualizarCartBeTsl();
+        analyzeCartPair();
     }
 
     public void onCartTslChange() {
@@ -8550,7 +8551,7 @@ public class DashboardBean implements Serializable {
             }
             String encSym = java.net.URLEncoder.encode(this.selectedCartPair, "UTF-8");
             String url = String.format(java.util.Locale.US,
-                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&live_only=true%s",
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&live_only=true%s",
                     backendUrl,
                     encSym,
                     this.cartTimeframe != null ? this.cartTimeframe : "1min",
@@ -8559,6 +8560,7 @@ public class DashboardBean implements Serializable {
                     this.cartCarWindow != null ? this.cartCarWindow : 20,
                     this.cartCarMultiplier != null ? this.cartCarMultiplier : 1.0,
                     this.cartUsarTSL,
+                    this.cartSalirBreakeven,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
             java.util.concurrent.CompletableFuture<String> histFuture = java.util.concurrent.CompletableFuture.supplyAsync(
@@ -8586,7 +8588,7 @@ public class DashboardBean implements Serializable {
             }
             String encSym = java.net.URLEncoder.encode(this.selectedCartPair, "UTF-8");
             String url = String.format(java.util.Locale.US,
-                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b%s",
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b%s",
                     backendUrl,
                     encSym,
                     this.cartTimeframe != null ? this.cartTimeframe : "1min",
@@ -8595,6 +8597,7 @@ public class DashboardBean implements Serializable {
                     this.cartCarWindow != null ? this.cartCarWindow : 20,
                     this.cartCarMultiplier != null ? this.cartCarMultiplier : 1.0,
                     this.cartUsarTSL,
+                    this.cartSalirBreakeven,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
@@ -9224,8 +9227,8 @@ public class DashboardBean implements Serializable {
 
     public String getSniperCalibrationTabTitle() {
         return (currentSniperId != null && currentSniperId > 0)
-                ? ("2. Calibración SNIPER " + currentSniperId + " (" + selectedSniperPair + ")")
-                : ("2. Calibración SNIPER (" + selectedSniperPair + ")");
+                ? ("2. Calibración " + currentSniperId + " (" + selectedSniperPair + ")")
+                : ("2. Calibración (" + selectedSniperPair + ")");
     }
 
     public String getSelectedSniperPair() { return selectedSniperPair; }
@@ -11160,8 +11163,8 @@ public class DashboardBean implements Serializable {
 
     public String getBreakoutCalibrationTabTitle() {
         return (this.currentBreakoutId != null && this.currentBreakoutId > 0)
-                ? ("2. Calibración BREAKOUT " + this.currentBreakoutId + " (" + (this.selectedBreakoutPair != null ? this.selectedBreakoutPair : "") + ")")
-                : ("2. Calibración BREAKOUT (" + (this.selectedBreakoutPair != null ? this.selectedBreakoutPair : "") + ")");
+                ? ("2. Calibración " + this.currentBreakoutId + " (" + (this.selectedBreakoutPair != null ? this.selectedBreakoutPair : "") + ")")
+                : ("2. Calibración (" + (this.selectedBreakoutPair != null ? this.selectedBreakoutPair : "") + ")");
     }
 
     public void initBreakoutState() {
@@ -12171,8 +12174,8 @@ public class DashboardBean implements Serializable {
 
     public String getSilverBulletCalibrationTabTitle() {
         return (this.currentSilverBulletId != null && this.currentSilverBulletId > 0)
-                ? ("2. Calibración SILVER BULLET " + this.currentSilverBulletId + " (" + getSelectedSilverBulletPair() + ")")
-                : ("2. Calibración SILVER BULLET (" + getSelectedSilverBulletPair() + ")");
+                ? ("2. Calibración " + this.currentSilverBulletId + " (" + getSelectedSilverBulletPair() + ")")
+                : ("2. Calibración (" + getSelectedSilverBulletPair() + ")");
     }
 
     public void initSilverBulletState() {
@@ -12870,8 +12873,8 @@ public class DashboardBean implements Serializable {
 
     public String getQtrendCalibrationTabTitle() {
         return (this.currentQTrendId != null && this.currentQTrendId > 0)
-                ? ("2. Calibración QTREND " + this.currentQTrendId + " (" + getSelectedQTrendPair() + ")")
-                : ("2. Calibración QTREND (" + getSelectedQTrendPair() + ")");
+                ? ("2. Calibración " + this.currentQTrendId + " (" + getSelectedQTrendPair() + ")")
+                : ("2. Calibración (" + getSelectedQTrendPair() + ")");
     }
 
     public void initQTrendState() {
@@ -13559,8 +13562,8 @@ public class DashboardBean implements Serializable {
 
     public String getIchimokuCalibrationTabTitle() {
         return (this.currentIchimokuId != null && this.currentIchimokuId > 0)
-                ? ("2. Calibración ICHIMOKU " + this.currentIchimokuId + " (" + getSelectedIchimokuPair() + ")")
-                : ("2. Calibración ICHIMOKU (" + getSelectedIchimokuPair() + ")");
+                ? ("2. Calibración " + this.currentIchimokuId + " (" + getSelectedIchimokuPair() + ")")
+                : ("2. Calibración (" + getSelectedIchimokuPair() + ")");
     }
 
     public void initIchimokuState() {

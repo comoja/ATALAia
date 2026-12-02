@@ -1079,8 +1079,9 @@ def evaluateSingleSniper(dbSession, sniperRecord: Dict[str, Any], botInstance: S
             margenPct = float(rowSym[1] or 0.5) if rowSym else 0.5
             minMargen1Lot = max(0.01, calculate_margin(symbol, minLots, entryPx, margenPct))
             availableEquity = max(0.0, equity - totalMargin)
+            sizingBase = min(availableEquity, max(0.0, cap - totalMargin))
 
-            entryBudget = availableEquity * allocationRate
+            entryBudget = sizingBase * allocationRate
             multA = max(1, int(entryBudget // minMargen1Lot)) if (entryBudget >= minMargen1Lot and minMargen1Lot > 0) else 1
             marginUsed = round(multA * minMargen1Lot, 2)
             projectedTotalMargin = totalMargin + marginUsed

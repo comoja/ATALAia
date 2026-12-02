@@ -73,9 +73,11 @@
                                     style="display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 0;">
                                     <span class="aether-calibracion-title"
                                         style="font-weight: 700; color: #ea580c; font-size: 1.25rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
-                                        <i class="pi pi-bolt"
-                                            style="font-size: 1.25rem; color: #ea580c; vertical-align: middle;"></i>Calibración
-                                        BREAKOUT
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                                            style="display: inline-block; vertical-align: middle; flex-shrink: 0;">
+                                            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                                        </svg>Calibración
                                     </span>
                                 </div>
                                 <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
@@ -432,7 +434,8 @@
                             </p:tab>
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS BREAKOUT -->
-                            <p:tab id="tabBreakoutActivePositions" title="Posiciones Activas">
+                            <p:tab id="tabBreakoutActivePositions">
+                                <f:facet name="title"><span id="breakoutSec3Title">3. Posiciones en Curso (0)</span></f:facet>
                                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
                                     <span id="breakoutActiveCountBadge"
                                         style="font-size: 0.78rem; font-weight: 800; color: #c2410c; background: rgba(234, 88, 12, 0.12); border: 1px solid #fed7aa; padding: 2px 8px; border-radius: 999px;">
@@ -2414,6 +2417,10 @@
 
             if (countBadge) {
                 countBadge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            }
+            var sec3Title = document.getElementById('breakoutSec3Title');
+            if (sec3Title) {
+                sec3Title.textContent = '3. Posiciones en Curso (' + list.length + ')';
             }
             if (list.length === 0) {
                 container.innerHTML = '<div style="text-align: center; padding: 12px; color: #64748b;">Sin posiciones activas BREAKOUT en este momento.</div>';

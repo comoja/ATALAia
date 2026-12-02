@@ -100,6 +100,23 @@ def check_account_margin_health(
             symbolPrices[sym] = float(pxRow[0]) if pxRow and pxRow[0] is not None else entryPx
 
         currentPx = symbolPrices[sym]
+        if entryPx > 0.0 and currentPx > 0.0:
+            pxRatio = currentPx / entryPx
+            if pxRatio > 50.0:
+                logger.warning(
+                    f"⚠️ [ESCALA 100x] Guardrail en check_account_margin_health para {sym} "
+                    f"(Cuenta #{idCuenta}, Trade #{r[0]}): currentPx={currentPx} vs entryPx={entryPx} "
+                    f"(ratio={pxRatio:.2f}x). Normalizando /100."
+                )
+                currentPx = round(currentPx / 100.0, 5)
+            elif pxRatio < 0.02:
+                logger.warning(
+                    f"⚠️ [ESCALA 100x] Guardrail en check_account_margin_health para {sym} "
+                    f"(Cuenta #{idCuenta}, Trade #{r[0]}): currentPx={currentPx} vs entryPx={entryPx} "
+                    f"(ratio={pxRatio:.4f}x). Normalizando *100."
+                )
+                currentPx = round(currentPx * 100.0, 5)
+
         tradePnl, _pips, _pipMoney, _mov = calculate_unrealized_pnl(
             symbol=sym,
             direction=direction,

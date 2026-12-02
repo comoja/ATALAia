@@ -69,7 +69,7 @@
                                             <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="rgba(8, 145, 178, 0.14)" />
                                             <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke="#0e7490" stroke-width="1.8" />
                                         </svg>
-                                        ICHIMOKU
+                                        Calibración
                                     </span>
                                 </div>
                                 <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
@@ -377,7 +377,8 @@
                             </p:tab>
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS -->
-                            <p:tab id="tabIcActivePositions" title="3. Posiciones Activas">
+                            <p:tab id="tabIcActivePositions">
+                                <f:facet name="title"><span id="icSec3Title">3. Posiciones en Curso (0)</span></f:facet>
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px;">
                                     <span id="icActiveCountBadge" style="font-size: 0.80rem; font-weight: 800; color: #0e7490; background: #ecfeff; border: 1px solid #a5f3fc; padding: 2px 8px; border-radius: 6px;">
                                         0 activas
@@ -895,6 +896,8 @@
                 else if (parsed && Array.isArray(parsed.trades)) list = parsed.trades;
             } catch (e) { list = []; }
             if (badge) badge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            var sec3Title = document.getElementById('icSec3Title');
+            if (sec3Title) sec3Title.textContent = '3. Posiciones en Curso (' + list.length + ')';
             if (list.length === 0) {
                 container.innerHTML = '<div style="padding: 12px; color: #64748b; font-size: 0.85rem;">Sin posiciones abiertas en ICHIMOKU para esta cuenta.</div>';
                 return;

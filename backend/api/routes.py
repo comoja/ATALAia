@@ -8121,6 +8121,7 @@ async def getCartAnalysis(
     initialCapital: float = 1000.0,
     allocationPct: float = 1.0,
     usarTSL: bool = True,
+    salirBreakeven: bool = False,
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -8140,7 +8141,7 @@ async def getCartAnalysis(
         cache_key = (
             "CART", symbol.upper(), tf_lower, int(days or 180),
             int(smaPeriod or 2), int(carWindow or 20), round(float(carMultiplier or 1.0), 3),
-            str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL)
+            str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL), bool(salirBreakeven)
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -8225,7 +8226,8 @@ async def getCartAnalysis(
             pipSize=pip_size,
             minMarginIndicator=min_margin_ind,
             timeframe=timeframe,
-            usarTSL=usarTSL
+            usarTSL=usarTSL,
+            salirBreakeven=salirBreakeven
         )
 
         # Recorte para la gráfica principal de calibración CART a partir de la serie ya calentada

@@ -66,7 +66,7 @@
                                         style="font-weight: 800; color: #7c3aed; font-size: 1.22rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
                                         <img src="#{request.contextPath}/resources/images/qtrend.png" alt="QT"
                                             style="width: 24px; height: 24px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0;" />
-                                        QTREND
+                                        Calibración
                                     </span>
                                 </div>
                                 <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
@@ -401,7 +401,8 @@
                             </p:tab>
 
                             <!-- SUB-SECCIÓN 3: POSICIONES ACTIVAS -->
-                            <p:tab id="tabQtActivePositions" title="3. Posiciones Activas">
+                            <p:tab id="tabQtActivePositions">
+                                <f:facet name="title"><span id="qtSec3Title">3. Posiciones en Curso (0)</span></f:facet>
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px;">
                                     <span id="qtActiveCountBadge" style="font-size: 0.80rem; font-weight: 800; color: #6d28d9; background: #f5f3ff; border: 1px solid #ddd6fe; padding: 2px 8px; border-radius: 6px;">
                                         0 activas
@@ -915,6 +916,10 @@
 
             if (badge) {
                 badge.textContent = list.length + (list.length === 1 ? ' activa' : ' activas');
+            }
+            var sec3Title = document.getElementById('qtSec3Title');
+            if (sec3Title) {
+                sec3Title.textContent = '3. Posiciones en Curso (' + list.length + ')';
             }
             if (list.length === 0) {
                 container.innerHTML = '<div style="padding: 12px; color: #64748b; font-size: 0.85rem;">Sin posiciones abiertas en QTREND para esta cuenta.</div>';
