@@ -574,9 +574,9 @@
                 #strategySelectorBar {
                     padding: 0 6px !important;
                     gap: 6px !important;
-                    height: 50px !important;
-                    min-height: 50px !important;
-                    max-height: 50px !important;
+                    height: 64px !important;
+                    min-height: 64px !important;
+                    max-height: 64px !important;
                     overflow: hidden !important;
                 }
 
@@ -3340,7 +3340,7 @@
             <!-- BARRA SUPERIOR DE AGRUPACIÓN POR ESTRATEGIA (NIVEL 1: RATIOS | RIDER | SNIPER | BREAKOUT | SILVER BULLET | QTREND) -->
             <div id="strategySelectorBar"
                 class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : 'strategy-bar-ratios')))))}"
-                style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 50px; min-height: 50px; max-height: 50px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
+                style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 64px; min-height: 64px; max-height: 64px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
                 <div style="display: flex; align-items: center; gap: 8px; height: 100%; flex-shrink: 0;">
                     <h:panelGroup id="globalUserSelectorGroup" layout="block" rendered="#{securityBean.admin}"
                         style="display: flex; align-items: center; gap: 6px; padding-right: 8px; border-right: 1px solid #cbd5e1; height: 32px; flex-shrink: 0;">

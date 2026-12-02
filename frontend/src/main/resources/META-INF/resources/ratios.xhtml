@@ -106,6 +106,8 @@
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;"
                                         title="Actualizar datos y saldos de capital (Modo Request)" />
                                 </div>
+                                <span style="margin-left: auto; font-weight: 800; color: #0369a1; font-size: 1.22rem; white-space: nowrap; flex-shrink: 0; line-height: 1; padding: 0 2px;"
+                                    title="Capital de la Cuenta">$#{dashboardBean.formattedSelectedAccountCapital}</span>
                             </div>
                         </f:facet>
 
@@ -1193,6 +1195,14 @@
                                             #{(dashboardBean.activeCycleSummary.dirA eq 'BUY' or dashboardBean.activeCycleSummary.dirA eq 'LARGO' or dashboardBean.activeCycleSummary.dirA eq 'COMPRA') ? 'COMPRA / VENTA' : 'VENTA / COMPRA'}
                                         </span>
 
+                                        <div style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                            <span style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
+                                            <b style="color: #{dashboardBean.activeCycleSummary.pnlColor}; font-size: 1.15rem; font-weight: 900; line-height: 1;">
+                                                #{dashboardBean.activeCycleSummary.pnlSign}$#{dashboardBean.activeCycleSummary.formattedTotalPnl} <span class="mobile-hide-banner-detail">USD</span>
+                                                <small class="mobile-hide-banner-detail" style="font-size: 0.95rem; font-weight: 800; margin-left: 2px;">(#{dashboardBean.activeCycleSummary.retSign}#{dashboardBean.activeCycleSummary.formattedReturnPct}%)</small>
+                                            </b>
+                                        </div>
+
                                         <h:panelGroup rendered="#{not empty dashboardBean.activeCycleSummary.firstEntryDate}"
                                             styleClass="mobile-hide-banner-detail"
                                             style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
@@ -1215,14 +1225,6 @@
                                                 <small style="font-size: 0.95rem; font-weight: 700; opacity: 0.85;">(#{dashboardBean.activeCycleSummary.retSignB}#{dashboardBean.activeCycleSummary.formattedReturnPctB}%)</small>
                                             </b>
                                         </div>
-
-                                        <div style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
-                                            <span style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
-                                            <b style="color: #{dashboardBean.activeCycleSummary.pnlColor}; font-size: 1.15rem; font-weight: 900; line-height: 1;">
-                                                #{dashboardBean.activeCycleSummary.pnlSign}$#{dashboardBean.activeCycleSummary.formattedTotalPnl} <span class="mobile-hide-banner-detail">USD</span>
-                                                <small class="mobile-hide-banner-detail" style="font-size: 0.95rem; font-weight: 800; margin-left: 2px;">(#{dashboardBean.activeCycleSummary.retSign}#{dashboardBean.activeCycleSummary.formattedReturnPct}%)</small>
-                                            </b>
-                                        </div>
                                     </div>
 
                                     <p:commandButton icon="pi pi-times"
@@ -1231,8 +1233,8 @@
                                         process="@this" disabled="#{dashboardBean.readOnly}"
                                         update=":closeRatioForm:closeRatioDlg"
                                         oncomplete="PF('closeRatioDlg').show();"
-                                        styleClass="aether-btn-secondary"
-                                        style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important; font-size: 0.95rem !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px !important;" />
+                                        styleClass="ui-button-danger"
+                                        style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; border-radius: 50% !important; background: #dc2626 !important; border: 1px solid #b91c1c !important; color: #ffffff !important; font-size: 0.95rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important;" />
                                 </h:panelGroup>
                             </h:panelGroup>
 
@@ -2286,7 +2288,32 @@ line-height: 1.2;">
                                         </h:panelGroup>
                                     </p:column>
 
-                                    <p:column headerText="Volumen (Units)" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Comisión" style="text-align: right; width: 7%;">
+                                        <h:panelGroup rendered="#{!rt.isSubtotal}">
+                                            <span
+                                                style="color: #b45309; font-weight: 600;">$#{rt.formattedCommission}</span>
+                                        </h:panelGroup>
+                                        <h:panelGroup rendered="#{rt.isSubtotal}">
+                                            <span
+                                                style="color: #78350f; font-weight: 900; font-size: 1.0em;">$#{rt.formattedCommission}</span>
+                                        </h:panelGroup>
+                                    </p:column>
+
+                                    <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
+                                        <h:panelGroup rendered="#{!rt.isSubtotal}">
+                                            <span style="font-weight: 800; font-size: 1.05em; color: #{rt.pnlColor};">
+                                                #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
+                                            </span>
+                                        </h:panelGroup>
+                                        <h:panelGroup rendered="#{rt.isSubtotal}">
+                                            <span
+                                                style="background: #{rt.netPnl >= 0 ? '#15803d' : '#b91c1c'}; color: #ffffff; padding: 3px 8px; border-radius: 5px; font-weight: 900; font-size: 1.05em; display: inline-block; box-shadow: 0 1px 3px rgba(0,0,0,0.15);">
+                                                #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
+                                            </span>
+                                        </h:panelGroup>
+                                    </p:column>
+
+                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;">
                                         <span
                                             style="font-weight: #{rt.isSubtotal ? '800' : '600'}; color: #334155;">#{rt.formattedSize}</span>
                                     </p:column>
@@ -2317,34 +2344,9 @@ line-height: 1.2;">
                                             (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                                     </p:column>
 
-                                    <p:column headerText="Comisión" style="text-align: right; width: 7%;">
-                                        <h:panelGroup rendered="#{!rt.isSubtotal}">
-                                            <span
-                                                style="color: #b45309; font-weight: 600;">$#{rt.formattedCommission}</span>
-                                        </h:panelGroup>
-                                        <h:panelGroup rendered="#{rt.isSubtotal}">
-                                            <span
-                                                style="color: #78350f; font-weight: 900; font-size: 1.0em;">$#{rt.formattedCommission}</span>
-                                        </h:panelGroup>
-                                    </p:column>
-
-                                    <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
-                                        <h:panelGroup rendered="#{!rt.isSubtotal}">
-                                            <span style="font-weight: 800; font-size: 1.05em; color: #{rt.pnlColor};">
-                                                #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
-                                            </span>
-                                        </h:panelGroup>
-                                        <h:panelGroup rendered="#{rt.isSubtotal}">
-                                            <span
-                                                style="background: #{rt.netPnl >= 0 ? '#15803d' : '#b91c1c'}; color: #ffffff; padding: 3px 8px; border-radius: 5px; font-weight: 900; font-size: 1.05em; display: inline-block; box-shadow: 0 1px 3px rgba(0,0,0,0.15);">
-                                                #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
-                                            </span>
-                                        </h:panelGroup>
-                                    </p:column>
-
                                     <p:columnGroup type="footer">
                                         <p:row>
-                                            <p:column colspan="10"
+                                            <p:column colspan="5"
                                                 style="text-align: right; font-weight: 800; font-size: 1.05rem; background: #f8fafc; color: #1e293b; border-top: 2px solid #cbd5e1;"
                                                 footerText="TOTAL GENERAL (#{dashboardBean.realTradesSummary.totalTrades} trades / #{dashboardBean.realTradesSummary.totalCycles} ciclos):" />
                                             <p:column
@@ -2353,6 +2355,9 @@ line-height: 1.2;">
                                             <p:column
                                                 style="text-align: right; font-weight: 900; font-size: 1.15rem; background: #f8fafc; color: #{dashboardBean.realTradesSummary.netProfit >= 0 ? '#166534' : '#dc2626'}; border-top: 2px solid #cbd5e1;"
                                                 footerText="#{dashboardBean.realTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.realTradesSummary.formattedNetProfit}" />
+                                            <p:column colspan="5"
+                                                style="background: #f8fafc; border-top: 2px solid #cbd5e1;"
+                                                footerText="" />
                                         </p:row>
                                     </p:columnGroup>
 

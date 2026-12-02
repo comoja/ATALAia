@@ -10023,7 +10023,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 copiedCount += 1
         elif strat in ("SILVERBULLET", "SILVER_BULLET"):
             for item in payload.items:
-                sym = str(item.get("symbol") or "").strip()
+                sym = str(item.get("symbol") if isinstance(item, dict) else (item or "")).strip()
                 if not sym:
                     continue
                 sourceRow = db.query(UserSilverBullet).filter(
@@ -10037,7 +10037,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 openCheck = db.execute(text("""
                     SELECT 1 FROM trades
                     WHERE idCuenta = :idc AND status = 'OPEN'
-                      AND UPPER(strategy) LIKE '%%SILVER%%'
+                      AND UPPER(strategy) LIKE '%SILVER%'
                       AND (symbol = :sym OR setup = :sym)
                     LIMIT 1
                 """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()
@@ -10099,7 +10099,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 copiedCount += 1
         elif strat == "QTREND":
             for item in payload.items:
-                sym = str(item.get("symbol") or "").strip()
+                sym = str(item.get("symbol") if isinstance(item, dict) else (item or "")).strip()
                 if not sym:
                     continue
                 sourceRow = db.query(UserQTrend).filter(
@@ -10112,7 +10112,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 openCheck = db.execute(text("""
                     SELECT 1 FROM trades
                     WHERE idCuenta = :idc AND status = 'OPEN'
-                      AND UPPER(strategy) LIKE '%%QTREND%%'
+                      AND UPPER(strategy) LIKE '%QTREND%'
                       AND (symbol = :sym OR setup = :sym)
                     LIMIT 1
                 """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()
@@ -10173,7 +10173,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 copiedCount += 1
         elif strat == "ICHIMOKU":
             for item in payload.items:
-                sym = str(item.get("symbol") or "").strip()
+                sym = str(item.get("symbol") if isinstance(item, dict) else (item or "")).strip()
                 if not sym:
                     continue
                 sourceRow = db.query(UserIchimoku).filter(
@@ -10186,7 +10186,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 openCheck = db.execute(text("""
                     SELECT 1 FROM trades
                     WHERE idCuenta = :idc AND status = 'OPEN'
-                      AND UPPER(strategy) LIKE '%%ICHIMOKU%%'
+                      AND UPPER(strategy) LIKE '%ICHIMOKU%'
                       AND (symbol = :sym OR setup = :sym)
                     LIMIT 1
                 """), {"idc": payload.idCuentaDestino, "sym": sym}).fetchone()

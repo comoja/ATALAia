@@ -103,6 +103,8 @@
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;"
                                         title="Actualizar datos y pares SNIPER" />
                                 </div>
+                                <span style="margin-left: auto; font-weight: 800; color: #0369a1; font-size: 1.22rem; white-space: nowrap; flex-shrink: 0; line-height: 1; padding: 0 2px;"
+                                    title="Capital de la Cuenta">$#{dashboardBean.formattedSelectedAccountCapital}</span>
                             </div>
                         </f:facet>
 
@@ -764,6 +766,14 @@
                                     <span id="sniperBannerDirBadge"
                                         style="font-weight: 900; font-size: 1.15rem; padding: 2px 10px; border-radius: 6px; color: #ffffff; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.2;"></span>
 
+                                    <div
+                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
+                                        <span
+                                            style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
+                                        <b id="sniperBannerPnl"
+                                            style="font-size: 1.15rem; font-weight: 900; line-height: 1;">$0.00</b>
+                                    </div>
+
                                     <div class="mobile-hide-banner-detail"
                                         style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
                                         <span
@@ -803,21 +813,13 @@
                                         <b id="sniperBannerTsl"
                                             style="color: #d97706; font-size: 1.15rem; font-weight: 900; line-height: 1;">—</b>
                                     </div>
-
-                                    <div
-                                        style="display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 1.15rem;">
-                                        <span
-                                            style="font-size: 1.15rem; font-weight: 800; color: #64748b; text-transform: uppercase;">PnL:</span>
-                                        <b id="sniperBannerPnl"
-                                            style="font-size: 1.15rem; font-weight: 900; line-height: 1;">$0.00</b>
-                                    </div>
                                 </div>
                                 <p:commandButton icon="pi pi-times"
                                     title="Cerrar Posición Activa de #{dashboardBean.selectedSniperPair}"
                                     action="#{dashboardBean.cerrarPosicionSniper(dashboardBean.selectedSniperPair)}"
                                     process="@this" update=":aetherForm" oncomplete="handleUserSniperSelected();"
-                                    styleClass="aether-btn-secondary"
-                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; color: #dc2626 !important; border-color: #ef4444 !important; font-size: 0.95rem !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px !important;" />
+                                    styleClass="ui-button-danger"
+                                    style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; border-radius: 50% !important; background: #dc2626 !important; border: 1px solid #b91c1c !important; color: #ffffff !important; font-size: 0.95rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important;" />
                             </div>
 
                             <!-- LEYENDA TÁCTICA DE ELEMENTOS DIBUJADOS -->
@@ -1260,56 +1262,63 @@
                                     </div>
                                 </div>
                                 <p:dataTable id="sniperRealTradesTable" value="#{dashboardBean.sniperRealTradesList}"
-                                    var="tr" emptyMessage="No hay operaciones registradas para SNIPER" scrollable="true"
-                                    scrollHeight="380px" styleClass="aether-trades-table aether-table-compact"
-                                    tableStyle="width: 100%;">
-
-                                    <p:column headerText="#" style="width: 5%; text-align: center;">
-                                        <h:outputText
-                                            value="#{tr.cycleNum != null and tr.cycleNum > 0 ? tr.cycleNum : tr.tradeNum}"
-                                            rendered="#{!tr.isSubtotal}" style="font-weight: 700;" />
-                                        <h:outputText value="TOTAL" rendered="#{tr.isSubtotal}"
-                                            style="font-weight: 900;" />
+                                    var="rt" scrollable="true" scrollHeight="380px" paginator="false"
+                                    rowStyleClass="#{rt.isSubtotal ? 'aether-subtotal-row' : ''}"
+                                    emptyMessage="No hay operaciones registradas para SNIPER"
+                                    styleClass="aether-datatable aether-trades-table" tableStyle="width: 100%;">
+                                    <p:column headerText="Entrada" style="width: 6%; text-align: center;">
+                                        <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                            <span style="background: #f1f5f9; color: #8c5d1e; border: 1px solid #cbd5e1; font-weight: 700; padding: 2px 7px; border-radius: 10px; font-size: 0.85em;">
+                                                #{rt.cycleNum != null and rt.cycleNum > 0 ? rt.cycleNum : rt.tradeNum}
+                                            </span>
+                                        </h:panelGroup>
+                                        <h:panelGroup rendered="#{rt.isSubtotal}">
+                                            <span style="font-weight: 900; color: #0f172a; font-size: 0.9em;">TOTAL</span>
+                                        </h:panelGroup>
                                     </p:column>
-                                    <p:column headerText="Ticket" style="width: 9%; text-align: center;">
-                                        <span style="font-weight: 700; color: #475569;">#{tr.ticketId}</span>
-                                    </p:column>
-                                    <p:column headerText="Símbolo" style="width: 9%; text-align: center;">
-                                        <span style="font-weight: 800; color: #8c5d1e;">#{tr.symbol}</span>
-                                    </p:column>
-                                    <p:column headerText="Dirección" style="width: 9%; text-align: center;">
-                                        <span class="badge"
-                                            style="font-size: 0.80rem; padding: 2px 6px; font-weight: 800; border-radius: 4px; #{'LARGO'.equalsIgnoreCase(tr.direction) or 'BUY'.equalsIgnoreCase(tr.direction) ? 'background: #dcfce7; color: #15803d; border: 1px solid #86efac;' : 'background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5;'}">
-                                            #{tr.direction}
+                                    <p:column headerText="ID / Ticket" style="width: 9%; text-align: center;">
+                                        <span style="font-weight: 700; color: #475569;">
+                                            #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Apertura" style="width: 14%; text-align: center;">
-                                        <h:outputText value="#{tr.openTime}" />
+                                    <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
+                                        <span style="font-weight: 800; color: #8c5d1e;">#{rt.isSubtotal ? '' : rt.symbol}</span>
                                     </p:column>
-                                    <p:column headerText="Cierre" style="width: 14%; text-align: center;">
-                                        <h:outputText value="#{tr.closeTime}" />
+                                    <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                        <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                                     </p:column>
-                                    <p:column headerText="Precio Entrada" style="width: 10%; text-align: right;">
-                                        <h:outputText value="#{tr.entryPrice}" style="font-weight: 700;">
-                                            <f:convertNumber pattern="#,##0.000000" />
-                                        </h:outputText>
+                                    <p:column headerText="Estatus" style="width: 8%; text-align: center;">
+                                        <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                                     </p:column>
-                                    <p:column headerText="Precio Salida" style="width: 10%; text-align: right;">
-                                        <h:outputText value="#{tr.exitPrice}" style="font-weight: 700;">
-                                            <f:convertNumber pattern="#,##0.000000" />
-                                        </h:outputText>
+                                    <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                                        <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                                     </p:column>
-                                    <p:column headerText="PnL ($)" style="width: 11%; text-align: right;">
-                                        <h:outputText value="#{tr.pnl}"
-                                            style="font-weight: 900; color: #{tr.pnl ge 0 ? '#166534' : '#dc2626'};">
-                                            <f:convertNumber pattern="$#,##0.00" />
-                                        </h:outputText>
-                                    </p:column>
-                                    <p:column headerText="Estado" style="width: 9%; text-align: center;">
-                                        <span class="badge"
-                                            style="font-size: 0.75rem; padding: 2px 6px; font-weight: 800; border-radius: 4px; #{'OPEN'.equalsIgnoreCase(tr.status) ? 'background: rgba(180, 123, 43, 0.2); color: #8c5d1e; border: 1px solid #b47b2b;' : 'background: #f1f5f9; color: #475569;'}">
-                                            #{tr.status}
+                                    <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
+                                        <span style="font-weight: 900; color: #{rt.pnlColor}; font-size: #{rt.isSubtotal ? '1.08em' : '1em'};">
+                                            #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                         </span>
+                                    </p:column>
+                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                                        <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                            <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
+                                                #{rt.formattedSize}
+                                            </span>
+                                        </h:panelGroup>
+                                        <h:panelGroup rendered="#{rt.isSubtotal}">
+                                            <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
+                                        </h:panelGroup>
+                                    </p:column>
+                                    <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                                        <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
+                                    </p:column>
+                                    <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                                        <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
+                                    </p:column>
+                                    <p:column headerText="Apertura" style="text-align: center; width: 12%;">
+                                        <span style="font-weight: #{rt.isSubtotal ? '800' : 'normal'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
+                                    </p:column>
+                                    <p:column headerText="Cierre" style="text-align: center; width: 12%;">
+                                        <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                                     </p:column>
                                 </p:dataTable>
                             </div>

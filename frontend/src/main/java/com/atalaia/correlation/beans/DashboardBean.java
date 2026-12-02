@@ -11974,10 +11974,14 @@ public class DashboardBean implements Serializable {
                 this.breakoutRealTradesJson = (tArr != null && tArr.isArray()) ? mapper.writeValueAsString(tArr) : "[]";
                 int realEntryCounter = 1;
                 double totalRealSize = 0.0;
+                double totalRealComm = 0.0;
+                double totalRealNet = 0.0;
                 if (tArr != null && tArr.isArray()) {
                     for (JsonNode tn : tArr) {
                         RealTradeItemDto item = new RealTradeItemDto();
-                        item.setTradeNum(realEntryCounter++);
+                        int entryNo = realEntryCounter++;
+                        item.setTradeNum(entryNo);
+                        item.setCycleNum(tn.path("cycleNum").asInt(entryNo));
                         item.setIdTrade(tn.path("idTrade").asInt(0));
                         item.setTicketId(tn.path("ticketId").asText("-"));
                         item.setSymbol(tn.path("symbol").asText(this.selectedBreakoutPair));
@@ -11990,11 +11994,25 @@ public class DashboardBean implements Serializable {
                         item.setOpenTime(tn.path("openTime").asText("-"));
                         item.setCloseTime(tn.path("closeTime").asText("-"));
                         item.setPnl(tn.path("pnl").asDouble(0.0));
-                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
-                        item.setCommission(tn.path("commission").asDouble(0.0));
+                        double nPnl = tn.path("netPnl").asDouble(0.0);
+                        double comm = tn.path("commission").asDouble(0.0);
+                        item.setNetPnl(nPnl);
+                        item.setCommission(comm);
+                        totalRealComm += comm;
+                        totalRealNet += nPnl;
                         item.setStatus(tn.path("status").asText("CLOSED"));
                         item.setWin(tn.path("isWin").asBoolean(item.getNetPnl() >= 0));
                         items.add(item);
+                    }
+                    if (!items.isEmpty()) {
+                        RealTradeItemDto totalRow = new RealTradeItemDto();
+                        totalRow.setSubtotal(true);
+                        totalRow.setTradeCount(items.size());
+                        totalRow.setSize(totalRealSize);
+                        totalRow.setCommission(totalRealComm);
+                        totalRow.setNetPnl(totalRealNet);
+                        totalRow.setPnl(totalRealNet + totalRealComm);
+                        items.add(totalRow);
                     }
                 }
                 this.breakoutRealTradesList = items;
@@ -12681,25 +12699,42 @@ public class DashboardBean implements Serializable {
                 JsonNode tArr = root.path("trades");
                 this.silverBulletRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
                 int idx = 1;
+                double totSz = 0.0, totComm = 0.0, totNet = 0.0;
                 if (tArr != null && tArr.isArray()) {
                     for (JsonNode tn : tArr) {
                         RealTradeItemDto item = new RealTradeItemDto();
-                        item.setTradeNum(idx++);
+                        int entryNo = idx++;
+                        item.setTradeNum(entryNo);
+                        item.setCycleNum(tn.path("cycleNum").asInt(entryNo));
                         item.setIdTrade(tn.path("idTrade").asInt(0));
                         item.setTicketId(tn.path("ticketId").asText("-"));
                         item.setSymbol(tn.path("symbol").asText(getSelectedSilverBulletPair()));
                         item.setDirection(tn.path("direction").asText(""));
-                        item.setSize(tn.path("size").asDouble(0.0));
+                        double sz = tn.path("size").asDouble(0.0);
+                        double nPnl = tn.path("netPnl").asDouble(0.0);
+                        double comm = tn.path("commission").asDouble(0.0);
+                        item.setSize(sz);
                         item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
                         item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
                         item.setOpenTime(tn.path("openTime").asText("-"));
                         item.setCloseTime(tn.path("closeTime").asText("-"));
                         item.setPnl(tn.path("pnl").asDouble(0.0));
-                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
-                        item.setCommission(tn.path("commission").asDouble(0.0));
+                        item.setNetPnl(nPnl);
+                        item.setCommission(comm);
                         item.setStatus(tn.path("status").asText("CLOSED"));
                         item.setWin(tn.path("isWin").asBoolean(item.getNetPnl() >= 0));
+                        totSz += sz; totComm += comm; totNet += nPnl;
                         items.add(item);
+                    }
+                    if (!items.isEmpty()) {
+                        RealTradeItemDto totalRow = new RealTradeItemDto();
+                        totalRow.setSubtotal(true);
+                        totalRow.setTradeCount(items.size());
+                        totalRow.setSize(totSz);
+                        totalRow.setCommission(totComm);
+                        totalRow.setNetPnl(totNet);
+                        totalRow.setPnl(totNet + totComm);
+                        items.add(totalRow);
                     }
                 }
                 this.silverBulletRealTradesList = items;
@@ -13353,19 +13388,42 @@ public class DashboardBean implements Serializable {
                 JsonNode tArr = root.path("trades");
                 this.qtrendRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
                 int idx = 1;
+                double totSz = 0.0, totComm = 0.0, totNet = 0.0;
                 if (tArr != null && tArr.isArray()) {
                     for (JsonNode tn : tArr) {
                         RealTradeItemDto item = new RealTradeItemDto();
-                        item.setTradeNum(idx++);
+                        int entryNo = idx++;
+                        item.setTradeNum(entryNo);
+                        item.setCycleNum(tn.path("cycleNum").asInt(entryNo));
                         item.setIdTrade(tn.path("idTrade").asInt(0));
                         item.setTicketId(tn.path("ticketId").asText("-"));
                         item.setSymbol(tn.path("symbol").asText(getSelectedQTrendPair()));
                         item.setDirection(tn.path("direction").asText(""));
-                        item.setSize(tn.path("size").asDouble(0.0));
+                        double sz = tn.path("size").asDouble(0.0);
+                        double nPnl = tn.path("netPnl").asDouble(0.0);
+                        double comm = tn.path("commission").asDouble(0.0);
+                        item.setSize(sz);
                         item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
                         item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
-                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
+                        item.setOpenTime(tn.path("openTime").asText("-"));
+                        item.setCloseTime(tn.path("closeTime").asText("-"));
+                        item.setPnl(tn.path("pnl").asDouble(0.0));
+                        item.setNetPnl(nPnl);
+                        item.setCommission(comm);
+                        item.setStatus(tn.path("status").asText("CLOSED"));
+                        item.setWin(tn.path("isWin").asBoolean(nPnl >= 0));
+                        totSz += sz; totComm += comm; totNet += nPnl;
                         items.add(item);
+                    }
+                    if (!items.isEmpty()) {
+                        RealTradeItemDto totalRow = new RealTradeItemDto();
+                        totalRow.setSubtotal(true);
+                        totalRow.setTradeCount(items.size());
+                        totalRow.setSize(totSz);
+                        totalRow.setCommission(totComm);
+                        totalRow.setNetPnl(totNet);
+                        totalRow.setPnl(totNet + totComm);
+                        items.add(totalRow);
                     }
                 }
                 this.qtrendRealTradesList = items;
@@ -13961,19 +14019,42 @@ public class DashboardBean implements Serializable {
                 JsonNode tArr = root.path("trades");
                 this.ichimokuRealTradesJson = (tArr != null && tArr.isArray()) ? SHARED_MAPPER.writeValueAsString(tArr) : "[]";
                 int idx = 1;
+                double totSz = 0.0, totComm = 0.0, totNet = 0.0;
                 if (tArr != null && tArr.isArray()) {
                     for (JsonNode tn : tArr) {
                         RealTradeItemDto item = new RealTradeItemDto();
-                        item.setTradeNum(idx++);
+                        int entryNo = idx++;
+                        item.setTradeNum(entryNo);
+                        item.setCycleNum(tn.path("cycleNum").asInt(entryNo));
                         item.setIdTrade(tn.path("idTrade").asInt(0));
                         item.setTicketId(tn.path("ticketId").asText("-"));
                         item.setSymbol(tn.path("symbol").asText(getSelectedIchimokuPair()));
                         item.setDirection(tn.path("direction").asText(""));
-                        item.setSize(tn.path("size").asDouble(0.0));
+                        double sz = tn.path("size").asDouble(0.0);
+                        double nPnl = tn.path("netPnl").asDouble(0.0);
+                        double comm = tn.path("commission").asDouble(0.0);
+                        item.setSize(sz);
                         item.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
                         item.setExitPrice(tn.path("exitPrice").asDouble(0.0));
-                        item.setNetPnl(tn.path("netPnl").asDouble(0.0));
+                        item.setOpenTime(tn.path("openTime").asText("-"));
+                        item.setCloseTime(tn.path("closeTime").asText("-"));
+                        item.setPnl(tn.path("pnl").asDouble(0.0));
+                        item.setNetPnl(nPnl);
+                        item.setCommission(comm);
+                        item.setStatus(tn.path("status").asText("CLOSED"));
+                        item.setWin(tn.path("isWin").asBoolean(nPnl >= 0));
+                        totSz += sz; totComm += comm; totNet += nPnl;
                         items.add(item);
+                    }
+                    if (!items.isEmpty()) {
+                        RealTradeItemDto totalRow = new RealTradeItemDto();
+                        totalRow.setSubtotal(true);
+                        totalRow.setTradeCount(items.size());
+                        totalRow.setSize(totSz);
+                        totalRow.setCommission(totComm);
+                        totalRow.setNetPnl(totNet);
+                        totalRow.setPnl(totNet + totComm);
+                        items.add(totalRow);
                     }
                 }
                 this.ichimokuRealTradesList = items;
