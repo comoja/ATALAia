@@ -2,6 +2,7 @@
 Module for handling external communications, like Telegram alerts.
 """
 import logging
+import os
 import re
 import asyncio
 import io
@@ -41,6 +42,30 @@ def _clean_html_for_telegram(text: str) -> str:
 
     return re.sub(r'<(/?\w+).*?>', stripUnsupportedTags, text)
 
+ADMIN_PDF_PASSWORD = "4T4L4.i@"
+
+def _ensure_admin_pdf_encrypted(filePath: str, password: str = ADMIN_PDF_PASSWORD) -> str:
+    """Cifra automáticamente cualquier PDF dirigido a Cuenta #1 con la contraseña institucional."""
+    if not filePath or not str(filePath).lower().endswith(".pdf") or not os.path.exists(filePath):
+        return filePath
+    try:
+        from pypdf import PdfReader, PdfWriter
+        reader = PdfReader(filePath)
+        if reader.is_encrypted:
+            return filePath
+        writer = PdfWriter()
+        for page in reader.pages:
+            writer.add_page(page)
+        writer.encrypt(user_password=password, owner_password=password)
+        tmpPath = f"{filePath}.enc.tmp.pdf"
+        with open(tmpPath, "wb") as f:
+            writer.write(f)
+        os.replace(tmpPath, filePath)
+        logger.info(f"🔒 PDF cifrado automáticamente para Cuenta #1: {filePath}")
+    except Exception as ex:
+        logger.error(f"⚠️ Error cifrando PDF para Cuenta #1 ({filePath}): {ex}")
+    return filePath
+
 async def alertaInmediata(id, mensaje, prioridad=True, filePath=None):
     cuentas = dbManager.getAccount(id)
     
@@ -49,6 +74,11 @@ async def alertaInmediata(id, mensaje, prioridad=True, filePath=None):
         token = cuenta.get('tokenMsg') or cuenta.get('TokenMsg')
         chat_id = cuenta.get('idGrupoMsg') or cuenta.get('IdGrupoMsg')
         if filePath:
+            try:
+                if int(id) == 1 and str(filePath).lower().endswith(".pdf"):
+                    filePath = _ensure_admin_pdf_encrypted(filePath)
+            except Exception:
+                pass
             await sendTelegramDocument(token, chat_id, filePath=filePath, caption=mensaje, highPriority=prioridad)
         else:
             await sendTelegramAlert(token, chat_id, message=mensaje, highPriority=prioridad) 

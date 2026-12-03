@@ -1125,6 +1125,17 @@ def runFullWeekendPipeline(force: bool = False) -> None:
     except Exception as e:
         logger.error(f"Error en paso {stepTg} (Telegram personalizado alertaInmediata): {e}")
 
+    logger.info("\n▶ PASO ADICIONAL: Generación y Despacho de Guía Institucional de Estrategias Personalizada por Usuario...")
+    try:
+        from backend.services.strategyGuideReportService import dispatchStrategyGuidesViaTelegram
+        guideRes = asyncio.run(dispatchStrategyGuidesViaTelegram())
+        logger.info(
+            f"✅ Guía de Estrategias despachada: {guideRes.get('telegramSent', 0)} envíos Telegram | "
+            f"{len(guideRes.get('usersGenerated', []))} usuarios personalizados."
+        )
+    except Exception as e:
+        logger.error(f"Error despachando Guía Institucional de Estrategias: {e}")
+
     elapsed = time.time() - startTs
     logger.info("==========================================================================")
     logger.info(f"🏆 PIPELINE SABATINO COMPLETADO EXITOSAMENTE en {elapsed:.1f}s ({len(strategies)} estrategias).")
