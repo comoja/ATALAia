@@ -582,7 +582,7 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
 
     openTrades = dbSession.execute(text("""
         SELECT idTrade, symbol, direction, entryPrice, stopLoss, takeProfit, size,
-               isBreakEven, marginUsed, strategy, brokerTicket, orderId, setup
+               isBreakEven, margin_used, strategy, ticketId, openTime, setup
         FROM trades
         WHERE idCuenta = :idc
           AND UPPER(strategy) LIKE '%%ICHIMOKU%%'
@@ -593,7 +593,7 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
 
     if not openTrades and not operar:
         return
-    if not isMarketOpenForSymbol(symbol, dbSession=dbSession):
+    if not isMarketOpenForSymbol(symbol):
         return
 
     df = fetchIchimokuCandlesHistory(symbol=symbol, timeframe=timeframe, days=30, limit=1800)
