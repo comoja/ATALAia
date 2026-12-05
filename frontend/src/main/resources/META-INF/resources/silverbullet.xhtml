@@ -1527,8 +1527,8 @@
                                     if (!ts) return '';
                                     if (typeof formatBreakoutTimeParts === 'function') {
                                         var p = formatBreakoutTimeParts(ts, 'NY');
-                                        var dm = p.date ? p.date.substring(0, 5) + ' ' : '';
-                                        return [dm + p.cdmx + ' CDMX', p.ses + ' NY'];
+                                        var dm = p.date ? p.date.substring(0, 5) : '';
+                                        return dm ? [dm, p.cdmx + ' MX', p.ses + ' NY'] : [p.cdmx + ' MX', p.ses + ' NY'];
                                     }
                                     return '';
                                 }

@@ -2308,8 +2308,8 @@
                                     var curSes = (stRange && stRange.session) ? String(stRange.session).toUpperCase() : 'NY';
                                     var parts = formatBreakoutTimeParts(ts, curSes);
                                     if (!parts.cdmx) return '';
-                                    var dm = parts.date ? parts.date.substring(0, 5) + ' ' : '';
-                                    return [dm + parts.cdmx + ' CDMX', parts.ses + ' ' + parts.city];
+                                    var dm = parts.date ? parts.date.substring(0, 5) : '';
+                                    return dm ? [dm, parts.cdmx + ' MX', parts.ses + ' ' + parts.city] : [parts.cdmx + ' MX', parts.ses + ' ' + parts.city];
                                 }
                             }
                         },
