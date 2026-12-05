@@ -145,13 +145,12 @@
                                 <p:dataTable id="userIchimokuTable" value="#{dashboardBean.userIchimokuList}" var="uic"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserIchimoku}"
                                     rowKey="#{uic.id}" emptyMessage="No hay emisoras registradas en ICHIMOKU"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onIchimokuRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserIchimokuSelected();" />
 
-                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{uic.id}" style="font-size: 0.85rem; font-weight: 700; color: #0891b2;" />
                                     </p:column>
                                     <p:column headerText="PAR"
@@ -163,8 +162,7 @@
                                             styleClass="aether-btn-par-trigger #{uic.hasOpenTrades ? (uic.operar ? 'aether-btn-par-active-course' : 'aether-btn-par-inactive-course') : (uic.operar ? 'aether-btn-par-active' : 'aether-btn-par-inactive')}"
                                             title="Cargar en Sección 2 ICHIMOKU" />
                                     </p:column>
-                                    <p:column headerText="% G/P"
-                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{uic.closedTrades gt 0 ? (uic.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (uic.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}">
                                             #{uic.formattedPnlPct}
@@ -182,13 +180,26 @@
                                             #{uic.minRr}:1
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
-                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{uic.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle(uic)}"
                                                     process="@this"
                                                     update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                    </p:column>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarIchimokuRow(uic)}"
+                                                disabled="#{dashboardBean.readOnly or uic.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{uic.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par ICHIMOKU'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el par ICHIMOKU #{uic.numerador} (ID #{uic.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
                                         </div>
                                     </p:column>
                                 </p:dataTable>
@@ -198,13 +209,13 @@
                             <p:tab id="tabCalibIchimoku" title="#{dashboardBean.ichimokuCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora y Temporalidad -->
-                                    <div style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px;">
-                                        <div>
+                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <div class="calib-pair-operar-row">
+                                        <div class="calib-pair-col">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
                                                 <label style="font-size: 0.85rem; font-weight: 700; color: #334155;">Emisora:</label>
                                                 <h:panelGroup rendered="#{dashboardBean.currentIchimokuId != null}"
-                                                    style="font-size: 0.75rem; font-weight: 800; color: #0e7490; background: rgba(8, 145, 178, 0.12); border: 1px solid #a5f3fc; padding: 1px 6px; border-radius: 4px;">
+                                                    style="font-size: 0.72rem; font-weight: 800; color: #0e7490; background: rgba(8, 145, 178, 0.12); border: 1px solid #a5f3fc; padding: 0 5px; border-radius: 4px;">
                                                     ID: #{dashboardBean.currentIchimokuId}
                                                 </h:panelGroup>
                                             </div>
@@ -218,16 +229,29 @@
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
+                                        <div class="calib-operar-col"
+                                            style="background: #ecfeff; border-color: #a5f3fc;">
+                                            <span class="calib-operar-label"
+                                                style="color: #{dashboardBean.ichimokuOperar ? '#0e7490' : '#475569'};">Operar</span>
+                                            <p:inputSwitch value="#{dashboardBean.ichimokuOperar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle}"
+                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Temporalidad:</label>
                                             <p:selectOneMenu id="icTfSelect" value="#{dashboardBean.ichimokuTimeframe}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
+                                                <f:selectItem itemLabel="1 min" itemValue="1min" />
                                                 <f:selectItem itemLabel="5 min" itemValue="5min" />
                                                 <f:selectItem itemLabel="15 min" itemValue="15min" />
                                                 <f:selectItem itemLabel="30 min" itemValue="30min" />
                                                 <f:selectItem itemLabel="1 hora" itemValue="1h" />
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
+                                                <f:selectItem itemLabel="1 día" itemValue="1d" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
                                                     update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
                                                     oncomplete="renderIchimokuChart(false);" />
@@ -278,14 +302,16 @@
                                             </p:selectOneMenu>
                                         </div>
                                         <div>
-                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo:</label>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo (SL:TP):</label>
                                             <p:selectOneMenu id="icRrSelect" value="#{dashboardBean.ichimokuMinRr}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
-                                                <f:selectItem itemLabel="1.2 : 1" itemValue="1.2" />
-                                                <f:selectItem itemLabel="1.5 : 1" itemValue="1.5" />
-                                                <f:selectItem itemLabel="1.8 : 1" itemValue="1.8" />
-                                                <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
-                                                <f:selectItem itemLabel="2.5 : 1" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 1.0" itemValue="1.0" />
+                                                <f:selectItem itemLabel="1 : 1.2" itemValue="1.2" />
+                                                <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
+                                                <f:selectItem itemLabel="1 : 1.8" itemValue="1.8" />
+                                                <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
                                                     update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
                                                     oncomplete="renderIchimokuChart(false);" />
@@ -332,21 +358,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Switch Generar Órdenes Automáticas ICHIMOKU -->
-                                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 8px;">
-                                        <div>
-                                            <span style="font-weight: 800; font-size: 0.90rem; color: #{dashboardBean.ichimokuOperar ? '#0e7490' : '#475569'}; display: block;">
-                                                Generar Órdenes ICHIMOKU:
-                                            </span>
-                                            <span style="font-size: 0.78rem; color: #64748b;">
-                                                #{dashboardBean.ichimokuOperar ? 'Ejecución autónoma activa en microIchimoku' : 'Modo sólo monitoreo (sin órdenes)'}
-                                            </span>
-                                        </div>
-                                        <p:inputSwitch value="#{dashboardBean.ichimokuOperar}" disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle}"
-                                                update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
-                                        </p:inputSwitch>
-                                    </div>
+                                    <!-- Switch Operar movido junto a Emisora (.calib-pair-operar-row) -->
 
                                     <!-- Botones de Acción -->
                                     <div style="display: flex; gap: 6px; margin-top: 4px;">
@@ -370,8 +382,12 @@
                                             disabled="#{dashboardBean.readOnly}"
                                             rendered="#{dashboardBean.ichimokuExistsInDb}" process="@this"
                                             update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl"
-                                            styleClass="ui-button-danger ui-button-outlined"
-                                            style="width: 36px; padding: 0;" />
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="Remover par de ICHIMOKU">
+                                            <p:confirm header="Confirmar Eliminación"
+                                                message="¿Eliminar el par ICHIMOKU #{dashboardBean.selectedIchimokuPair}?"
+                                                icon="pi pi-exclamation-triangle" />
+                                        </p:commandButton>
                                     </div>
                                 </div>
                             </p:tab>
@@ -1397,7 +1413,7 @@
                     scales: {
                         x: {
                             type: 'time',
-                            time: { unit: 'hour', displayFormats: { minute: 'HH:mm', hour: 'dd/MM HH:mm' } },
+                            time: { unit: 'hour', displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                             grid: { color: 'rgba(0,0,0,0.04)' },
                             ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, color: '#334155', font: { size: 10, weight: '700' } }
                         },

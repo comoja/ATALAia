@@ -161,13 +161,11 @@
                                 <p:dataTable id="userSniperTable" value="#{dashboardBean.userSniperList}" var="us"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSniper}"
                                     rowKey="#{us.id}" emptyMessage="No hay pares SNIPER registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSniperRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserSniperSelected();" />
 
-                                    <p:column headerText="ID"
-                                        style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{us.id}"
                                             style="font-size: 0.85rem; font-weight: 700; color: #b47b2b;" />
                                     </p:column>
@@ -187,7 +185,7 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{us.closedTrades gt 0 ? (us.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (us.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
                                             title="Semana Vigente (Dom - Vie) | Retorno: #{us.netProfit >= 0 ? '+' : ''}$#{us.netProfit} USD | Efectividad: #{us.winRate}% (#{us.winningTrades} Ganadas / #{us.closedTrades} Cerradas)#{us.hasOpenTrades ? (' | PnL Flotante: ' += (us.openPnl >= 0 ? '+' : '') += '$' += us.openPnl += ' USD') : ''}">
@@ -213,21 +211,26 @@
                                             #{us.minRr}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="BE"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{us.usarBreakEven ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(148, 163, 184, 0.15); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="Break-Even: #{us.usarBreakEven ? 'Activo' : 'Inactivo'}">
-                                            #{us.usarBreakEven ? 'BE' : 'OFF'}
-                                        </span>
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:inputSwitch value="#{us.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onSniperOperarToggle(us)}" process="@this"
+                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
                                     </p:column>
-                                    <p:column headerText="TSL"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{us.usarTSL ? 'background: rgba(99, 102, 241, 0.15); color: #4f46e5; border: 1px solid #818cf8;' : 'background: rgba(148, 163, 184, 0.15); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="Trailing Stop Loss: #{us.usarTSL ? 'Activo' : 'Inactivo'}">
-                                            #{us.usarTSL ? 'TSL' : 'OFF'}
-                                        </span>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarSniperRow(us)}"
+                                                disabled="#{dashboardBean.readOnly or us.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{us.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par SNIPER'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el par SNIPER #{us.numerador} (ID #{us.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
+                                        </div>
                                     </p:column>
 
                                 </p:dataTable>
@@ -236,17 +239,15 @@
                             <!-- SECCIÓN 2: CALIBRACIÓN Y PARÁMETROS ADAPTATIVOS SNIPER -->
                             <p:tab id="tabCalibSniper" title="#{dashboardBean.sniperCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
-                                    <!-- Selector de Emisora y Multiplicador de Riesgo (Lado a Lado) -->
-                                    <div
-                                        style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; width: 100%; box-sizing: border-box;">
-                                        <!-- Columna Izquierda: Emisora -->
-                                        <div style="flex: 1.35; min-width: 0; box-sizing: border-box;">
+                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <div class="calib-pair-operar-row">
+                                        <div class="calib-pair-col">
                                             <div
                                                 style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
                                                 <label
                                                     style="font-weight: 700; color: #334155; font-size: 0.85rem;">Emisora:</label>
                                                 <h:panelGroup rendered="#{dashboardBean.currentSniperId != null}"
-                                                    style="font-size: 0.75rem; font-weight: 800; color: #8c5d1e; background: rgba(180, 123, 43, 0.15); border: 1px solid #b47b2b; padding: 1px 6px; border-radius: 4px;"
+                                                    style="font-size: 0.72rem; font-weight: 800; color: #8c5d1e; background: rgba(180, 123, 43, 0.15); border: 1px solid #b47b2b; padding: 0 5px; border-radius: 4px;"
                                                     title="ID de Registro SNIPER">
                                                     ID: #{dashboardBean.currentSniperId}
                                                 </h:panelGroup>
@@ -263,6 +264,18 @@
                                                     oncomplete="handleUserSniperSelected();" />
                                             </p:selectOneMenu>
                                         </div>
+                                        <div class="calib-operar-col"
+                                            style="background: #{dashboardBean.sniperOperar ? 'rgba(180, 123, 43, 0.15)' : '#f8fafc'}; border-color: #{dashboardBean.sniperOperar ? '#b47b2b' : '#cbd5e1'};">
+                                            <span class="calib-operar-label"
+                                                style="color: #{dashboardBean.sniperOperar ? '#8c5d1e' : '#475569'};">Operar</span>
+                                            <p:inputSwitch value="#{dashboardBean.sniperOperar}">
+                                                <p:ajax listener="#{dashboardBean.onSniperOperarToggle}"
+                                                    update=":aetherForm" />
+                                            </p:inputSwitch>
+                                        </div>
+                                    </div>
+                                    <div
+                                        style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 4px; width: 100%; box-sizing: border-box;">
 
                                         <!-- Columna Derecha: Multiplicador de Riesgo -->
                                         <div style="flex: 1; min-width: 0; box-sizing: border-box;">
@@ -306,11 +319,13 @@
                                                 <p:ajax process="@this" listener="#{dashboardBean.analyzeSniperPair}"
                                                     update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                                 <f:selectItem itemLabel="1 Minuto" itemValue="1min" />
-                                                <f:selectItem itemLabel="5 Minutos" itemValue="5min" />
-                                                <f:selectItem itemLabel="15 Minutos" itemValue="15min" />
-                                                <f:selectItem itemLabel="30 Minutos" itemValue="30min" />
-                                                <f:selectItem itemLabel="1 Hora" itemValue="1h" />
-                                                <f:selectItem itemLabel="4 Horas" itemValue="4h" />
+                                                <f:selectItem itemLabel="1 min" itemValue="1min" />
+                                                <f:selectItem itemLabel="5 min" itemValue="5min" />
+                                                <f:selectItem itemLabel="15 min" itemValue="15min" />
+                                                <f:selectItem itemLabel="30 min" itemValue="30min" />
+                                                <f:selectItem itemLabel="1 hora" itemValue="1h" />
+                                                <f:selectItem itemLabel="4 horas" itemValue="4h" />
+                                                <f:selectItem itemLabel="1 día" itemValue="1d" />
                                                 <f:selectItem itemLabel="1 Día" itemValue="1d" />
                                             </p:selectOneMenu>
                                         </div>
@@ -347,16 +362,23 @@
                                         </div>
                                         <div style="flex: 1; min-width: 0; box-sizing: border-box;">
                                             <label
-                                                style="font-weight: 700; color: #334155; font-size: 0.85rem; display: block; margin-bottom: 3px;">R:R Mínimo:</label>
-                                            <p:inputNumber id="sniperMinRrInput"
-                                                value="#{dashboardBean.sniperMinRr}" decimalPlaces="1"
-                                                minValue="1.0" maxValue="5.0" symbol=":1" symbolPosition="s"
+                                                style="font-weight: 700; color: #334155; font-size: 0.85rem; display: block; margin-bottom: 3px;">R:R Mínimo (SL:TP):</label>
+                                            <p:selectOneMenu id="sniperMinRrInput"
+                                                value="#{dashboardBean.sniperMinRr}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}"
-                                                inputStyleClass="aether-input" style="width: 100%;"
-                                                inputStyle="width: 100% !important; text-align: center; font-weight: 800; font-size: 0.95rem; padding: 4px 6px !important; box-sizing: border-box !important;">
+                                                styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="1 : 1.0" itemValue="1.0" />
+                                                <f:selectItem itemLabel="1 : 1.2" itemValue="1.2" />
+                                                <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
+                                                <f:selectItem itemLabel="1 : 1.8" itemValue="1.8" />
+                                                <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
+                                                <f:selectItem itemLabel="1 : 3.5" itemValue="3.5" />
+                                                <f:selectItem itemLabel="1 : 4.0" itemValue="4.0" />
                                                 <p:ajax process="@this" listener="#{dashboardBean.analyzeSniperPair}"
                                                     update=":aetherForm" oncomplete="handleUserSniperSelected();" />
-                                            </p:inputNumber>
+                                            </p:selectOneMenu>
                                         </div>
                                     </div>
 
@@ -409,78 +431,67 @@
                                             Horario 1 (Principal):</div>
                                         <div
                                             style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px;">
-                                            <p:inputText value="#{dashboardBean.sniperHoraInicio}" placeholder="08:00"
+                                            <p:selectOneMenu value="#{dashboardBean.sniperHoraInicio}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
-                                                style="text-align: center; font-size: 0.85rem;" />
-                                            <p:inputText value="#{dashboardBean.sniperHoraFin}" placeholder="16:00"
+                                                style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                            </p:selectOneMenu>
+                                            <p:selectOneMenu value="#{dashboardBean.sniperHoraFin}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
-                                                style="text-align: center; font-size: 0.85rem;" />
+                                                style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                            </p:selectOneMenu>
                                         </div>
                                         <div
                                             style="font-size: 0.72rem; color: #64748b; margin-bottom: 3px; font-weight: 600;">
                                             Horario 2 (Opcional / Split):</div>
                                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                                            <p:inputText value="#{dashboardBean.sniperHoraInicio2}"
-                                                placeholder="Ej. 16:00" disabled="#{dashboardBean.sniperEditBlocked}"
-                                                styleClass="aether-input"
-                                                style="text-align: center; font-size: 0.85rem;" />
-                                            <p:inputText value="#{dashboardBean.sniperHoraFin2}" placeholder="Ej. 19:00"
+                                            <p:selectOneMenu value="#{dashboardBean.sniperHoraInicio2}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
-                                                style="text-align: center; font-size: 0.85rem;" />
+                                                style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="-- Sin 2do --" itemValue="" />
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                            </p:selectOneMenu>
+                                            <p:selectOneMenu value="#{dashboardBean.sniperHoraFin2}"
+                                                disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
+                                                style="width: 100% !important; font-weight: 700;">
+                                                <f:selectItem itemLabel="-- Sin 2do --" itemValue="" />
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                            </p:selectOneMenu>
                                         </div>
                                     </h:panelGroup>
 
-                                    <!-- Generar Órdenes (Operar) -->
-                                    <div
-                                        style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: #{dashboardBean.sniperOperar ? 'rgba(180, 123, 43, 0.15)' : '#f8fafc'}; border: 1.5px solid #{dashboardBean.sniperOperar ? '#b47b2b' : '#cbd5e1'}; border-radius: 8px; margin-top: 4px;">
-                                        <div>
-                                            <span
-                                                style="font-weight: 800; font-size: 0.90rem; color: #{dashboardBean.sniperOperar ? '#8c5d1e' : '#475569'}; display: block;">
-                                                Generar Órdenes SNIPER:
-                                            </span>
-                                            <span style="font-size: 0.75rem; color: #64748b;">
-                                                #{dashboardBean.sniperOperar ? 'Ejecución autónoma activa en
-                                                microSNIPER' : 'Modo sólo monitoreo (sin órdenes)'}
-                                            </span>
-                                        </div>
-                                        <p:inputSwitch value="#{dashboardBean.sniperOperar}">
-                                            <p:ajax listener="#{dashboardBean.onSniperOperarToggle}"
-                                                update=":aetherForm" />
-                                        </p:inputSwitch>
-                                    </div>
+                                    <!-- Generar Órdenes movido junto al selector de Emisora (.calib-pair-operar-row) -->
 
-                                    <!-- Botones de Acción -->
-                                    <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 8px;">
-                                        <p:commandButton value="Auto-Calibrar Parámetros y Horario"
-                                            icon="pi pi-sliders-h" action="#{dashboardBean.optimizarSniperPair}"
+                                    <!-- Botones de Acción SNIPER (Distribución unificada QTrend) -->
+                                    <div class="calib-actions-row">
+                                        <p:commandButton value="Guardar Par" icon="pi pi-save"
+                                            action="#{dashboardBean.guardarSniper}"
+                                            disabled="#{dashboardBean.sniperEditBlocked}" process="@form"
+                                            update=":aetherForm :aetherForm:growl"
+                                            oncomplete="handleUserSniperSelected();" styleClass="calib-btn-save"
+                                            style="background: #b47b2b; border-color: #8c5d1e; color: #fff;" />
+
+                                        <p:commandButton value="Calibrar" icon="pi pi-cog"
+                                            action="#{dashboardBean.optimizarSniperPair}"
                                             disabled="#{dashboardBean.sniperEditBlocked}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
-                                            oncomplete="handleUserSniperSelected();" styleClass="aether-btn-secondary"
-                                            style="width: 100%; border: 1.5px solid #b47b2b !important; color: #8c5d1e !important; background: #fefce8 !important; font-weight: 800; font-size: 0.92rem;"
+                                            oncomplete="handleUserSniperSelected();" styleClass="calib-btn-calib"
+                                            style="background: #ca8a04; border-color: #b47b2b; color: #fff;"
                                             title="Calcula de forma automática la temporalidad, niveles ML, R:R y ventana horaria óptima para #{dashboardBean.selectedSniperPair}" />
 
-                                        <div style="display: flex; gap: 8px;">
-                                            <p:commandButton value="Guardar" icon="pi pi-check"
-                                                action="#{dashboardBean.guardarSniper}"
-                                                disabled="#{dashboardBean.sniperEditBlocked}" process="@form"
-                                                update=":aetherForm :aetherForm:growl"
-                                                oncomplete="handleUserSniperSelected();" styleClass="aether-btn-primary"
-                                                style="flex: 2; background: linear-gradient(135deg, #b47b2b 0%, #8c5d1e 100%) !important; border-color: #b47b2b !important;" />
-
-                                            <p:commandButton id="btnBorrarSniper" value="Borrar SNIPER"
-                                                icon="pi pi-trash" action="#{dashboardBean.borrarSniper}"
-                                                disabled="#{dashboardBean.readOnly or dashboardBean.sniperEditBlocked}"
-                                                rendered="#{dashboardBean.sniperExistsInDb}" process="@this"
-                                                update=":aetherForm :aetherForm:growl"
-                                                oncomplete="handleUserSniperSelected();"
-                                                styleClass="aether-btn-secondary"
-                                                style="flex: 1; color: #dc2626 !important; border-color: #f87171 !important; min-height: 36px; padding: 6px 14px;"
-                                                title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.sniperEditBlocked ? 'Bloqueado: Existe una posición activa en mercado' : 'Eliminar par de SNIPER')}">
-                                                <p:confirm header="Confirmar Eliminación"
-                                                    message="¿Estás seguro de que deseas eliminar el par #{dashboardBean.selectedSniperPair} de la estrategia SNIPER para la cuenta #{dashboardBean.selectedAccountName}?"
-                                                    icon="pi pi-exclamation-triangle" />
-                                            </p:commandButton>
-                                        </div>
+                                        <p:commandButton id="btnBorrarSniper" icon="pi pi-trash"
+                                            action="#{dashboardBean.borrarSniper}"
+                                            disabled="#{dashboardBean.readOnly or dashboardBean.sniperEditBlocked}"
+                                            rendered="#{dashboardBean.sniperExistsInDb}" process="@this"
+                                            update=":aetherForm :aetherForm:growl"
+                                            oncomplete="handleUserSniperSelected();"
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.sniperEditBlocked ? 'Bloqueado: Existe una posición activa en mercado' : 'Eliminar par de SNIPER')}">
+                                            <p:confirm header="Confirmar Eliminación"
+                                                message="¿Estás seguro de que deseas eliminar el par #{dashboardBean.selectedSniperPair} de la estrategia SNIPER para la cuenta #{dashboardBean.selectedAccountName}?"
+                                                icon="pi pi-exclamation-triangle" />
+                                        </p:commandButton>
                                     </div>
 
                                     <!-- RESUMEN DE POSICIÓN EN CURSO SNIPER -->
@@ -924,7 +935,7 @@
                                 <span
                                     style="background: #ffffff; color: #8c5d1e; border: 1px solid #e7d8c0; padding: 3px 9px; border-radius: 6px; font-size: 1.02rem; font-weight: 800;">
                                     Conf. Mín: #{dashboardBean.sniperMinConfidence}% | R:R
-                                    #{dashboardBean.sniperMinRr}:1 | Horario:
+                                    1:#{dashboardBean.sniperMinRr} | Horario:
                                     #{dashboardBean.sniperHoraInicio}-#{dashboardBean.sniperHoraFin}#{not empty
                                     dashboardBean.sniperHoraInicio2 ? ' y ' : ''}#{dashboardBean.sniperHoraInicio2}#{not
                                     empty dashboardBean.sniperHoraInicio2 ? '-' : ''}#{dashboardBean.sniperHoraFin2} CST
@@ -2298,8 +2309,9 @@
                         time: {
                             unit: 'hour',
                             displayFormats: {
-                                hour: 'HH:mm',
-                                day: 'MMM dd'
+                                minute: 'dd/MM HH:mm',
+                                hour: 'dd/MM HH:mm',
+                                day: 'dd/MM'
                             }
                         },
                         grid: {
@@ -2694,6 +2706,7 @@
                         scales: {
                             x: {
                                 type: 'time',
+                                time: { displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                                 grid: { color: 'rgba(241, 245, 249, 0.7)' },
                                 ticks: { font: { size: 10 } }
                             },
@@ -3078,6 +3091,7 @@
                         scales: {
                             x: {
                                 type: 'time',
+                                time: { displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                                 grid: { color: 'rgba(241, 245, 249, 0.7)' },
                                 ticks: { font: { size: 10 } }
                             },

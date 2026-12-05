@@ -13,6 +13,8 @@
     <ui:define name="head">
         <!-- Font estilo ticker de puntos LED (Doto Black 900 - BMV/Matrix) fácil de revertir -->
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&amp;display=swap" />
+        <!-- Estilos centralizados de Calibración en Móvil y Desktop (todas las estrategias) -->
+        <link rel="stylesheet" href="#{request.contextPath}/resources/css/atalaia-mobile-calibration.css?v=20261204e" />
         <style>
             /* Icono vectorial de Balanza (Balance Scale) para el botón de Balance General */
             .pi-balance-scale {
@@ -1703,7 +1705,7 @@
 
             .aether-panel .aether-btn-primary,
             .aether-panel .aether-btn-secondary,
-            .aether-panel .ui-accordion-content .ui-button:not(.aether-btn-par-trigger),
+            .aether-panel .ui-accordion-content .ui-button:not(.aether-btn-par-trigger):not(.atalaia-row-del-btn),
             #tabCalibration .aether-btn-primary,
             #tabCalibration .aether-btn-secondary,
             #tabCalibration .ui-button {
@@ -1711,7 +1713,7 @@
                 box-sizing: border-box !important;
             }
 
-            .aether-panel .ui-accordion-content .ui-button:not(.aether-btn-par-trigger) .ui-button-text,
+            .aether-panel .ui-accordion-content .ui-button:not(.aether-btn-par-trigger):not(.atalaia-row-del-btn) .ui-button-text,
             #tabCalibration .ui-button .ui-button-text {
                 padding: 0 4px !important;
                 line-height: normal !important;
@@ -3334,10 +3336,10 @@
         <h:form id="aetherForm">
 
             <p:growl id="growl" showDetail="true" globalOnly="false" />
+
+            <!-- BARRA SUPERIOR DE AGRUPACIÓN POR ESTRATEGIA (Actualización parcial rápida) -->
+            <h:panelGroup id="strategyBarWrap" layout="block" style="width: 100%;">
             <h:inputHidden id="activeStrategyHidden" value="#{dashboardBean.activeStrategy}" />
-
-
-            <!-- BARRA SUPERIOR DE AGRUPACIÓN POR ESTRATEGIA (NIVEL 1: RATIOS | RIDER | SNIPER | BREAKOUT | SILVER BULLET | QTREND) -->
             <div id="strategySelectorBar"
                 class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : 'strategy-bar-ratios')))))}"
                 style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 64px; min-height: 64px; max-height: 64px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
@@ -3376,7 +3378,8 @@
                 <div id="strategiesScrollTrack" class="strategies-swipe-container">
                     <!-- Botón Estrategia 1: RATIOS (Solo Icono Flotante Circular) -->
                     <p:commandLink id="btnStratRatios" action="#{dashboardBean.selectStrategy('RATIOS')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('RATIOS');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelRatios"
+                        onclick="switchStrategyView('RATIOS');" oncomplete="switchStrategyView('RATIOS');"
                         title="RATIOS: Ratio · BackTest · Hechos (2 Pares Normalizados)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'RATIOS' ? 'background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45), 0 2px 4px rgba(2, 132, 199, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0284c7; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0284c7; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3386,7 +3389,8 @@
 
                     <!-- Botón Estrategia 2: RIDER (Solo Icono Flotante Circular) -->
                     <p:commandLink id="btnStratCart" action="#{dashboardBean.selectStrategy('CART')}" process="@this"
-                        update=":aetherForm" oncomplete="switchStrategyView('CART');"
+                        update=":aetherForm:strategyBarWrap :aetherForm:stratPanelCart"
+                        onclick="switchStrategyView('CART');" oncomplete="switchStrategyView('CART');"
                         title="RIDER: Rastreador de Impulso por Desviación, Expansión y Reingreso (1 Par · Precios Reales · CAR)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'CART' ? 'background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(13, 148, 136, 0.45), 0 2px 4px rgba(13, 148, 136, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0d9488; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0d9488; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3400,7 +3404,8 @@
 
                     <!-- Botón Estrategia 3: SNIPER (Solo Icono Flotante Circular - Mira de Francotirador) -->
                     <p:commandLink id="btnStratSniper" action="#{dashboardBean.selectStrategy('SNIPER')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('SNIPER');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelSniper"
+                        onclick="switchStrategyView('SNIPER');" oncomplete="switchStrategyView('SNIPER');"
                         title="SNIPER: Smart Order Block, Momentum &amp; Machine Learning Precision (Camel Militar · 15min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'SNIPER' ? 'background: linear-gradient(135deg, #b47b2b 0%, #8c5d1e 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(180, 123, 43, 0.45), 0 2px 4px rgba(180, 123, 43, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #b47b2b; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #b47b2b; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3420,7 +3425,8 @@
 
                     <!-- Botón Estrategia 4: BREAKOUT (Solo Icono Flotante Circular - Ruptura / Rayo de Apertura) -->
                     <p:commandLink id="btnStratBreakout" action="#{dashboardBean.selectStrategy('BREAKOUT')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('BREAKOUT');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelBreakout"
+                        onclick="switchStrategyView('BREAKOUT');" oncomplete="switchStrategyView('BREAKOUT');"
                         title="BREAKOUT: Ruptura de Rango Apertura NY / Londres (Ember Flame · 5min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'BREAKOUT' ? 'background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45), 0 2px 4px rgba(234, 88, 12, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #ea580c; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #ea580c; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3433,7 +3439,8 @@
 
                     <!-- Botón Estrategia 5: SILVER BULLET (ICT Liquidity Sweep + MSS + FVG · Icono silverbullet.png) -->
                     <p:commandLink id="btnStratSilverBullet" action="#{dashboardBean.selectStrategy('SILVERBULLET')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('SILVERBULLET');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelSilverBullet"
+                        onclick="switchStrategyView('SILVERBULLET');" oncomplete="switchStrategyView('SILVERBULLET');"
                         title="SILVER BULLET (Sentinel ICT): Liquidity Sweep + MSS + Fair Value Gap (5min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'background: linear-gradient(135deg, #64748b 0%, #334155 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(71, 85, 105, 0.48), 0 2px 4px rgba(30, 41, 59, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65); border: 1px solid #475569; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #475569; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3443,7 +3450,8 @@
 
                     <!-- Botón Estrategia 6: QTREND (Sentinel SuperTrend + Q-Trend EMAs · Icono qtrend.png) -->
                     <p:commandLink id="btnStratQTrend" action="#{dashboardBean.selectStrategy('QTREND')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('QTREND');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelQTrend"
+                        onclick="switchStrategyView('QTREND');" oncomplete="switchStrategyView('QTREND');"
                         title="QTREND (Sentinel): Confluencia SuperTrend ATR Stop + EMAs Q-Trend (15min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'QTREND' ? 'background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.45), 0 2px 4px rgba(109, 40, 217, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #7c3aed; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #7c3aed; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3453,7 +3461,8 @@
 
                     <!-- Botón Estrategia 7: ICHIMOKU (Sentinel Kinko Hyo Cloud · Icono Nube Kumo) -->
                     <p:commandLink id="btnStratIchimoku" action="#{dashboardBean.selectStrategy('ICHIMOKU')}"
-                        process="@this" update=":aetherForm" oncomplete="switchStrategyView('ICHIMOKU');"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelIchimoku"
+                        onclick="switchStrategyView('ICHIMOKU');" oncomplete="switchStrategyView('ICHIMOKU');"
                         title="ICHIMOKU (Sentinel): Nube Kumo + Tenkan/Kijun + Doble Kumo HTF (15min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(8, 145, 178, 0.45), 0 2px 4px rgba(14, 116, 144, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0891b2; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0891b2; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
@@ -3466,27 +3475,42 @@
                     </p:commandLink>
                 </div>
             </div>
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 1: RATIOS (Ratio, BackTest, Hechos) -->
-            <ui:include src="/ratios.xhtml" />
+            <h:panelGroup id="stratPanelRatios" layout="block" style="display: contents;">
+                <ui:include src="/ratios.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 2: RIDER (Rastreador de Impulso por Desviación, Expansión y Reingreso · CAR) -->
-            <ui:include src="/cart.xhtml" />
+            <h:panelGroup id="stratPanelCart" layout="block" style="display: contents;">
+                <ui:include src="/cart.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 3: SNIPER (Smart Order Block, Momentum & ML Precision) -->
-            <ui:include src="/sniper.xhtml" />
+            <h:panelGroup id="stratPanelSniper" layout="block" style="display: contents;">
+                <ui:include src="/sniper.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 4: BREAKOUT (Ruptura de Rango Apertura NY / Londres) -->
-            <ui:include src="/breakout.xhtml" />
+            <h:panelGroup id="stratPanelBreakout" layout="block" style="display: contents;">
+                <ui:include src="/breakout.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 5: SILVER BULLET (Sentinel ICT Liquidity Sweep + MSS + FVG) -->
-            <ui:include src="/silverbullet.xhtml" />
+            <h:panelGroup id="stratPanelSilverBullet" layout="block" style="display: contents;">
+                <ui:include src="/silverbullet.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 6: QTREND (Sentinel SuperTrend + Q-Trend EMAs) -->
-            <ui:include src="/qtrend.xhtml" />
+            <h:panelGroup id="stratPanelQTrend" layout="block" style="display: contents;">
+                <ui:include src="/qtrend.xhtml" />
+            </h:panelGroup>
 
             <!-- ESTRATEGIA 7: ICHIMOKU (Sentinel Kinko Hyo Cloud + Doble Kumo HTF) -->
-            <ui:include src="/ichimoku.xhtml" />
+            <h:panelGroup id="stratPanelIchimoku" layout="block" style="display: contents;">
+                <ui:include src="/ichimoku.xhtml" />
+            </h:panelGroup>
 
         </h:form>
 
@@ -5386,6 +5410,72 @@
             }
             setTimeout(window.attachBalanceButtonsToTabs, 100);
             setTimeout(window.attachBalanceButtonsToTabs, 400);
+
+            /* ── Control Móvil Centralizado (7 Estrategias): inicio en Engranaje + bloqueo de swipe horizontal ── */
+            (function () {
+                function isMobileViewport() {
+                    return (window.ATALAIA_DEVICE === 'mobile' || window.innerWidth <= 768);
+                }
+
+                window.atalaiaEnforceMobileGearStart = function (strat) {
+                    if (!isMobileViewport()) return;
+                    var s = (strat || '').toUpperCase();
+                    if (!s) {
+                        var h = document.querySelector("[id$='activeStrategyHidden']");
+                        s = (h && h.value) ? h.value.toUpperCase() : 'RATIOS';
+                    }
+                    var map = {
+                        'RATIOS':       { widget: 'mainTabViewWidget',         sync: 'syncChartPlacement' },
+                        'CART':         { widget: 'cartTabViewWidget',         sync: 'syncCartChartPlacement' },
+                        'RIDER':        { widget: 'cartTabViewWidget',         sync: 'syncCartChartPlacement' },
+                        'SNIPER':       { widget: 'sniperTabViewWidget',       sync: 'syncSniperChartPlacement' },
+                        'BREAKOUT':     { widget: 'breakoutTabViewWidget',     sync: 'syncBreakoutChartPlacement' },
+                        'BREAKOUTNY':   { widget: 'breakoutTabViewWidget',     sync: 'syncBreakoutChartPlacement' },
+                        'SILVERBULLET': { widget: 'silverBulletTabViewWidget', sync: 'syncSilverBulletChartPlacement' },
+                        'QTREND':       { widget: 'qtrendTabViewWidget',       sync: 'syncQTrendChartPlacement' },
+                        'ICHIMOKU':     { widget: 'ichimokuTabViewWidget',     sync: 'syncIchimokuChartPlacement' }
+                    };
+                    var cfg = map[s] || map['RATIOS'];
+                    try {
+                        if (typeof window[cfg.sync] === 'function') window[cfg.sync]();
+                    } catch (e) {}
+                    try {
+                        if (typeof PF !== 'undefined' && PF(cfg.widget)) {
+                            var w = PF(cfg.widget);
+                            if (typeof w.getActiveIndex === 'function' && w.getActiveIndex() !== 0) {
+                                w.select(0);
+                            }
+                        }
+                    } catch (e) {}
+                };
+
+                // Al cargar en celular, iniciar siempre como si se presionara el engrane (Tab 0)
+                document.addEventListener('DOMContentLoaded', function () {
+                    if (!isMobileViewport()) return;
+                    setTimeout(function () { window.atalaiaEnforceMobileGearStart(); }, 120);
+                });
+
+                // Bloquear arrastre horizontal del dedo en celular para evitar cambio de página/pestaña involuntario
+                var _sx = 0, _sy = 0, _allowH = false;
+                document.addEventListener('touchstart', function (ev) {
+                    if (!isMobileViewport() || !ev.touches || ev.touches.length !== 1) return;
+                    _sx = ev.touches[0].clientX;
+                    _sy = ev.touches[0].clientY;
+                    var tgt = ev.target;
+                    _allowH = !!(tgt && tgt.closest && tgt.closest(
+                        '.strategies-swipe-container, .ui-datatable-scrollable-body, .ui-datatable-tablewrapper, canvas, .ui-slider'
+                    ));
+                }, { passive: true });
+
+                document.addEventListener('touchmove', function (ev) {
+                    if (!isMobileViewport() || _allowH || !ev.touches || ev.touches.length !== 1) return;
+                    var dx = Math.abs(ev.touches[0].clientX - _sx);
+                    var dy = Math.abs(ev.touches[0].clientY - _sy);
+                    if (dx > 10 && dx > dy * 1.2) {
+                        if (ev.cancelable) ev.preventDefault();
+                    }
+                }, { passive: false });
+            })();
             //]]>
         </script>
 

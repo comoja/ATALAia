@@ -7979,8 +7979,19 @@ public class DashboardBean implements Serializable {
     public String getActiveStrategy() { return activeStrategy != null ? activeStrategy : "RATIOS"; }
     public void setActiveStrategy(String activeStrategy) { this.activeStrategy = activeStrategy; }
 
+    private final java.util.Map<String, Long> strategyLoadedAt = new java.util.concurrent.ConcurrentHashMap<>();
+
     public void selectStrategy(String strat) {
         this.activeStrategy = (strat != null && !strat.trim().isEmpty()) ? strat.trim().toUpperCase() : "RATIOS";
+        if ("SILVER_BULLET".equals(this.activeStrategy)) {
+            this.activeStrategy = "SILVERBULLET";
+        }
+        String cacheKey = this.activeStrategy + ":" + String.valueOf(this.selectedAccountId);
+        Long lastTs = strategyLoadedAt.get(cacheKey);
+        if (lastTs != null && (System.currentTimeMillis() - lastTs) < 60_000L) {
+            return;
+        }
+        strategyLoadedAt.put(cacheKey, System.currentTimeMillis());
         if ("CART".equals(this.activeStrategy)) {
             java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserCartList, UI_IO_EXECUTOR);
             java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadCartActiveCycles, UI_IO_EXECUTOR);
@@ -14065,6 +14076,160 @@ public class DashboardBean implements Serializable {
         } catch (Exception e) {
             log.error("Error en loadIchimokuRealTradesMovimientos: {}", e.getMessage());
         }
+    }
+
+    private static final java.util.List<String> TIME_SLOTS_15M = buildTimeSlots15m();
+
+    private static java.util.List<String> buildTimeSlots15m() {
+        java.util.List<String> list = new java.util.ArrayList<>(96);
+        for (int h = 0; h < 24; h++) {
+            for (int m = 0; m < 60; m += 15) {
+                list.add(String.format("%02d:%02d", h, m));
+            }
+        }
+        return java.util.Collections.unmodifiableList(list);
+    }
+
+    public java.util.List<String> getTimeSlotOptions15m() {
+        return TIME_SLOTS_15M;
+    }
+
+    // ── Acciones por fila en Sección 1 (Auto Switch + Borrar Par) para las 7 Estrategias ──
+    public void onOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (dto.getId() != null) payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("numerador", dto.getNumerador());
+            payload.put("denominador", dto.getDenominador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-ratios/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentRatioId != null && this.currentRatioId.equals(dto.getId())) {
+                this.operar = Boolean.TRUE.equals(dto.getOperar());
+            }
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Auto RATIO", dto.getNumerador() + " - " + dto.getDenominador() + ": " + (Boolean.TRUE.equals(dto.getOperar()) ? "ACTIVO" : "PAUSADO")));
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila RATIO: {}", e.getMessage());
+        }
+    }
+
+    public void onCartOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (dto.getId() != null) payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("symbol", dto.getNumerador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-cart/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentCartId != null && this.currentCartId.equals(dto.getId())) {
+                this.cartOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Auto RIDER", dto.getNumerador() + ": " + (Boolean.TRUE.equals(dto.getOperar()) ? "ACTIVO" : "PAUSADO")));
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila RIDER: {}", e.getMessage());
+        }
+    }
+
+    public void onSniperOperarToggle(UserRatioDto dto) {
+        if (dto == null || isReadOnly()) return;
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (dto.getId() != null) payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            payload.put("symbol", dto.getNumerador());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-sniper/update-operar",
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (this.currentSniperId != null && this.currentSniperId.equals(dto.getId())) {
+                this.sniperOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Auto SNIPER", dto.getNumerador() + ": " + (Boolean.TRUE.equals(dto.getOperar()) ? "ACTIVO" : "PAUSADO")));
+        } catch (Exception e) {
+            log.error("Error actualizando operar fila SNIPER: {}", e.getMessage());
+        }
+    }
+
+    private void deleteStrategyRowCommon(UserRatioDto dto, String endpoint, String stratLabel, boolean isRatio, Runnable reloadAction) {
+        if (dto == null || isReadOnly()) return;
+        if (dto.isHasOpenTrades()) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_WARN,
+                            "Operación Bloqueada", "No se puede eliminar porque tiene posiciones abiertas en curso."));
+            return;
+        }
+        try {
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (dto.getId() != null) payload.put("id", dto.getId());
+            payload.put("idUsuario", dto.getIdUsuario() != null ? dto.getIdUsuario() : getEffectiveUserId());
+            payload.put("idCuenta", dto.getIdCuenta() != null ? dto.getIdCuenta() : this.selectedAccountId);
+            if (isRatio) {
+                payload.put("numerador", dto.getNumerador());
+                payload.put("denominador", dto.getDenominador());
+            } else {
+                payload.put("symbol", dto.getNumerador());
+            }
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + endpoint,
+                    new org.springframework.http.HttpEntity<>(payload, headers), String.class);
+            if (reloadAction != null) reloadAction.run();
+            String pairDesc = isRatio ? (dto.getNumerador() + " - " + dto.getDenominador()) : dto.getNumerador();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "Par Eliminado (" + stratLabel + ")", "Se eliminó " + pairDesc + " (ID " + dto.getId() + ")"));
+        } catch (Exception e) {
+            log.error("Error eliminando fila {} (ID {}): {}", stratLabel, dto.getId(), e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error al Eliminar", e.getMessage()));
+        }
+    }
+
+    public void borrarRatioRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-ratios/borrar", "RATIO", true, this::loadUserRatiosList);
+    }
+
+    public void borrarCartRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-cart/borrar", "RIDER", false, this::loadUserCartList);
+    }
+
+    public void borrarSniperRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-sniper/borrar", "SNIPER", false, this::loadUserSniperList);
+    }
+
+    public void borrarBreakoutRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-breakout/borrar", "BREAKOUT", false, this::loadUserBreakoutList);
+    }
+
+    public void borrarSilverBulletRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-silverbullet/borrar", "SILVER BULLET", false, this::loadUserSilverBulletList);
+    }
+
+    public void borrarQTrendRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-qtrend/borrar", "QTREND", false, this::loadUserQTrendList);
+    }
+
+    public void borrarIchimokuRow(UserRatioDto dto) {
+        deleteStrategyRowCommon(dto, "/api/v1/user-ichimoku/borrar", "ICHIMOKU", false, this::loadUserIchimokuList);
     }
 
 }

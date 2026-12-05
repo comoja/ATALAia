@@ -149,11 +149,10 @@
                                 <p:dataTable id="userCartTable" value="#{dashboardBean.userCartList}" var="uc"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserCart}"
                                     rowKey="#{uc.id}" emptyMessage="No hay pares RIDER registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onCartRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserCartSelected();" />
-                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{uc.id}"
                                             style="font-size: 0.85rem; font-weight: 700; color: #0f766e;" />
                                     </p:column>
@@ -174,8 +173,7 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P"
-                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{uc.closedTrades gt 0 ? (uc.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (uc.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
                                             title="Semana Vigente (Dom - Vie) | Retorno: #{uc.netProfit >= 0 ? '+' : ''}$#{uc.netProfit} USD | Efectividad: #{uc.winRate}% (#{uc.winningTrades} Ganadas / #{uc.closedTrades} Cerradas)#{uc.hasOpenTrades ? (' | PnL Flotante: ' += (uc.openPnl >= 0 ? '+' : '') += '$' += uc.openPnl += ' USD') : ''}">
@@ -193,19 +191,26 @@
                                             RIDE #{uc.emaLenta}/#{uc.emaSugerida}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="BE" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{uc.salirBreakeven ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(148, 163, 184, 0.15); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="#{uc.salirBreakeven ? 'Salida en Break-Even Activa' : 'Break-Even Desactivado'}">
-                                            #{uc.salirBreakeven ? 'BE' : 'OFF'}
-                                        </span>
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:inputSwitch value="#{uc.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onCartOperarToggle(uc)}" process="@this"
+                                                    update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
                                     </p:column>
-                                    <p:column headerText="TSL" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{uc.usarTSL ? 'background: rgba(99, 102, 241, 0.15); color: #4f46e5; border: 1px solid #818cf8;' : 'background: rgba(148, 163, 184, 0.15); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="#{uc.usarTSL ? 'Trailing Stop Loss Activo' : 'Sin TSL (Solo Cierre al Reingreso del CAR)'}">
-                                            #{uc.usarTSL ? 'TSL' : 'CAR'}
-                                        </span>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarCartRow(uc)}"
+                                                disabled="#{dashboardBean.readOnly or uc.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{uc.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par RIDER'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el par RIDER #{uc.numerador} (ID #{uc.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
+                                        </div>
                                     </p:column>
 
                                 </p:dataTable>
@@ -219,49 +224,42 @@
                                     <span>Modo Solo Lectura (Inspeccionando: #{securityBean.selectedUserName})</span>
                                 </h:panelGroup>
 
-                                <!-- Control Operar (Generar Órdenes RIDER) -->
-                                <h:panelGroup id="cartOperarContainerTop" layout="block"
-                                    rendered="#{dashboardBean.cartExistsInDb}" style="margin-bottom: 6px;">
-                                    <div
-                                        style="padding: 4px 10px; background: rgba(240, 253, 250, 0.8); border: 1px solid #99f6e4; border-radius: 6px; display: flex; align-items: center; justify-content: space-between;">
-                                        <div style="display: flex; flex-direction: column;">
-                                            <span style="font-size: 1.20rem; font-weight: 700; color: #0f766e;">Generar
-                                                Órdenes RIDER (Operar)</span>
-                                            <span style="font-size: 0.98rem; color: #64748b;">Ejecuta en microCart.py
-                                                (Estrategia RIDER)</span>
+                                <!-- Par Único + Operar lado a lado (Estilo centralizado .calib-pair-operar-row) -->
+                                <div class="calib-pair-operar-row">
+                                    <div class="calib-pair-col"
+                                        style="background-color: rgba(13, 148, 136, 0.08); padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(13, 148, 136, 0.3);">
+                                        <div class="control-label"
+                                            style="color: #0f766e; font-weight: 800; font-size: 0.85rem; margin-bottom: 2px; display: flex; justify-content: space-between; align-items: center;">
+                                            <span>Par</span>
+                                            <h:panelGroup rendered="#{dashboardBean.currentCartId != null}"
+                                                style="font-size: 0.72rem; font-weight: 800; color: #0f766e; background: rgba(13, 148, 136, 0.15); border: 1px solid #0d9488; padding: 0 5px; border-radius: 4px;"
+                                                title="ID Registro RIDER">
+                                                ID: #{dashboardBean.currentCartId}
+                                            </h:panelGroup>
                                         </div>
-                                        <p:selectBooleanCheckbox id="cartOperarSwitch"
+                                        <p:selectOneMenu id="cartSymbolSelect" value="#{dashboardBean.selectedCartPair}"
+                                            disabled="#{dashboardBean.readOnly}" styleClass="aether-input" filter="true"
+                                            filterMatchMode="contains"
+                                            style="width: 100% !important; box-sizing: border-box;">
+                                            <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
+                                                itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
+                                            <p:ajax process="@this" update=":aetherForm"
+                                                oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
+                                                listener="#{dashboardBean.onCartSymbolChange}" />
+                                        </p:selectOneMenu>
+                                    </div>
+                                    <h:panelGroup id="cartOperarContainerTop" layout="block"
+                                        rendered="#{dashboardBean.cartExistsInDb}" styleClass="calib-operar-col"
+                                        style="background: rgba(240, 253, 250, 0.85); border-color: #99f6e4;">
+                                        <span class="calib-operar-label" style="color: #0f766e;">Operar</span>
+                                        <p:inputSwitch id="cartOperarSwitch"
                                             value="#{dashboardBean.cartOperar}" disabled="#{dashboardBean.readOnly}">
                                             <p:ajax process="@this"
                                                 update=":aetherForm:cartTabView:cartLeftAccordion :aetherForm:growl"
                                                 listener="#{dashboardBean.onCartOperarToggle}"
                                                 oncomplete="renderCartChart();" />
-                                        </p:selectBooleanCheckbox>
-                                    </div>
-                                </h:panelGroup>
-
-                                <!-- Selector de Un Solo Par (Sin Denominador ni Normalización) -->
-                                <div
-                                    style="margin-bottom: 8px; background-color: rgba(13, 148, 136, 0.08); padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(13, 148, 136, 0.3);">
-                                    <div class="control-label"
-                                        style="color: #0f766e; font-weight: 800; font-size: 0.98rem; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
-                                        <span>Par Único a Operar (Precio Real sin Normalizar)</span>
-                                        <h:panelGroup rendered="#{dashboardBean.currentCartId != null}"
-                                            style="font-size: 0.75rem; font-weight: 800; color: #0f766e; background: rgba(13, 148, 136, 0.15); border: 1px solid #0d9488; padding: 1px 6px; border-radius: 4px;"
-                                            title="ID Registro RIDER">
-                                            ID: #{dashboardBean.currentCartId}
-                                        </h:panelGroup>
-                                    </div>
-                                    <p:selectOneMenu id="cartSymbolSelect" value="#{dashboardBean.selectedCartPair}"
-                                        disabled="#{dashboardBean.readOnly}" styleClass="aether-input" filter="true"
-                                        filterMatchMode="contains"
-                                        style="width: 100% !important; box-sizing: border-box;">
-                                        <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
-                                            itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
-                                        <p:ajax process="@this" update=":aetherForm"
-                                            oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
-                                            listener="#{dashboardBean.onCartSymbolChange}" />
-                                    </p:selectOneMenu>
+                                        </p:inputSwitch>
+                                    </h:panelGroup>
                                 </div>
 
                                 <!-- Parámetros del Canal Adaptativo de Ruido (CAR: RIDE 20 ± 1.5σ) y Acción al Cerrar -->
@@ -319,13 +317,13 @@
                                             <p:ajax event="change" listener="#{dashboardBean.analyzeCartPair}"
                                                 process="@this" update=":aetherForm"
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
-                                            <f:selectItem itemLabel="1 Minuto (Recomendado)" itemValue="1min" />
-                                            <f:selectItem itemLabel="5 Minutos" itemValue="5min" />
-                                            <f:selectItem itemLabel="15 Minutos" itemValue="15min" />
-                                            <f:selectItem itemLabel="1 Hora" itemValue="1h" />
-                                            <f:selectItem itemLabel="1 Día" itemValue="1d" />
-                                            <f:selectItem itemLabel="1 Semana" itemValue="1week" />
-                                            <f:selectItem itemLabel="1 Mes" itemValue="1month" />
+                                            <f:selectItem itemLabel="1 min" itemValue="1min" />
+                                            <f:selectItem itemLabel="5 min" itemValue="5min" />
+                                            <f:selectItem itemLabel="15 min" itemValue="15min" />
+                                            <f:selectItem itemLabel="30 min" itemValue="30min" />
+                                            <f:selectItem itemLabel="1 hora" itemValue="1h" />
+                                            <f:selectItem itemLabel="4 horas" itemValue="4h" />
+                                            <f:selectItem itemLabel="1 día" itemValue="1d" />
                                         </p:selectOneMenu>
                                     </div>
                                     <div class="aether-days-col" style="flex: 1;">
@@ -398,7 +396,7 @@
                                                 value="#{dashboardBean.cartHoraInicio}"
                                                 disabled="#{dashboardBean.cartEditBlocked}" styleClass="aether-input"
                                                 style="width: 100%;">
-                                                <f:selectItems value="#{dashboardBean.availableHours}" />
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
                                                 <p:ajax process="@this" update=":aetherForm"
                                                     oncomplete="renderCartChart();" />
                                             </p:selectOneMenu>
@@ -410,7 +408,7 @@
                                             <p:selectOneMenu id="cartHoraFinSelect" value="#{dashboardBean.cartHoraFin}"
                                                 disabled="#{dashboardBean.cartEditBlocked}" styleClass="aether-input"
                                                 style="width: 100%;">
-                                                <f:selectItems value="#{dashboardBean.availableHours}" />
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
                                                 <p:ajax process="@this" update=":aetherForm"
                                                     oncomplete="renderCartChart();" />
                                             </p:selectOneMenu>
@@ -489,13 +487,8 @@
                                     </div>
                                 </ui:remove>
 
-                                <!-- Botones de Acción RIDER -->
+                                <!-- Botones de Acción RIDER (Distribución unificada QTrend) -->
                                 <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-                                    <p:commandButton value="Actualizar Calibración RIDER"
-                                        action="#{dashboardBean.analyzeCartPair}" update=":aetherForm"
-                                        oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
-                                        styleClass="aether-btn-primary" style="width: 100%;" />
-
                                     <p:commandButton id="btnEntradaManualRider" value="Entrada por Riesgo"
                                         action="#{dashboardBean.abrirEntradaManualRider}" process="@this"
                                         disabled="#{dashboardBean.cartHasActivePosition}"
@@ -506,23 +499,29 @@
                                         icon="pi pi-bolt"
                                         title="#{dashboardBean.cartHasActivePosition ? 'Bloqueado: Ya existe una posición abierta en curso para este par RIDER' : 'Abrir ventana para ejecutar entrada manual al mercado calculada conforme al riesgo establecido para este par RIDER'}" />
 
-                                    <div style="display: flex; gap: 6px; width: 100%;">
-                                        <p:commandButton id="btnGuardarCart" value="Guardar RIDER"
+                                    <div class="calib-actions-row">
+                                        <p:commandButton id="btnGuardarCart" value="Guardar Par" icon="pi pi-save"
                                             action="#{dashboardBean.guardarCart}" process="@form"
                                             disabled="#{dashboardBean.cartEditBlocked}"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
-                                            styleClass="aether-btn-primary"
-                                            style="flex: 1; min-height: 36px; padding: 6px 14px;" icon="pi pi-save" />
+                                            styleClass="calib-btn-save"
+                                            style="background: #0d9488; border-color: #0f766e; color: #fff;" />
 
-                                        <p:commandButton id="btnBorrarCart" value="Borrar RIDER"
+                                        <p:commandButton value="Calibrar" icon="pi pi-cog"
+                                            action="#{dashboardBean.analyzeCartPair}" update=":aetherForm"
+                                            oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
+                                            styleClass="calib-btn-calib"
+                                            style="background: #14b8a6; border-color: #0d9488; color: #fff;" />
+
+                                        <p:commandButton id="btnBorrarCart" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarCart}" process="@form"
                                             disabled="#{dashboardBean.readOnly or !dashboardBean.cartExistsInDb or dashboardBean.cartHasActiveTradesInDb}"
+                                            rendered="#{dashboardBean.cartExistsInDb}"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
-                                            styleClass="aether-btn-secondary"
-                                            style="flex: 1; min-height: 36px; padding: 6px 14px;" icon="pi pi-trash"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura: No puedes eliminar pares RIDER de otro usuario' : (dashboardBean.cartHasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas en la tabla trades' : 'Eliminar par RIDER guardado')}">
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.cartHasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas' : 'Eliminar par RIDER guardado')}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Estás seguro de que deseas eliminar este Par RIDER de la cuenta #{dashboardBean.selectedAccountName}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -1676,6 +1675,9 @@
             if (typeof window.attachBalanceButtonsToTabs === 'function') {
                 setTimeout(window.attachBalanceButtonsToTabs, 50);
             }
+            if (typeof window.atalaiaEnforceMobileGearStart === 'function') {
+                setTimeout(function () { window.atalaiaEnforceMobileGearStart(s); }, 60);
+            }
 
             // Auto-scroll suave en el carrusel táctil de estrategias
             var targetBtnId = isCart ? 'btnStratCart' : (isSniper ? 'btnStratSniper' : (isBreakout ? 'btnStratBreakout' : 'btnStratRatios'));
@@ -2770,10 +2772,10 @@
                         time: {
                             tooltipFormat: 'yyyy-MM-dd HH:mm',
                             displayFormats: {
-                                minute: 'HH:mm',
-                                hour: 'HH:mm',
-                                day: 'dd MMM',
-                                week: 'dd MMM',
+                                minute: 'dd/MM HH:mm',
+                                hour: 'dd/MM HH:mm',
+                                day: 'dd/MM',
+                                week: 'dd/MM',
                                 month: 'MMM yyyy'
                             }
                         },

@@ -143,13 +143,12 @@
                                 <p:dataTable id="userSilverBulletTable" value="#{dashboardBean.userSilverBulletList}" var="usb"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSilverBullet}"
                                     rowKey="#{usb.id}" emptyMessage="No hay emisoras registradas en SILVER BULLET"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSilverBulletRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserSilverBulletSelected();" />
 
-                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{usb.id}" style="font-size: 0.85rem; font-weight: 700; color: #475569;" />
                                     </p:column>
                                     <p:column headerText="PAR"
@@ -161,8 +160,7 @@
                                             styleClass="aether-btn-par-trigger #{usb.hasOpenTrades ? (usb.operar ? 'aether-btn-par-active-course' : 'aether-btn-par-inactive-course') : (usb.operar ? 'aether-btn-par-active' : 'aether-btn-par-inactive')}"
                                             title="Cargar en Sección 2 SILVER BULLET" />
                                     </p:column>
-                                    <p:column headerText="% G/P"
-                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{usb.closedTrades gt 0 ? (usb.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (usb.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}">
                                             #{usb.formattedPnlPct}
@@ -180,13 +178,26 @@
                                             #{usb.minRr}:1
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Auto" style="text-align: center; padding: 1px 1px !important;">
-                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{usb.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle(usb)}"
                                                     process="@this"
                                                     update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                    </p:column>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarSilverBulletRow(usb)}"
+                                                disabled="#{dashboardBean.readOnly or usb.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{usb.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par SILVER BULLET'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el par SILVER BULLET #{usb.numerador} (ID #{usb.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
                                         </div>
                                     </p:column>
                                 </p:dataTable>
@@ -196,13 +207,13 @@
                             <p:tab id="tabCalibSilverBullet" title="#{dashboardBean.silverBulletCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora y Ventana ICT -->
-                                    <div style="display: grid; grid-template-columns: 1.25fr 1.15fr; gap: 8px;">
-                                        <div>
+                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <div class="calib-pair-operar-row">
+                                        <div class="calib-pair-col">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
                                                 <label style="font-size: 0.85rem; font-weight: 700; color: #334155;">Emisora:</label>
                                                 <h:panelGroup rendered="#{dashboardBean.currentSilverBulletId != null}"
-                                                    style="font-size: 0.75rem; font-weight: 800; color: #334155; background: rgba(71, 85, 105, 0.12); border: 1px solid #cbd5e1; padding: 1px 6px; border-radius: 4px;">
+                                                    style="font-size: 0.72rem; font-weight: 800; color: #334155; background: rgba(71, 85, 105, 0.12); border: 1px solid #cbd5e1; padding: 0 5px; border-radius: 4px;">
                                                     ID: #{dashboardBean.currentSilverBulletId}
                                                 </h:panelGroup>
                                             </div>
@@ -217,6 +228,17 @@
                                                     oncomplete="renderSilverBulletChart();" />
                                             </p:selectOneMenu>
                                         </div>
+                                        <div class="calib-operar-col"
+                                            style="background: #f8fafc; border-color: #cbd5e1;">
+                                            <span class="calib-operar-label"
+                                                style="color: #{dashboardBean.silverBulletOperar ? '#1e293b' : '#475569'};">Operar</span>
+                                            <p:inputSwitch value="#{dashboardBean.silverBulletOperar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle}"
+                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Ventana ICT (NY):</label>
                                             <p:selectOneMenu id="sbVentanaSelect" value="#{dashboardBean.silverBulletVentana}"
@@ -269,29 +291,33 @@
                                     <!-- R:R Mínimo y R:R Máximo -->
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                                         <div>
-                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Mínimo:</label>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Mínimo (SL:TP):</label>
                                             <p:selectOneMenu id="sbMinRrSelect" value="#{dashboardBean.silverBulletMinRr}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
-                                                <f:selectItem itemLabel="1.2 : 1" itemValue="1.2" />
-                                                <f:selectItem itemLabel="1.5 : 1" itemValue="1.5" />
-                                                <f:selectItem itemLabel="1.8 : 1" itemValue="1.8" />
-                                                <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
-                                                <f:selectItem itemLabel="2.5 : 1" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 1.0" itemValue="1.0" />
+                                                <f:selectItem itemLabel="1 : 1.2" itemValue="1.2" />
+                                                <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
+                                                <f:selectItem itemLabel="1 : 1.8" itemValue="1.8" />
+                                                <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
                                                     update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletTabView:sbLegendParamsBadge"
                                                     oncomplete="renderSilverBulletChart();" />
                                             </p:selectOneMenu>
                                         </div>
                                         <div>
-                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Máximo:</label>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Máximo (SL:TP):</label>
                                             <p:selectOneMenu id="sbMaxRrSelect" value="#{dashboardBean.silverBulletMaxRr}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
-                                                <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
-                                                <f:selectItem itemLabel="2.5 : 1" itemValue="2.5" />
-                                                <f:selectItem itemLabel="3.0 : 1" itemValue="3.0" />
-                                                <f:selectItem itemLabel="4.0 : 1" itemValue="4.0" />
+                                                <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
+                                                <f:selectItem itemLabel="1 : 3.5" itemValue="3.5" />
+                                                <f:selectItem itemLabel="1 : 4.0" itemValue="4.0" />
+                                                <f:selectItem itemLabel="1 : 5.0" itemValue="5.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
                                                     update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData"
                                                     oncomplete="renderSilverBulletChart();" />
@@ -326,21 +352,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Switch Generar Órdenes Automáticas SILVER BULLET -->
-                                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; margin-top: 2px;">
-                                        <div>
-                                            <span style="font-weight: 800; font-size: 0.90rem; color: #{dashboardBean.silverBulletOperar ? '#1e293b' : '#475569'}; display: block;">
-                                                Generar Órdenes SILVER BULLET:
-                                            </span>
-                                            <span style="font-size: 0.78rem; color: #64748b;">
-                                                #{dashboardBean.silverBulletOperar ? 'Ejecución autónoma activa en microSilverBullet' : 'Modo sólo monitoreo (sin órdenes)'}
-                                            </span>
-                                        </div>
-                                        <p:inputSwitch value="#{dashboardBean.silverBulletOperar}" disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle}"
-                                                update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
-                                        </p:inputSwitch>
-                                    </div>
+                                    <!-- Switch Operar movido junto a Emisora (.calib-pair-operar-row) -->
 
                                     <!-- Botones de Acción -->
                                     <div style="display: flex; gap: 6px; margin-top: 6px;">
@@ -365,9 +377,12 @@
                                             disabled="#{dashboardBean.readOnly}"
                                             rendered="#{dashboardBean.silverBulletExistsInDb}" process="@this"
                                             update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
-                                            styleClass="ui-button-danger ui-button-outlined"
-                                            style="width: 36px; padding: 0;"
-                                            title="Remover par de SILVER BULLET" />
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="Remover par de SILVER BULLET">
+                                            <p:confirm header="Confirmar Eliminación"
+                                                message="¿Eliminar el par SILVER BULLET #{dashboardBean.selectedSilverBulletPair}?"
+                                                icon="pi pi-exclamation-triangle" />
+                                        </p:commandButton>
                                     </div>
                                 </div>
                             </p:tab>
@@ -1503,7 +1518,7 @@
                     scales: {
                         x: {
                             type: 'time',
-                            time: { unit: 'minute', stepSize: 15, displayFormats: { minute: 'HH:mm', hour: 'HH:mm' } },
+                            time: { unit: 'minute', stepSize: 15, displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                             grid: { color: 'rgba(0,0,0,0.04)' },
                             ticks: {
                                 maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: '#334155', font: { size: 10, weight: '700' },
@@ -1512,7 +1527,8 @@
                                     if (!ts) return '';
                                     if (typeof formatBreakoutTimeParts === 'function') {
                                         var p = formatBreakoutTimeParts(ts, 'NY');
-                                        return [p.cdmx + ' CDMX', p.ses + ' NY'];
+                                        var dm = p.date ? p.date.substring(0, 5) + ' ' : '';
+                                        return [dm + p.cdmx + ' CDMX', p.ses + ' NY'];
                                     }
                                     return '';
                                 }

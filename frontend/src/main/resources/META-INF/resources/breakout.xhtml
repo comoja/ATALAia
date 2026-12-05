@@ -161,13 +161,12 @@
                                 <p:dataTable id="userBreakoutTable" value="#{dashboardBean.userBreakoutList}" var="ub"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserBreakout}"
                                     rowKey="#{ub.id}" emptyMessage="No hay emisoras registradas en BREAKOUT"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onBreakoutRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserBreakoutSelected();" />
 
-                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{ub.id}"
                                             style="font-size: 0.85rem; font-weight: 700; color: #ea580c;" />
                                     </p:column>
@@ -188,8 +187,7 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P"
-                                        style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{ub.closedTrades gt 0 ? (ub.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (ub.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
                                             title="Retorno: #{ub.netProfit >= 0 ? '+' : ''}$#{ub.netProfit} USD | Efectividad: #{ub.winRate}% (#{ub.winningTrades} Ganadas / #{ub.closedTrades} Cerradas)#{ub.hasOpenTrades ? (' | PnL Flotante: ' += (ub.openPnl >= 0 ? '+' : '') += '$' += ub.openPnl += ' USD') : ''}">
@@ -210,14 +208,26 @@
                                             ≤ #{ub.horaFin}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Auto"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <div onclick="event.stopPropagation();" onmousedown="event.stopPropagation();" style="display: inline-block;">
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
                                                     process="@this"
                                                     update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                    </p:column>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarBreakoutRow(ub)}"
+                                                disabled="#{dashboardBean.readOnly or ub.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{ub.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par BREAKOUT'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el par BREAKOUT #{ub.numerador} (ID #{ub.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
                                         </div>
                                     </p:column>
                                 </p:dataTable>
@@ -227,15 +237,15 @@
                             <p:tab id="tabCalibBreakout" title="#{dashboardBean.breakoutCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Símbolo y Sesión -->
-                                    <div style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px;">
-                                        <div>
+                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <div class="calib-pair-operar-row">
+                                        <div class="calib-pair-col">
                                             <div
                                                 style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
                                                 <label
                                                     style="font-size: 0.85rem; font-weight: 700; color: #334155;">Emisora:</label>
                                                 <h:panelGroup rendered="#{dashboardBean.currentBreakoutId != null}"
-                                                    style="font-size: 0.75rem; font-weight: 800; color: #c2410c; background: rgba(234, 88, 12, 0.12); border: 1px solid #fed7aa; padding: 1px 6px; border-radius: 4px;"
+                                                    style="font-size: 0.72rem; font-weight: 800; color: #c2410c; background: rgba(234, 88, 12, 0.12); border: 1px solid #fed7aa; padding: 0 5px; border-radius: 4px;"
                                                     title="ID de Registro BREAKOUT">
                                                     ID: #{dashboardBean.currentBreakoutId}
                                                 </h:panelGroup>
@@ -251,6 +261,18 @@
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>
+                                        <div class="calib-operar-col"
+                                            style="background: #fff7ed; border-color: #fed7aa;">
+                                            <span class="calib-operar-label"
+                                                style="color: #{dashboardBean.breakoutOperar ? '#ea580c' : '#475569'};">Operar</span>
+                                            <p:inputSwitch value="#{dashboardBean.breakoutOperar}"
+                                                disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle}"
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
                                         <div>
                                             <label
                                                 style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Sesión:</label>
@@ -275,14 +297,15 @@
                                                 title="Hora de inicio de la formación del rango matutino">
                                                 Apertura Rango:
                                             </label>
-                                            <p:inputText id="breakoutHoraInicio"
+                                            <p:selectOneMenu id="breakoutHoraInicio"
                                                 value="#{dashboardBean.breakoutHoraInicio}" styleClass="aether-input"
-                                                style="width: 100%; text-align: center; font-weight: 800; font-size: 0.95rem; color: #0f172a;">
-                                                <p:ajax event="change" listener="#{dashboardBean.analyzeBreakoutPair}"
+                                                style="width: 100% !important; font-weight: 800; box-sizing: border-box !important;">
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
                                                     process="@this"
                                                     update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
-                                            </p:inputText>
+                                            </p:selectOneMenu>
                                         </div>
                                         <div>
                                             <label
@@ -292,6 +315,8 @@
                                                 value="#{dashboardBean.breakoutDuracionRangoMin}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
+                                                <f:selectItem itemLabel="5 min (1 vela 5m)" itemValue="5" />
+                                                <f:selectItem itemLabel="10 min (2 velas 5m)" itemValue="10" />
                                                 <f:selectItem itemLabel="15 min (3 velas 5m)" itemValue="15" />
                                                 <f:selectItem itemLabel="30 min (6 velas 5m)" itemValue="30" />
                                                 <f:selectItem itemLabel="45 min (9 velas 5m)" itemValue="45" />
@@ -311,27 +336,30 @@
                                                 title="Después de esta hora el sistema no abrirá nuevas posiciones">
                                                 ⛔ Hora Límite:
                                             </label>
-                                            <p:inputText id="breakoutHoraFin" value="#{dashboardBean.breakoutHoraFin}"
+                                            <p:selectOneMenu id="breakoutHoraFin" value="#{dashboardBean.breakoutHoraFin}"
                                                 styleClass="aether-input"
-                                                style="width: 100%; text-align: center; font-weight: 800; font-size: 0.95rem; color: #b91c1c; border-color: #fca5a5;">
-                                                <p:ajax event="change" listener="#{dashboardBean.analyzeBreakoutPair}"
+                                                style="width: 100% !important; font-weight: 800; color: #b91c1c; border-color: #fca5a5; box-sizing: border-box !important;">
+                                                <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
                                                     process="@this"
                                                     update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
-                                            </p:inputText>
+                                            </p:selectOneMenu>
                                         </div>
                                         <div>
                                             <label
                                                 style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R
-                                                Mínimo:</label>
+                                                Mínimo (SL:TP):</label>
                                             <p:selectOneMenu id="breakoutMinRrSelect"
                                                 value="#{dashboardBean.breakoutMinRr}" styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
-                                                <f:selectItem itemLabel="1.0 : 1" itemValue="1.0" />
-                                                <f:selectItem itemLabel="1.2 : 1" itemValue="1.2" />
-                                                <f:selectItem itemLabel="1.5 : 1" itemValue="1.5" />
-                                                <f:selectItem itemLabel="1.8 : 1" itemValue="1.8" />
-                                                <f:selectItem itemLabel="2.0 : 1" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 1.0" itemValue="1.0" />
+                                                <f:selectItem itemLabel="1 : 1.2" itemValue="1.2" />
+                                                <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
+                                                <f:selectItem itemLabel="1 : 1.8" itemValue="1.8" />
+                                                <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
+                                                <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
+                                                <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}" process="@this"
                                                     update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
                                                     oncomplete="renderBreakoutChart();" />
@@ -383,25 +411,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Switch Generar Órdenes Automáticas en BREAKOUT -->
-                                    <div
-                                        style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; margin-top: 2px;">
-                                        <div>
-                                            <span
-                                                style="font-weight: 800; font-size: 0.90rem; color: #{dashboardBean.breakoutOperar ? '#ea580c' : '#475569'}; display: block;">
-                                                Generar Órdenes BREAKOUT:
-                                            </span>
-                                            <span style="font-size: 0.78rem; color: #64748b;">
-                                                #{dashboardBean.breakoutOperar ? 'Ejecución autónoma activa en
-                                                microBREAKOUT' : 'Modo sólo monitoreo (sin órdenes)'}
-                                            </span>
-                                        </div>
-                                        <p:inputSwitch value="#{dashboardBean.breakoutOperar}"
-                                            disabled="#{dashboardBean.readOnly}">
-                                            <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle}"
-                                                update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
-                                        </p:inputSwitch>
-                                    </div>
+                                    <!-- Switch Operar movido junto a Emisora (.calib-pair-operar-row) -->
 
                                     <!-- Botones de Acción -->
                                     <div style="display: flex; gap: 6px; margin-top: 6px;">
@@ -426,9 +436,12 @@
                                             disabled="#{dashboardBean.readOnly}"
                                             rendered="#{dashboardBean.breakoutExistsInDb}" process="@this"
                                             update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl"
-                                            styleClass="ui-button-danger ui-button-outlined"
-                                            style="width: 36px; padding: 0;"
-                                            title="Remover par de la estrategia BREAKOUT" />
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="Remover par de la estrategia BREAKOUT">
+                                            <p:confirm header="Confirmar Eliminación"
+                                                message="¿Eliminar el par BREAKOUT #{dashboardBean.selectedBreakoutPair}?"
+                                                icon="pi pi-exclamation-triangle" />
+                                        </p:commandButton>
                                     </div>
                                 </div>
                             </p:tab>
@@ -2278,7 +2291,7 @@
                             time: {
                                 unit: 'minute',
                                 stepSize: 15,
-                                displayFormats: { minute: 'HH:mm', hour: 'HH:mm' }
+                                displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' }
                             },
                             grid: { color: 'rgba(0,0,0,0.04)' },
                             ticks: {
@@ -2295,7 +2308,8 @@
                                     var curSes = (stRange && stRange.session) ? String(stRange.session).toUpperCase() : 'NY';
                                     var parts = formatBreakoutTimeParts(ts, curSes);
                                     if (!parts.cdmx) return '';
-                                    return [parts.cdmx + ' CDMX', parts.ses + ' ' + parts.city];
+                                    var dm = parts.date ? parts.date.substring(0, 5) + ' ' : '';
+                                    return [dm + parts.cdmx + ' CDMX', parts.ses + ' ' + parts.city];
                                 }
                             }
                         },

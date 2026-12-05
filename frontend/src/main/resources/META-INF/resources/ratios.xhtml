@@ -152,11 +152,10 @@
                                 <p:dataTable id="userRatiosTable" value="#{dashboardBean.userRatiosList}" var="r"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserRatio}"
                                     rowKey="#{r.id}" emptyMessage="No hay ratios registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact"
-                                    style="width: 100%; margin-bottom: 2px; cursor: pointer;">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onRowSelect}" process="@this"
                                         update=":aetherForm" oncomplete="handleUserRatioSelected();" />
-                                    <p:column headerText="ID" style="text-align: center; padding: 1px 1px !important;">
+                                    <p:column headerText="ID" styleClass="atalaia-col-id">
                                         <h:outputText value="#{r.id}"
                                             style="font-size: 1.0rem; font-weight: 700; color: #0284c7;" />
                                     </p:column>
@@ -177,7 +176,7 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" style="text-align: center; width: 54px; min-width: 54px; max-width: 54px; padding: 1px 1px !important;">
+                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
                                         <span class="badge"
                                             style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.hasOpenTrades ? (r.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (r.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
                                             title="#{r.hasOpenTrades ? ('Posición Activa (En curso) | PnL Flotante: ' += (r.openPnl >= 0 ? '+' : '') += '$' += r.openPnl += ' USD | Retorno: ' += (r.pnlPct >= 0 ? '+' : '') += r.pnlPct += '% (' += r.openTrades += ' ops activas)') : 'Sin posiciones activas en curso'}">
@@ -212,6 +211,27 @@
                                             #{r.accionCierre eq 'Para' ? 'Para' : 'Cont'}
                                         </span>
                                     </p:column>
+                                    <p:column headerText="Auto" styleClass="atalaia-col-auto">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:inputSwitch value="#{r.operar}" disabled="#{dashboardBean.readOnly}">
+                                                <p:ajax listener="#{dashboardBean.onOperarToggle(r)}" process="@this"
+                                                    update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:growl" />
+                                            </p:inputSwitch>
+                                        </div>
+                                    </p:column>
+                                    <p:column headerText="" styleClass="atalaia-col-del">
+                                        <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
+                                            <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarRatioRow(r)}"
+                                                disabled="#{dashboardBean.readOnly or r.hasOpenTrades}" process="@this"
+                                                update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:growl"
+                                                styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
+                                                title="#{r.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar ratio'}">
+                                                <p:confirm header="Confirmar Eliminación"
+                                                    message="¿Eliminar el ratio #{r.numerador} - #{r.denominador} (ID #{r.id})?"
+                                                    icon="pi pi-exclamation-triangle" />
+                                            </p:commandButton>
+                                        </div>
+                                    </p:column>
 
                                 </p:dataTable>
                             </p:tab>
@@ -227,32 +247,27 @@
                                 </h:panelGroup>
 
                                 <!-- Control Operar (Generar Órdenes) - Arriba de Numerador y Denominador, solo visible si existe en BD -->
-                                <h:panelGroup id="operarContainerTop" layout="block"
+                                <h:panelGroup id="operarContainerTop" layout="block" styleClass="calib-ratios-operar-top"
                                     rendered="#{dashboardBean.ratioExistsInDb}" style="margin-bottom: 6px;">
-                                    <div
-                                        style="padding: 4px 10px; background: rgba(241, 245, 249, 0.6); border: 1px solid #e2e8f0; border-radius: 6px; display: flex; align-items: center; justify-content: space-between;">
-                                        <div style="display: flex; flex-direction: column;">
-                                            <span style="font-size: 1.25rem; font-weight: 700; color: #1e293b;">Generar
-                                                Órdenes (Operar)</span>
-                                            <span style="font-size: 1.05rem; color: #64748b;">Habilita órdenes
-                                                automáticas</span>
-                                        </div>
-                                        <p:selectBooleanCheckbox id="operarSwitch" value="#{dashboardBean.operar}"
-                                            disabled="#{dashboardBean.ratioEditBlocked}"
-                                            title="#{dashboardBean.ratioEditBlocked ? 'Bloqueado: El ratio tiene posiciones activas en la cuenta' : 'Habilita órdenes automáticas'}">
+                                    <div class="calib-operar-col"
+                                        style="background: rgba(241, 245, 249, 0.6); border: 1px solid #e2e8f0;">
+                                        <span class="calib-operar-label">Operar</span>
+                                        <p:inputSwitch id="operarSwitch" value="#{dashboardBean.operar}"
+                                            disabled="#{dashboardBean.readOnly}"
+                                            title="Habilita órdenes automáticas (desactivarlo no impide cerrar posiciones en curso)">
                                             <p:ajax process="@this"
                                                 update=":aetherForm:mainTabView:leftAccordion :aetherForm:growl"
                                                 listener="#{dashboardBean.onOperarToggle}"
                                                 oncomplete="renderAetherChart(); renderSignalComparisonChart();" />
-                                        </p:selectBooleanCheckbox>
+                                        </p:inputSwitch>
                                     </div>
                                 </h:panelGroup>
 
                                 <!-- Contenedor Flex para Pares A y B lado a lado (Ajustado para evitar desbordamiento) -->
-                                <div
+                                <div class="calib-ratios-pair-row"
                                     style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px; width: 100%; box-sizing: border-box;">
                                     <!-- Par A (Numerador) -->
-                                    <div
+                                    <div class="calib-ratios-leg"
                                         style="flex: 1 1 0; min-width: 0; background-color: rgba(0, 123, 255, 0.08); padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(0, 123, 255, 0.25); box-sizing: border-box;">
                                         <div class="control-label"
                                             style="color: #0284c7; font-weight: 800; font-size: 0.95rem; margin-bottom: 2px;">
@@ -275,7 +290,7 @@
                                     </div>
 
                                     <!-- Par B (Denominador) -->
-                                    <div
+                                    <div class="calib-ratios-leg"
                                         style="flex: 1 1 0; min-width: 0; background-color: rgba(245, 158, 11, 0.08); padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.25); box-sizing: border-box;">
                                         <div class="control-label"
                                             style="color: #d97706; font-weight: 800; font-size: 0.95rem; margin-bottom: 2px;">
@@ -445,10 +460,13 @@
                                                     listener="#{dashboardBean.onDatesOrTimeframeChange}" process="@this"
                                                     update=":aetherForm"
                                                     oncomplete="renderAetherChart(); renderSignalComparisonChart();" />
-                                                <f:selectItem itemLabel="1 mes" itemValue="1month" />
-                                                <f:selectItem itemLabel="1 Semana" itemValue="1week" />
-                                                <f:selectItem itemLabel="1 Día" itemValue="1d" />
-                                                <f:selectItem itemLabel="1 Hora (Default)" itemValue="1h" />
+                                                <f:selectItem itemLabel="1 min" itemValue="1min" />
+                                                <f:selectItem itemLabel="5 min" itemValue="5min" />
+                                                <f:selectItem itemLabel="15 min" itemValue="15min" />
+                                                <f:selectItem itemLabel="30 min" itemValue="30min" />
+                                                <f:selectItem itemLabel="1 hora" itemValue="1h" />
+                                                <f:selectItem itemLabel="4 horas" itemValue="4h" />
+                                                <f:selectItem itemLabel="1 día" itemValue="1d" />
                                             </p:selectOneMenu>
                                         </div>
                                         <div class="aether-days-col">
@@ -511,13 +529,8 @@
                                     </div>
                                 </h:panelGroup>
 
-                                <!-- Botón de Ejecutar -->
+                                <!-- Botones de Acción RATIOS (Distribución unificada QTrend) -->
                                 <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-                                    <p:commandButton value="Actualizar Calibración"
-                                        action="#{dashboardBean.analyzePair}" update=":aetherForm"
-                                        oncomplete="renderAetherChart()" styleClass="aether-btn-primary"
-                                        style="width: 100%;" />
-
                                     <p:commandButton id="btnEntradaManualRatio" value="Entrada por Cantidad"
                                         action="#{dashboardBean.abrirEntradaManualRatio}" process="@this"
                                         update=":entradaManualRatioForm:entradaManualRatioDlg"
@@ -526,22 +539,27 @@
                                         icon="pi pi-plus-circle"
                                         title="Abrir ventana para capturar una entrada por cantidad con evaluación de equivalencia de patas y margen mínimo" />
 
-                                    <div style="display: flex; gap: 6px; width: 100%;">
-                                        <p:commandButton id="btnGuardarRatio" value="Guardar Ratio"
+                                    <div class="calib-actions-row">
+                                        <p:commandButton id="btnGuardarRatio" value="Guardar Par" icon="pi pi-save"
                                             action="#{dashboardBean.guardarRatio}" process="@form"
                                             disabled="#{dashboardBean.ratioEditBlocked}"
                                             update=":aetherForm :aetherForm:growl" oncomplete="renderAetherChart()"
-                                            styleClass="aether-btn-primary"
-                                            style="flex: 1; min-height: 36px; padding: 6px 14px;" icon="pi pi-save"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura: No puedes modificar ratios de otro usuario' : (dashboardBean.ratioEditBlocked ? 'Bloqueado: El ratio tiene posiciones abiertas en la cuenta' : 'Guardar ratio')}" />
+                                            styleClass="calib-btn-save"
+                                            style="background: #0284c7; border-color: #0369a1; color: #fff;"
+                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.ratioEditBlocked ? 'Bloqueado: El ratio tiene posiciones abiertas' : 'Guardar ratio')}" />
 
-                                        <p:commandButton id="btnBorrarRatio" value="Borrar Ratio"
+                                        <p:commandButton value="Calibrar" icon="pi pi-cog"
+                                            action="#{dashboardBean.analyzePair}" update=":aetherForm"
+                                            oncomplete="renderAetherChart()" styleClass="calib-btn-calib"
+                                            style="background: #0ea5e9; border-color: #0284c7; color: #fff;" />
+
+                                        <p:commandButton id="btnBorrarRatio" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarRatio}" process="@form"
                                             disabled="#{dashboardBean.readOnly or !dashboardBean.ratioExistsInDb or dashboardBean.hasActiveTradesInDb}"
+                                            rendered="#{dashboardBean.ratioExistsInDb}"
                                             update=":aetherForm :aetherForm:growl" oncomplete="renderAetherChart()"
-                                            styleClass="aether-btn-secondary"
-                                            style="flex: 1; min-height: 36px; padding: 6px 14px;" icon="pi pi-trash"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura: No puedes eliminar ratios de otro usuario' : (dashboardBean.hasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas en la tabla trades' : 'Eliminar ratio guardado')}">
+                                            styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
+                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.hasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas' : 'Eliminar ratio guardado')}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Estás seguro de que deseas eliminar este Ratio de la cuenta #{dashboardBean.selectedAccountName}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -4737,11 +4755,11 @@ line-height: 1.2;">
                                 time: {
                                     unit: timeUnit,
                                     displayFormats: {
-                                        minute: 'HH:mm',
-                                        hour: 'MM/dd HH:mm',
-                                        day: 'yyyy-MM-dd',
-                                        week: 'yyyy-MM-dd',
-                                        month: 'yyyy-MM'
+                                        minute: 'dd/MM HH:mm',
+                                        hour: 'dd/MM HH:mm',
+                                        day: 'dd/MM',
+                                        week: 'dd/MM',
+                                        month: 'MMM yyyy'
                                     }
                                 },
                                 grid: { color: '#f1f5f9' },
