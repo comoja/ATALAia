@@ -460,7 +460,10 @@ def calculateBreakoutRangeAndSignals(
         minSlBuf = 10.0 if isCrypto else (1.0 if isIndex else (0.20 if isGold else (0.02 if isOilSilverStock else (0.003 if isJpy else 0.00005))))
         slBuffer = max(rangeSize * 0.05, minSlBuf)
 
+        from backend.core.market_hours import is_market_open_at
         for rIdx, rRow in df_retest_window.iterrows():
+            if not is_market_open_at(symbol, rIdx):
+                continue
             rH = float(rRow["high"])
             rL = float(rRow["low"])
 

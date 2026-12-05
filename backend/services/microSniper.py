@@ -497,6 +497,7 @@ def runSniperBacktest(
     totalDays = max(1, (endDt - startDt).days) if hasattr(endDt, "days") or isinstance(endDt, (datetime, pd.Timestamp)) else 1
 
     # Formatear historia de velas para Chart.js
+    from backend.core.market_hours import is_market_open_at
     historyList = []
     for idx, row in df.iterrows():
         ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)[:16]
@@ -506,7 +507,8 @@ def runSniperBacktest(
             "high": round(float(row["high"]), 5),
             "low": round(float(row["low"]), 5),
             "close": round(float(row["close"]), 5),
-            "volume": float(row.get("volume", 0.0) or 0.0)
+            "volume": float(row.get("volume", 0.0) or 0.0),
+            "marketOpen": bool(is_market_open_at(symbol, ts_str))
         })
 
     # Cargar features y modelo ML
@@ -659,9 +661,10 @@ def runSniperBacktest(
         # Evaluación de nueva entrada
         is_l = False
         is_s = False
-        bar_allowed = True
-        if filtroHorario:
-            bar_dt = df_op.index[i - 1] if hasattr(df_op.index[i - 1], "hour") else pd.to_datetime(times_arr[i - 1])
+        from backend.core.market_hours import is_market_open_at
+        bar_dt = df_op.index[i - 1] if hasattr(df_op.index[i - 1], "hour") else pd.to_datetime(times_arr[i - 1])
+        bar_allowed = is_market_open_at(symbol, bar_dt)
+        if bar_allowed and filtroHorario:
             bar_allowed = isWithinOperatingHours(horaInicio, horaFin, bar_dt, horaInicio2, horaFin2)
 
         if bar_allowed:

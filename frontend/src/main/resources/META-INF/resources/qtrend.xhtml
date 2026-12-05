@@ -1136,7 +1136,7 @@
                         x: ts, y: Number(c.close),
                         open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
                         volume: volVal, volRatio: vr, volColor: getQtVolumeColor(vr),
-                        stTrail: stVal, stTrend: stDir
+                        stTrail: stVal, stTrend: stDir, marketOpen: (c.marketOpen !== false)
                     });
                     if (c.emaFast !== null && c.emaFast !== undefined) emaFastPts.push({ x: ts, y: Number(c.emaFast) });
                     if (c.emaSlow !== null && c.emaSlow !== undefined) emaSlowPts.push({ x: ts, y: Number(c.emaSlow) });
@@ -1159,7 +1159,18 @@
                             borderColor: function (ctx) {
                                 var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
                                 var pt = pricePoints[idx];
+                                if (pt && pt.marketOpen === false) return '#94a3b8';
                                 return (pt && pt.volColor) ? pt.volColor : '#7c3aed';
+                            },
+                            borderDash: function (ctx) {
+                                var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                var pt = pricePoints[idx];
+                                return (pt && pt.marketOpen === false) ? [4, 3] : undefined;
+                            },
+                            borderWidth: function (ctx) {
+                                var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                var pt = pricePoints[idx];
+                                return (pt && pt.marketOpen === false) ? 1.2 : undefined;
                             }
                         },
                         backgroundColor: 'transparent',
@@ -1308,6 +1319,7 @@
                             var bodyW = Math.max(2, Math.min(6, Math.floor((xScale.width / Math.max(1, visC)) * 0.62)));
                             for (var ci = 0; ci < pts.length; ci++) {
                                 var p = pts[ci];
+                                if (p.marketOpen === false) continue;
                                 var cx = xScale.getPixelForValue(p.x);
                                 if (isNaN(cx) || cx < xScale.left - 20 || cx > xScale.right + 20) continue;
                                 var cyH = yScale.getPixelForValue(p.high), cyL = yScale.getPixelForValue(p.low);

@@ -767,7 +767,8 @@ def evaluateCartSignals(
                 #         * No hay posición activa (activeDir is None)
                 #         * La pendiente es adecuada para la entrada correspondiente (positiva para compras, negativa para ventas)
                 #         * El precio está fuera del canal (px > cMax para compras, px < cMin para ventas)
-                if activeDir is None:
+                from backend.core.market_hours import is_market_open_at
+                if activeDir is None and is_market_open_at(symbol, dtStr):
                     isSlopePositive = (priceSlope > 0) and (candleSlope >= 0)
                     isSlopeNegative = (priceSlope < 0) and (candleSlope <= 0)
 
@@ -839,7 +840,8 @@ def evaluateCartSignals(
             "isInsideCar": bool(px is not None and cMax is not None and cMin is not None and cMin <= px <= cMax),
             "natrPct": round(float(natrPct), 3),
             "slRatio": round(float(stopLossRatio), 5),
-            "atr14": round(float(atr14Series[i]), 6) if (i < len(atr14Series) and atr14Series[i] is not None) else None
+            "atr14": round(float(atr14Series[i]), 6) if (i < len(atr14Series) and atr14Series[i] is not None) else None,
+            "marketOpen": bool(is_market_open_at(symbol, dtStr))
         }
         signals.append(sigItem)
         history.append(sigItem)
@@ -1142,6 +1144,9 @@ def runCartBacktest(
         # 2. Evaluar nueva entrada cuando el precio sale del CAR (Límite Superior -> COMPRA, Límite Inferior -> VENTA)
         #    aplicando el filtro horario (si está activo) y el límite del Indicador de Margen mínimo de operación
         elif not openPositions and (sig["hasBuySignal"] or sig["hasSellSignal"]):
+            from backend.core.market_hours import is_market_open_at
+            if not is_market_open_at(symbol, dtStr):
+                continue
             if filtroHorario and horaInicio and horaFin:
                 try:
                     sigDt = pd.to_datetime(dtStr).to_pydatetime()

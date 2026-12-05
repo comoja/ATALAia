@@ -1909,7 +1909,7 @@
                     var volColor = getCartVolumeColor(volRatio);
                     var rvolVal = (d.rvol !== undefined && d.rvol !== null) ? Number(d.rvol) : null;
 
-                    priceSeries.push({ x: ts, y: p, open: pOpen, high: pHigh, low: pLow, close: p, volume: volVal, volRatio: volRatio, volColor: volColor, rvol: rvolVal });
+                    priceSeries.push({ x: ts, y: p, open: pOpen, high: pHigh, low: pLow, close: p, volume: volVal, volRatio: volRatio, volColor: volColor, rvol: rvolVal, marketOpen: (d.marketOpen !== false) });
                     emaSeries.push({ x: ts, y: ema });
                     carMaxSeries.push({ x: ts, y: cMax });
                     carMinSeries.push({ x: ts, y: cMin });
@@ -2896,6 +2896,7 @@
 
                             for (var cIdx = 0; cIdx < ps.length; cIdx++) {
                                 var cpt = ps[cIdx];
+                                if (cpt.marketOpen === false) continue;
                                 if (cpt.open === null || cpt.open === undefined || cpt.high === null || cpt.low === null || cpt.close === null) continue;
                                 if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                 var cx = xScale.getPixelForValue(cpt.x);
@@ -2934,7 +2935,20 @@
                                         var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
                                         var psRef = (ctx.chart && ctx.chart.$cartPriceSeries) ? ctx.chart.$cartPriceSeries : priceSeries;
                                         var pt = psRef[idx];
+                                        if (pt && pt.marketOpen === false) return '#94a3b8';
                                         return (pt && pt.volColor) ? pt.volColor : '#0284c7';
+                                    },
+                                    borderDash: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var psRef = (ctx.chart && ctx.chart.$cartPriceSeries) ? ctx.chart.$cartPriceSeries : priceSeries;
+                                        var pt = psRef[idx];
+                                        return (pt && pt.marketOpen === false) ? [4, 3] : undefined;
+                                    },
+                                    borderWidth: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var psRef = (ctx.chart && ctx.chart.$cartPriceSeries) ? ctx.chart.$cartPriceSeries : priceSeries;
+                                        var pt = psRef[idx];
+                                        return (pt && pt.marketOpen === false) ? 1.2 : undefined;
                                     }
                                 },
                                 backgroundColor: 'transparent',

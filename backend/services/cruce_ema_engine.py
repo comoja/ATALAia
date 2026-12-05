@@ -525,6 +525,9 @@ class CruceEmaEngine:
 
             # 2. EVALUAR NUEVA ENTRADA (O ENTRADA TRAS REVERSAL / ACUMULACIÓN)
             if sigType and direction:
+                from backend.core.market_hours import is_pair_market_open_at
+                if not is_pair_market_open_at(pairA, pairB, d):
+                    continue
 
                 # 2. VALIDACIÓN DE ENTRADA SELECTIVA (Si el modo es Selectiva)
                 if str(tipoEntrada).lower() == "selectiva":

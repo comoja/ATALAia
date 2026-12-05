@@ -490,7 +490,10 @@ def calculateSilverBulletAnalysis(
 
             entryTs = None
             entryPosInDay = None
+            from backend.core.market_hours import is_market_open_at
             for tsR in df_retest_win.index:
+                if not is_market_open_at(symbol, tsR):
+                    continue
                 posR = tsToPos[tsR]
                 rLow = float(lowVals[posR])
                 rHigh = float(highVals[posR])

@@ -344,6 +344,10 @@ def calculateIchimokuAnalysis(
         if np.isnan(tVal) or np.isnan(kVal) or np.isnan(spA) or np.isnan(spB) or atrV <= 0:
             continue
 
+        from backend.core.market_hours import is_market_open_at
+        if not is_market_open_at(symbol, ts):
+            continue
+
         kumoTop = max(float(spA), float(spB))
         kumoBottom = min(float(spA), float(spB))
         htfBias = str(htfVals[i])

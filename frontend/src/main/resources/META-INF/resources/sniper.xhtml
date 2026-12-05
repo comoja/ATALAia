@@ -1820,7 +1820,8 @@
                         close: Number(c.close),
                         volume: volVal,
                         volRatio: volRatio,
-                        volColor: volColor
+                        volColor: volColor,
+                        marketOpen: (c.marketOpen !== false)
                     });
                 }
 
@@ -1833,7 +1834,18 @@
                             borderColor: function (ctx) {
                                 var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
                                 var pt = pricePoints[idx];
+                                if (pt && pt.marketOpen === false) return '#94a3b8';
                                 return (pt && pt.volColor) ? pt.volColor : '#b47b2b';
+                            },
+                            borderDash: function (ctx) {
+                                var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                var pt = pricePoints[idx];
+                                return (pt && pt.marketOpen === false) ? [4, 3] : undefined;
+                            },
+                            borderWidth: function (ctx) {
+                                var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                var pt = pricePoints[idx];
+                                return (pt && pt.marketOpen === false) ? 1.2 : undefined;
                             }
                         },
                         backgroundColor: 'transparent',
@@ -2032,6 +2044,7 @@
 
                                 for (var cIdx = 0; cIdx < drawPts.length; cIdx++) {
                                     var cpt = drawPts[cIdx];
+                                    if (cpt.marketOpen === false) continue;
                                     if (cpt.open === undefined || cpt.high === undefined || cpt.low === undefined || cpt.close === undefined) continue;
                                     if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                     var cx = xScale.getPixelForValue(cpt.x);
@@ -2565,7 +2578,8 @@
                             close: Number(c.close),
                             volume: volVal,
                             volRatio: volRatio,
-                            volColor: volColor
+                            volColor: volColor,
+                            marketOpen: (c.marketOpen !== false)
                         });
                     }
                 }
@@ -2624,6 +2638,7 @@
                             var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
                             for (var cIdx = 0; cIdx < pricePoints.length; cIdx++) {
                                 var cpt = pricePoints[cIdx];
+                                if (cpt.marketOpen === false) continue;
                                 if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                 var cx = xScale.getPixelForValue(cpt.x);
                                 if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
@@ -2659,7 +2674,18 @@
                                     borderColor: function (ctx) {
                                         var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
                                         var pt = pricePoints[idx];
+                                        if (pt && pt.marketOpen === false) return '#94a3b8';
                                         return (pt && pt.volColor) ? pt.volColor : '#8c5d1e';
+                                    },
+                                    borderDash: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var pt = pricePoints[idx];
+                                        return (pt && pt.marketOpen === false) ? [4, 3] : undefined;
+                                    },
+                                    borderWidth: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var pt = pricePoints[idx];
+                                        return (pt && pt.marketOpen === false) ? 1.2 : undefined;
                                     }
                                 },
                                 backgroundColor: 'transparent',
@@ -2863,7 +2889,8 @@
                             close: Number(c.close),
                             volume: volVal,
                             volRatio: volRatio,
-                            volColor: volColor
+                            volColor: volColor,
+                            marketOpen: (c.marketOpen !== false)
                         });
                     }
                 }
@@ -2966,6 +2993,7 @@
                             var bodyW = Math.max(2, Math.min(6, Math.floor(((chartArea.right - chartArea.left) / Math.max(1, visCount)) * 0.62)));
                             for (var cIdx = 0; cIdx < pricePoints.length; cIdx++) {
                                 var cpt = pricePoints[cIdx];
+                                if (cpt.marketOpen === false) continue;
                                 if (isNaN(cpt.open) || isNaN(cpt.high) || isNaN(cpt.low) || isNaN(cpt.close)) continue;
                                 var cx = xScale.getPixelForValue(cpt.x);
                                 if (isNaN(cx) || cx < chartArea.left - 10 || cx > chartArea.right + 10) continue;
@@ -3037,7 +3065,18 @@
                                     borderColor: function (ctx) {
                                         var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
                                         var pt = pricePoints[idx];
+                                        if (pt && pt.marketOpen === false) return '#94a3b8';
                                         return (pt && pt.volColor) ? pt.volColor : '#8c5d1e';
+                                    },
+                                    borderDash: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var pt = pricePoints[idx];
+                                        return (pt && pt.marketOpen === false) ? [4, 3] : undefined;
+                                    },
+                                    borderWidth: function (ctx) {
+                                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                                        var pt = pricePoints[idx];
+                                        return (pt && pt.marketOpen === false) ? 1.2 : undefined;
                                     }
                                 },
                                 backgroundColor: 'transparent',

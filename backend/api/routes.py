@@ -2477,6 +2477,17 @@ async def get_ratio_correlation(
             resultado["pairA"] = pairA
             resultado["pairB"] = pairB
             resultado["ratioLabel"] = f"{pairA} / {pairB}"
+            try:
+                from backend.core.market_hours import is_market_open_at
+                for _h in resultado.get("history", []):
+                    _dt_h = _h.get("datetime")
+                    _mo_a = bool(is_market_open_at(pairA, _dt_h))
+                    _mo_b = bool(is_market_open_at(pairB, _dt_h))
+                    _h["marketOpenA"] = _mo_a
+                    _h["marketOpenB"] = _mo_b
+                    _h["marketOpen"] = _mo_a and _mo_b
+            except Exception:
+                pass
             resultado["fixedMinA"] = fixedMinA
             resultado["fixedMaxA"] = fixedMaxA
             resultado["fixedMinB"] = fixedMinB
@@ -9131,6 +9142,7 @@ async def getSniperAnalysis(
             structLevels = await asyncio.to_thread(get_structural_levels, df, 40, 120)
 
             # 6. Formatear velas para la gráfica principal de calibración (últimas 250 velas)
+            from backend.core.market_hours import is_market_open_at
             df_live = df.tail(250)
             historyList = []
             for idx, row in df_live.iterrows():
@@ -9143,7 +9155,8 @@ async def getSniperAnalysis(
                     "high": round(float(row["high"]), 5),
                     "low": round(float(row["low"]), 5),
                     "close": round(float(row["close"]), 5),
-                    "volume": float(row.get("volume", 0.0) or 0.0)
+                    "volume": float(row.get("volume", 0.0) or 0.0),
+                    "marketOpen": bool(is_market_open_at(symbol, ts_str))
                 })
             currentPx = float(df["close"].iloc[-1])
 
@@ -11031,6 +11044,7 @@ async def getBreakoutAnalysis(
                         time_ms = int(localTz.localize(idx).timestamp() * 1000)
                     else:
                         time_ms = int(idx.timestamp() * 1000)
+                from backend.core.market_hours import is_market_open_at as _is_mo_bo
                 historyList.append({
                     "datetime": ts_str,
                     "timeMs": time_ms,
@@ -11038,7 +11052,8 @@ async def getBreakoutAnalysis(
                     "high": round(float(row["high"]), 5),
                     "low": round(float(row["low"]), 5),
                     "close": round(float(row["close"]), 5),
-                    "volume": float(row.get("volume", 0.0) or 0.0)
+                    "volume": float(row.get("volume", 0.0) or 0.0),
+                    "marketOpen": bool(_is_mo_bo(symbol, ts_str))
                 })
             currentPx = float(df["close"].iloc[-1])
             totalBarsCached = len(df)
@@ -11628,6 +11643,7 @@ async def getSilverBulletAnalysis(
                         time_ms = int(localTz.localize(idx).timestamp() * 1000)
                     else:
                         time_ms = int(idx.timestamp() * 1000)
+                from backend.core.market_hours import is_market_open_at as _is_mo_bo
                 historyList.append({
                     "datetime": ts_str,
                     "timeMs": time_ms,
@@ -11635,7 +11651,8 @@ async def getSilverBulletAnalysis(
                     "high": round(float(row["high"]), 5),
                     "low": round(float(row["low"]), 5),
                     "close": round(float(row["close"]), 5),
-                    "volume": float(row.get("volume", 0.0) or 0.0)
+                    "volume": float(row.get("volume", 0.0) or 0.0),
+                    "marketOpen": bool(_is_mo_bo(symbol, ts_str))
                 })
             currentPx = float(df["close"].iloc[-1])
             totalBarsCached = len(df)
@@ -12288,6 +12305,7 @@ async def getQTrendAnalysis(
                         time_ms = int(localTz.localize(idx).timestamp() * 1000)
                     else:
                         time_ms = int(idx.timestamp() * 1000)
+                from backend.core.market_hours import is_market_open_at as _is_mo_qt
                 historyList.append({
                     "datetime": ts_str,
                     "timeMs": time_ms,
@@ -12296,6 +12314,7 @@ async def getQTrendAnalysis(
                     "low": round(float(row["low"]), 5),
                     "close": round(float(row["close"]), 5),
                     "volume": float(row.get("volume", 0.0) or 0.0),
+                    "marketOpen": bool(_is_mo_qt(symbol, ts_str)),
                     "emaFast": emaFList[pos_i] if pos_i < len(emaFList) else None,
                     "emaSlow": emaSList[pos_i] if pos_i < len(emaSList) else None,
                     "stTrail": stTrList[pos_i] if pos_i < len(stTrList) else None,
@@ -12882,6 +12901,7 @@ async def getIchimokuAnalysis(
                         time_ms = int(localTz.localize(idx).timestamp() * 1000)
                     else:
                         time_ms = int(idx.timestamp() * 1000)
+                from backend.core.market_hours import is_market_open_at as _is_mo_ic
                 historyList.append({
                     "datetime": ts_str,
                     "timeMs": time_ms,
@@ -12890,6 +12910,7 @@ async def getIchimokuAnalysis(
                     "low": round(float(row["low"]), 5),
                     "close": round(float(row["close"]), 5),
                     "volume": float(row.get("volume", 0.0) or 0.0),
+                    "marketOpen": bool(_is_mo_ic(symbol, ts_str)),
                     "tenkan": tenkanList[pos_i] if pos_i < len(tenkanList) else None,
                     "kijun": kijunList[pos_i] if pos_i < len(kijunList) else None,
                     "spanA": spanAList[pos_i] if pos_i < len(spanAList) else None,

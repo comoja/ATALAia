@@ -310,6 +310,9 @@ def calculateQTrendAnalysis(
             continue
 
         # 2. Detectar confluencia SuperTrend + Q-Trend EMAs (idéntico a Sentinel QTrend.py)
+        from backend.core.market_hours import is_market_open_at
+        if not is_market_open_at(symbol, ts):
+            continue
         stBull = (stTrend[i] == 1)
         stBear = (stTrend[i] == -1)
         qtBull = (emaFast[i] > emaSlow[i])
