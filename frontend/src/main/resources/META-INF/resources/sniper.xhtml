@@ -318,7 +318,6 @@
                                                 style="width: 100% !important; max-width: 100% !important; font-weight: 800; box-sizing: border-box !important;">
                                                 <p:ajax process="@this" listener="#{dashboardBean.analyzeSniperPair}"
                                                     update=":aetherForm" oncomplete="handleUserSniperSelected();" />
-                                                <f:selectItem itemLabel="1 Minuto" itemValue="1min" />
                                                 <f:selectItem itemLabel="1 min" itemValue="1min" />
                                                 <f:selectItem itemLabel="5 min" itemValue="5min" />
                                                 <f:selectItem itemLabel="15 min" itemValue="15min" />
@@ -326,7 +325,6 @@
                                                 <f:selectItem itemLabel="1 hora" itemValue="1h" />
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
                                                 <f:selectItem itemLabel="1 día" itemValue="1d" />
-                                                <f:selectItem itemLabel="1 Día" itemValue="1d" />
                                             </p:selectOneMenu>
                                         </div>
                                         <div class="aether-days-col" style="flex: 1; min-width: 0; box-sizing: border-box;">
@@ -395,8 +393,8 @@
                                                 disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSniperBreakEvenChange}"
                                                     process="@this"
-                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion :aetherForm:growl"
-                                                    oncomplete="renderSniperChart();" />
+                                                    update=":aetherForm"
+                                                    oncomplete="handleUserSniperSelected();" />
                                             </p:selectBooleanCheckbox>
                                         </div>
                                         <div
@@ -408,8 +406,8 @@
                                                 value="#{dashboardBean.sniperUsarTSL}"
                                                 disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSniperTslChange}" process="@this"
-                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion :aetherForm:growl"
-                                                    oncomplete="renderSniperChart();" />
+                                                    update=":aetherForm"
+                                                    oncomplete="handleUserSniperSelected();" />
                                             </p:selectBooleanCheckbox>
                                         </div>
                                     </div>
@@ -423,7 +421,8 @@
                                                 Horario (CST):</label>
                                             <p:selectBooleanCheckbox value="#{dashboardBean.sniperFiltroHorario}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}">
-                                                <p:ajax process="@this" update="pnlHorarioSniper" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSniperPair}" process="@this"
+                                                    update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                             </p:selectBooleanCheckbox>
                                         </div>
                                         <div
@@ -435,11 +434,15 @@
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSniperPair}" process="@this"
+                                                    update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                             </p:selectOneMenu>
                                             <p:selectOneMenu value="#{dashboardBean.sniperHoraFin}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSniperPair}" process="@this"
+                                                    update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                             </p:selectOneMenu>
                                         </div>
                                         <div
@@ -451,12 +454,16 @@
                                                 style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="-- Sin 2do --" itemValue="" />
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSniperPair}" process="@this"
+                                                    update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                             </p:selectOneMenu>
                                             <p:selectOneMenu value="#{dashboardBean.sniperHoraFin2}"
                                                 disabled="#{dashboardBean.sniperEditBlocked}" styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="-- Sin 2do --" itemValue="" />
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSniperPair}" process="@this"
+                                                    update=":aetherForm" oncomplete="handleUserSniperSelected();" />
                                             </p:selectOneMenu>
                                         </div>
                                     </h:panelGroup>

@@ -352,8 +352,9 @@
                                         <p:selectBooleanCheckbox id="cartFiltroHorarioSwitch"
                                             value="#{dashboardBean.cartFiltroHorario}"
                                             disabled="#{dashboardBean.cartEditBlocked}">
-                                            <p:ajax process="@this" update=":aetherForm"
-                                                oncomplete="renderCartChart();" />
+                                            <p:ajax listener="#{dashboardBean.analyzeCartPair}" process="@this"
+                                                update=":aetherForm"
+                                                oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>
 
@@ -379,7 +380,7 @@
                                         <p:commandButton value="Aplicar" icon="pi pi-check"
                                             action="#{dashboardBean.applyOptimalCartHours}" process="@this"
                                             update=":aetherForm" disabled="#{dashboardBean.cartEditBlocked}"
-                                            oncomplete="renderCartChart();"
+                                            oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
                                             styleClass="p-button-sm p-button-success p-button-outlined"
                                             style="font-size: 0.75rem; padding: 2px 8px; white-space: nowrap;" />
                                     </h:panelGroup>
@@ -397,8 +398,9 @@
                                                 disabled="#{dashboardBean.cartEditBlocked}" styleClass="aether-input"
                                                 style="width: 100%;">
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
-                                                <p:ajax process="@this" update=":aetherForm"
-                                                    oncomplete="renderCartChart();" />
+                                                <p:ajax listener="#{dashboardBean.analyzeCartPair}" process="@this"
+                                                    update=":aetherForm"
+                                                    oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                             </p:selectOneMenu>
                                         </div>
                                         <div style="flex: 1;">
@@ -409,8 +411,9 @@
                                                 disabled="#{dashboardBean.cartEditBlocked}" styleClass="aether-input"
                                                 style="width: 100%;">
                                                 <f:selectItems value="#{dashboardBean.timeSlotOptions15m}" />
-                                                <p:ajax process="@this" update=":aetherForm"
-                                                    oncomplete="renderCartChart();" />
+                                                <p:ajax listener="#{dashboardBean.analyzeCartPair}" process="@this"
+                                                    update=":aetherForm"
+                                                    oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                             </p:selectOneMenu>
                                         </div>
                                     </h:panelGroup>
@@ -437,7 +440,7 @@
                                             value="#{dashboardBean.cartSalirBreakeven}"
                                             disabled="#{dashboardBean.readOnly}">
                                             <p:ajax listener="#{dashboardBean.onCartBreakEvenChange}" process="@this"
-                                                update=":aetherForm:cartTabView:cartLeftAccordion :aetherForm:cartSalirBreakevenHidden :aetherForm:cartHistoryJsonData :aetherForm:cartBtHistoryJsonData :aetherForm:cartBtTradesJsonData :aetherForm:cartBtEquityCurveJsonData :aetherForm:growl"
+                                                update=":aetherForm"
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>
@@ -456,7 +459,7 @@
                                         <p:selectBooleanCheckbox id="cartUsarTslSwitch"
                                             value="#{dashboardBean.cartUsarTSL}" disabled="#{dashboardBean.readOnly}">
                                             <p:ajax listener="#{dashboardBean.onCartTslChange}" process="@this"
-                                                update=":aetherForm:cartTabView:cartLeftAccordion :aetherForm:growl"
+                                                update=":aetherForm"
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>

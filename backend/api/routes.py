@@ -8122,6 +8122,9 @@ async def getCartAnalysis(
     allocationPct: float = 1.0,
     usarTSL: bool = True,
     salirBreakeven: bool = False,
+    filtroHorario: bool = False,
+    horaInicio: str = "",
+    horaFin: str = "",
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -8138,10 +8141,13 @@ async def getCartAnalysis(
         tf_lower = str(timeframe or "1h").lower().strip()
         is_intraday = tf_lower in ["1min", "1m", "5min", "5m", "15min", "15m", "30min", "30m", "1h", "4h", "1d", "d"]
 
+        h_ini_clean = unquote(unquote(str(horaInicio or ""))).strip()
+        h_fin_clean = unquote(unquote(str(horaFin or ""))).strip()
         cache_key = (
             "CART", symbol.upper(), tf_lower, int(days or 180),
             int(smaPeriod or 2), int(carWindow or 20), round(float(carMultiplier or 1.0), 3),
-            str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL), bool(salirBreakeven)
+            str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL), bool(salirBreakeven),
+            bool(filtroHorario), h_ini_clean, h_fin_clean
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -8227,7 +8233,10 @@ async def getCartAnalysis(
             minMarginIndicator=min_margin_ind,
             timeframe=timeframe,
             usarTSL=usarTSL,
-            salirBreakeven=salirBreakeven
+            salirBreakeven=salirBreakeven,
+            filtroHorario=bool(filtroHorario),
+            horaInicio=h_ini_clean or "08:00",
+            horaFin=h_fin_clean or "16:00"
         )
 
         # Recorte para la gráfica principal de calibración CART a partir de la serie ya calentada
@@ -8948,6 +8957,16 @@ async def getSniperAnalysis(
     days: int = 90,
     idCuenta: Optional[int] = None,
     multiplicadorRiesgo: Optional[float] = None,
+    minConfidence: Optional[float] = None,
+    minRr: Optional[float] = None,
+    maxRr: Optional[float] = None,
+    usarBreakEven: Optional[bool] = None,
+    usarTSL: Optional[bool] = None,
+    filtroHorario: Optional[bool] = None,
+    horaInicio: Optional[str] = None,
+    horaFin: Optional[str] = None,
+    horaInicio2: Optional[str] = None,
+    horaFin2: Optional[str] = None,
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -8962,10 +8981,19 @@ async def getSniperAnalysis(
 
         symbol = unquote(unquote(str(symbol or ""))).strip()
         tf_lower = str(timeframe or "15min").lower().strip()
+        hi_q = unquote(unquote(str(horaInicio))).strip() if horaInicio is not None else None
+        hf_q = unquote(unquote(str(horaFin))).strip() if horaFin is not None else None
+        hi2_q = unquote(unquote(str(horaInicio2))).strip() if horaInicio2 is not None else None
+        hf2_q = unquote(unquote(str(horaFin2))).strip() if horaFin2 is not None else None
 
         cache_key = (
             "SNIPER", symbol.upper(), tf_lower, int(days or 90),
-            idCuenta, round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None
+            idCuenta,
+            round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
+            round(float(minConfidence), 2) if minConfidence is not None else None,
+            round(float(minRr), 2) if minRr is not None else None,
+            round(float(maxRr), 2) if maxRr is not None else None,
+            usarBreakEven, usarTSL, filtroHorario, hi_q, hf_q, hi2_q, hf2_q
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -9054,6 +9082,28 @@ async def getSniperAnalysis(
                         pass
 
                 allocPct = round(baseRiesgo * multRiesgoVal, 2)
+
+            # Overrides explícitos desde UI de calibración SNIPER (para que el BackTest refleje cambios sin guardar)
+            if minConfidence is not None:
+                minConfVal = float(minConfidence)
+            if minRr is not None:
+                minRrVal = float(minRr)
+            if maxRr is not None:
+                maxRrVal = float(maxRr)
+            if usarBreakEven is not None:
+                usarBeVal = bool(usarBreakEven)
+            if usarTSL is not None:
+                usarTslVal = bool(usarTSL)
+            if filtroHorario is not None:
+                filtroHorarioVal = bool(filtroHorario)
+            if hi_q:
+                horaInicioVal = hi_q
+            if hf_q:
+                horaFinVal = hf_q
+            if hi2_q is not None:
+                horaInicio2Val = hi2_q if (hi2_q and ":" in hi2_q) else None
+            if hf2_q is not None:
+                horaFin2Val = hf2_q if (hf2_q and ":" in hf2_q) else None
 
             # 4. Ejecutar BackTest de SNIPER
             btResult = await asyncio.to_thread(

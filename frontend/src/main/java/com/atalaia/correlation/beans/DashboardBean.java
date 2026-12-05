@@ -8154,6 +8154,7 @@ public class DashboardBean implements Serializable {
     public void onCartTslChange() {
         log.info("▶ CART TSL cambiado a: {} para {} (Cuenta: {})", this.cartUsarTSL, this.selectedCartPair, this.selectedAccountId);
         actualizarCartBeTsl();
+        analyzeCartPair();
     }
 
     public void actualizarCartBeTsl() {
@@ -8212,6 +8213,7 @@ public class DashboardBean implements Serializable {
             this.cartHoraFin = this.cartOptimalHoraFin;
         }
         this.cartFiltroHorario = true;
+        analyzeCartPair();
         javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                 new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
                         "Horario Recomendado Aplicado",
@@ -8598,8 +8600,10 @@ public class DashboardBean implements Serializable {
                 this.selectedCartPair = "EUR/USD";
             }
             String encSym = java.net.URLEncoder.encode(this.selectedCartPair, "UTF-8");
+            String encHi = java.net.URLEncoder.encode(this.cartHoraInicio != null ? this.cartHoraInicio.trim() : "08:00", "UTF-8");
+            String encHf = java.net.URLEncoder.encode(this.cartHoraFin != null ? this.cartHoraFin.trim() : "16:00", "UTF-8");
             String url = String.format(java.util.Locale.US,
-                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b%s",
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&filtroHorario=%b&horaInicio=%s&horaFin=%s%s",
                     backendUrl,
                     encSym,
                     this.cartTimeframe != null ? this.cartTimeframe : "1min",
@@ -8609,6 +8613,9 @@ public class DashboardBean implements Serializable {
                     this.cartCarMultiplier != null ? this.cartCarMultiplier : 1.0,
                     this.cartUsarTSL,
                     this.cartSalirBreakeven,
+                    this.cartFiltroHorario,
+                    encHi,
+                    encHf,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
@@ -9283,11 +9290,13 @@ public class DashboardBean implements Serializable {
     public void onSniperBreakEvenChange() {
         log.info("▶ SNIPER BreakEven cambiado a: {} para {} (Cuenta: {})", this.sniperUsarBreakEven, this.selectedSniperPair, this.selectedAccountId);
         actualizarSniperBeTsl();
+        analyzeSniperPair();
     }
 
     public void onSniperTslChange() {
         log.info("▶ SNIPER TSL cambiado a: {} para {} (Cuenta: {})", this.sniperUsarTSL, this.selectedSniperPair, this.selectedAccountId);
         actualizarSniperBeTsl();
+        analyzeSniperPair();
     }
 
     public void actualizarSniperBeTsl() {
@@ -9677,7 +9686,7 @@ public class DashboardBean implements Serializable {
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserSniper != null ? this.selectedUserSniper.getIdCuenta() : null);
             String encSym = java.net.URLEncoder.encode(this.selectedSniperPair, "UTF-8");
-            String url = String.format(java.util.Locale.US,
+            StringBuilder urlSb = new StringBuilder(String.format(java.util.Locale.US,
                     "%s/api/v1/sniper/analysis/%s?timeframe=%s&days=%d%s%s",
                     backendUrl,
                     encSym,
@@ -9685,7 +9694,28 @@ public class DashboardBean implements Serializable {
                     this.sniperDaysBack != null ? this.sniperDaysBack : 180,
                     effAccId != null ? ("&idCuenta=" + effAccId) : "",
                     this.sniperMultiplicadorRiesgo != null ? ("&multiplicadorRiesgo=" + this.sniperMultiplicadorRiesgo) : ""
-            );
+            ));
+            if (this.sniperMinConfidence != null) {
+                urlSb.append("&minConfidence=").append(String.format(java.util.Locale.US, "%.2f", this.sniperMinConfidence));
+            }
+            if (this.sniperMinRr != null) {
+                urlSb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", this.sniperMinRr));
+            }
+            if (this.sniperMaxRr != null) {
+                urlSb.append("&maxRr=").append(String.format(java.util.Locale.US, "%.2f", this.sniperMaxRr));
+            }
+            urlSb.append("&usarBreakEven=").append(this.sniperUsarBreakEven);
+            urlSb.append("&usarTSL=").append(this.sniperUsarTSL);
+            urlSb.append("&filtroHorario=").append(this.sniperFiltroHorario);
+            if (this.sniperHoraInicio != null && !this.sniperHoraInicio.trim().isEmpty()) {
+                urlSb.append("&horaInicio=").append(java.net.URLEncoder.encode(this.sniperHoraInicio.trim(), "UTF-8"));
+            }
+            if (this.sniperHoraFin != null && !this.sniperHoraFin.trim().isEmpty()) {
+                urlSb.append("&horaFin=").append(java.net.URLEncoder.encode(this.sniperHoraFin.trim(), "UTF-8"));
+            }
+            urlSb.append("&horaInicio2=").append(java.net.URLEncoder.encode(this.sniperHoraInicio2 != null ? this.sniperHoraInicio2.trim() : "", "UTF-8"));
+            urlSb.append("&horaFin2=").append(java.net.URLEncoder.encode(this.sniperHoraFin2 != null ? this.sniperHoraFin2.trim() : "", "UTF-8"));
+            String url = urlSb.toString();
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String resp = restTemplate.getForObject(url, String.class);
             if (resp != null && !resp.isEmpty()) {

@@ -536,7 +536,10 @@ def evaluateCartSignals(
     dbSession = None,
     usarTSL: bool = True,
     minRvol: float = 0.8,
-    salirBreakeven: bool = False
+    salirBreakeven: bool = False,
+    filtroHorario: bool = False,
+    horaInicio: str = "08:00",
+    horaFin: str = "16:00"
 ) -> Dict[str, Any]:
     """
     Evalúa las series de precios reales y el Canal Adaptativo de Ruido (CAR: EMA 20 ± 1.5σ)
@@ -865,7 +868,10 @@ def runCartBacktest(
     natrPct: Optional[float] = None,
     usarTSL: bool = True,
     minRvol: float = 0.8,
-    salirBreakeven: bool = False
+    salirBreakeven: bool = False,
+    filtroHorario: bool = False,
+    horaInicio: str = "08:00",
+    horaFin: str = "16:00"
 ) -> Dict[str, Any]:
     """
     Ejecuta el BackTest de la estrategia CART sobre un solo par en precios reales:
@@ -1134,8 +1140,15 @@ def runCartBacktest(
                 openPositions = []
 
         # 2. Evaluar nueva entrada cuando el precio sale del CAR (Límite Superior -> COMPRA, Límite Inferior -> VENTA)
-        #    aplicando el límite del Indicador de Margen mínimo de operación (igual que en RATIOS)
+        #    aplicando el filtro horario (si está activo) y el límite del Indicador de Margen mínimo de operación
         elif not openPositions and (sig["hasBuySignal"] or sig["hasSellSignal"]):
+            if filtroHorario and horaInicio and horaFin:
+                try:
+                    sigDt = pd.to_datetime(dtStr).to_pydatetime()
+                    if not isWithinOperatingHours(horaInicio, horaFin, sigDt):
+                        continue
+                except Exception:
+                    pass
             newDir = "COMPRA" if sig["hasBuySignal"] else "VENTA"
             sigTypeStr = f"Límite {'Superior CAR (+' + str(carMultiplier) + 'σ)' if newDir == 'COMPRA' else 'Inferior CAR (-' + str(carMultiplier) + 'σ)'}"
 
