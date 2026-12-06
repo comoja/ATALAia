@@ -620,8 +620,7 @@ def execute_single_asset_entry(
 
     nowStr = now.strftime("%Y-%m-%d %H:%M:%S")
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia {stratDisplay} ORDEN EJECUTADA</b> {boxEmoji}</center>",
-        f"<center><b> {symbol} ({timeframe.upper()}) </b></center>",
+        f"<center>{boxEmoji} <b>{stratDisplay} {symbol} ({timeframe.upper()}) EJECUCION</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",
@@ -847,10 +846,11 @@ def execute_single_asset_close(
     raw_dir = str(tradeRow.get("direction", "")).upper()
     dirLabel = "🟢 COMPRA" if ("LARG" in raw_dir or "BUY" in raw_dir) else ("🔴 VENTA" if ("CORT" in raw_dir or "SELL" in raw_dir) else raw_dir)
     nowStr = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    tfRaw = str(tradeRow.get("intervalo") or "").strip().upper()
+    tfPart = f" ({tfRaw})" if tfRaw else ""
 
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia {stratDisplay} CIERRE DE POSICIÓN</b> {boxEmoji}</center>",
-        f"<center><b> {symbol} </b></center>",
+        f"<center>{boxEmoji} <b>{stratDisplay} {symbol}{tfPart} CIERRE</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",

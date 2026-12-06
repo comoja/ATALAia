@@ -187,11 +187,11 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
+                                    <p:column headerText="% WR" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{ub.closedTrades gt 0 ? (ub.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (ub.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="Retorno: #{ub.netProfit >= 0 ? '+' : ''}$#{ub.netProfit} USD | Efectividad: #{ub.winRate}% (#{ub.winningTrades} Ganadas / #{ub.closedTrades} Cerradas)#{ub.hasOpenTrades ? (' | PnL Flotante: ' += (ub.openPnl >= 0 ? '+' : '') += '$' += ub.openPnl += ' USD') : ''}">
-                                            #{ub.formattedPnlPct}
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{ub.closedTrades gt 0 ? (ub.winRate ge 50 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;') : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
+                                            title="Semana (Dom - Sáb) | Win Rate: #{ub.winRate}% (#{ub.winningTrades}/#{ub.closedTrades} ganadas) | Retorno: #{ub.netProfit >= 0 ? '+' : ''}$#{ub.netProfit} USD#{ub.hasOpenTrades ? (' | PnL Flotante: ' += (ub.openPnl >= 0 ? '+' : '') += '$' += ub.openPnl += ' USD') : ''}">
+                                            #{ub.formattedWinRate}
                                         </span>
                                     </p:column>
                                     <p:column headerText="Sesión"

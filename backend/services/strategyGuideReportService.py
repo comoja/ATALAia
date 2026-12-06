@@ -230,13 +230,16 @@ INSTITUTIONAL_CSS = """
 
 
 def _getTradingWeekWindow(refDt: Optional[datetime] = None):
-    """Retorna (weekStart, weekEnd, label) de la semana operativa Domingo 00:00:00 -> Viernes 23:59:59."""
+    """Retorna (weekStart, weekEnd, label) de la semana operativa Domingo 00:00:00 -> Sábado 23:59:59.
+    Si se ejecuta en domingo antes de la apertura de mercado (17:00), toma la semana recién concluida."""
     now = refDt or datetime.now()
     daysSinceSunday = (now.weekday() + 1) % 7
+    if now.weekday() == 6 and now.hour < 17:
+        daysSinceSunday = 7
     startSun = (now - timedelta(days=daysSinceSunday)).replace(hour=0, minute=0, second=0, microsecond=0)
-    endFri = (startSun + timedelta(days=5)).replace(hour=23, minute=59, second=59, microsecond=999999)
-    label = f"Dom {startSun.strftime('%Y-%m-%d')} al Vie {endFri.strftime('%Y-%m-%d')}"
-    return startSun, endFri, label
+    endSat = (startSun + timedelta(days=6)).replace(hour=23, minute=59, second=59, microsecond=999999)
+    label = f"Dom {startSun.strftime('%Y-%m-%d')} al Sáb {endSat.strftime('%Y-%m-%d')}"
+    return startSun, endSat, label
 
 
 def buildStrategyGuideHtml(

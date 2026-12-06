@@ -74,9 +74,9 @@ _NATR_CACHE_TTL_SECONDS = 300  # 5 minutos
 
 
 def ensureStrategyRegistered(dbSession) -> None:
-    """Asegura que la estrategia RATIO ATALAia esté registrada en strategyconfig."""
+    """Asegura que la estrategia RATIO esté registrada en strategyconfig."""
     try:
-        dbSession.execute(text("INSERT IGNORE INTO strategyconfig (strategy, enabled) VALUES ('RATIO ATALAia', 1)"))
+        dbSession.execute(text("INSERT IGNORE INTO strategyconfig (strategy, enabled) VALUES ('RATIO', 1)"))
         dbSession.execute(text("INSERT IGNORE INTO strategyconfig (strategy, enabled) VALUES ('COBERTURA', 0)"))
         dbSession.execute(text("INSERT IGNORE INTO strategyconfig (strategy, enabled) VALUES ('COBERTURA INICIAL', 0)"))
         dbSession.commit()
@@ -626,7 +626,7 @@ def checkActiveOpenTrades(dbSession, idCuenta: int, setupName: str) -> List[Dict
         WHERE idCuenta = :idc
           AND setup = :stp
           AND status = 'OPEN'
-          AND strategy IN ('RATIO ATALAia', 'COBERTURA', 'COBERTURA INICIAL')
+          AND strategy IN ('RATIO', 'COBERTURA', 'COBERTURA INICIAL')
         ORDER BY idTrade ASC
     """)
     rows = dbSession.execute(sqlQuery, {"idc": idCuenta, "stp": setupName}).fetchall()
@@ -642,7 +642,7 @@ def checkActiveOpenTrades(dbSession, idCuenta: int, setupName: str) -> List[Dict
             "candleTime": r[6],
             "openTime": r[7],
             "ticketId": str(r[8]) if r[8] else None,
-            "strategy": str(r[9]) if len(r) > 9 and r[9] else "RATIO ATALAia"
+            "strategy": str(r[9]) if len(r) > 9 and r[9] else "RATIO"
         })
     return openTrades
 
@@ -670,8 +670,7 @@ def buildRatioLotEntryAlertMessage(
     dirBadge = "🟢 COMPRA" if isBuy else "🔴 VENTA"
 
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia ORDEN EJECUTADA</b> {boxEmoji}</center>",
-        f"<center><b> {numerador} ⇄ {denominador} ({periodo.upper()}) </b></center>",
+        f"<center>{boxEmoji} <b>RATIO {numerador} ⇄ {denominador} ({periodo.upper()}) EJECUCION</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",
@@ -713,8 +712,7 @@ def buildRatioEntryAlertMessage(
       
 
     lines = [
-        f"<center>🟩🟥 <b>ATALA.ia CRUCE EMA</b> 🟥🟩</center>",
-        f"<center><b> {numerador} ⇄ {denominador} ({periodo.upper()}) </b></center>",
+        f"<center>🟩🟥 <b>RATIO {numerador} ⇄ {denominador} ({periodo.upper()}) CRUCE EMA</b> 🟥🟩</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",   
@@ -796,8 +794,7 @@ def buildRatioExitAlertMessage(
         body_reason = closeReason
 
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia CIERRE {header_reason}</b> {boxEmoji}</center>",
-        f"<center><b> {numerador} ⇄ {denominador} ({periodo.upper()}) </b></center>",
+        f"<center>{boxEmoji} <b>RATIO {numerador} ⇄ {denominador} ({periodo.upper()}) CIERRE</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",
@@ -896,7 +893,7 @@ def sendRatioWebhookOrders(dbSession, idCuenta: int, orders: List[Dict[str, Any]
                 action = ordInfo.get("action")
                 size = float(ordInfo.get("size", 0.0))
                 entryPx = float(ordInfo.get("entryPrice", 0.0))
-                strategy = ordInfo.get("strategy", "RATIO ATALAia")
+                strategy = ordInfo.get("strategy", "RATIO")
                 ticketId = ordInfo.get("ticketId")
                 idTrade = ordInfo.get("idTrade")
 
@@ -1138,7 +1135,7 @@ def openSingleRatioTradePair(
             intervalo, pnl, candleTime, openTime, size, entryPrice,
             stopLoss, takeProfit, margin_used, ticketId
         ) VALUES (
-            :idCuenta, 'RATIO ATALAia', :setup, :symbol, 'OPEN', :direction,
+            :idCuenta, 'RATIO', :setup, :symbol, 'OPEN', :direction,
             :intervalo, 0.0, :candleTime, :openTime, :size, :entryPrice,
             NULL, NULL, :margin_used, :ticketId
         )
@@ -1186,7 +1183,7 @@ def openSingleRatioTradePair(
                 )
 
                 orderPayload = {
-                    "strategy": "RATIO ATALAia",
+                    "strategy": "RATIO",
                     "setup": setupName,
                     "passphrase": encryptedPassphrase,
                     "time": time.time(),
@@ -1262,7 +1259,7 @@ def openSingleRatioTradePair(
                 rbToken = rbLot["encryptedAccountToken"]
                 
                 closePayload = {
-                    "strategy": "RATIO ATALAia",
+                    "strategy": "RATIO",
                     "passphrase": encryptedPassphrase,
                     "time": time.time(),
                     "action": "close",
@@ -1321,7 +1318,7 @@ def openSingleRatioTradePair(
                     tId = existingId
                     dbSession.execute(text("""
                         UPDATE trades
-                        SET strategy = 'RATIO ATALAia', setup = :setup, intervalo = :intervalo,
+                        SET strategy = 'RATIO', setup = :setup, intervalo = :intervalo,
                             size = :size, entryPrice = :entryPrice, margin_used = :margin_used
                         WHERE idTrade = :idt
                     """), {
@@ -1542,7 +1539,7 @@ def closeRatioTrades(
         sym = tr.get("symbol")
         sz = float(tr.get("size", 0.0) or 0.0)
         webhookCloseOrders.append({
-            "strategy": tr.get("strategy") or "RATIO ATALAia",
+            "strategy": tr.get("strategy") or "RATIO",
             "setup": tr.get("setup") or setupName,
             "symbol": sym,
             "action": "close",
@@ -1686,7 +1683,7 @@ def closeRatioTrades(
 
         # Si se cobró comisión y la cuenta no es la misma concentradora, registrar en cuenta concentradora
         if tradeCommission > 0 and idCuentaConcentradora and idCuentaConcentradora != idCuenta:
-            origStrategy = tr.get("strategy") or "RATIO ATALAia"
+            origStrategy = tr.get("strategy") or "RATIO"
             strategyComision = f"{origStrategy} Comision {idCuenta} {tradeId}"
             origSetup = tr.get("setup") or setupName
 
@@ -1963,8 +1960,7 @@ def openSingleCoverageTrade(
     accountCapitalRemaining = float(capRow["Capital"]) if capRow and capRow.get("Capital") is not None else 0.0
 
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia COBERTURA EJECUTADA</b> {boxEmoji}</center>",
-        f"<center><b> {setupName} </b></center>",
+        f"<center>{boxEmoji} <b>COBERTURA {setupName} EJECUCION</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",
@@ -2115,8 +2111,7 @@ def closeSingleCoverageTrade(
     accountCapitalRemaining = float(capRow["Capital"]) if capRow and capRow.get("Capital") is not None else 0.0
 
     lines = [
-        f"<center>{boxEmoji} <b>ATALA.ia CIERRE COBERTURA</b> {boxEmoji}</center>",
-        f"<center><b> {setupName} </b></center>",
+        f"<center>{boxEmoji} <b>COBERTURA {setupName} CIERRE</b> {boxEmoji}</center>",
         f"<center><b> {accountName} </b></center>",
         f"<center>{nowStr}</center>",
         "━━━━━━━━━━━━━━━━━",

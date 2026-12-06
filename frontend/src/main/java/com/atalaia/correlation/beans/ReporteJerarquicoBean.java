@@ -99,7 +99,7 @@ public class ReporteJerarquicoBean implements Serializable {
             this.estrategiasCombo.clear();
             this.estrategiasCombo.add(new SelectItem(null, "Todas las Estrategias"));
             this.estrategiasCombo.add(new SelectItem("RIDER", "RIDER / CART"));
-            this.estrategiasCombo.add(new SelectItem("RATIO ATALAia", "RATIOS (ATALAia)"));
+            this.estrategiasCombo.add(new SelectItem("RATIO", "RATIO"));
             this.estrategiasCombo.add(new SelectItem("SNIPER", "SNIPER (Order Block & ML)"));
             this.estrategiasCombo.add(new SelectItem("BREAKOUT", "BREAKOUT"));
             this.estrategiasCombo.add(new SelectItem("SILVERBULLET", "SILVER BULLET"));

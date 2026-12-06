@@ -106,9 +106,10 @@ def buildAlertMessage(
     setup = signal.get('setup', signal.get('tipo_entrada', 'N/A'))
 
     nowStr = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    stratDisp = "RIDER" if ("CART" in strategyName.upper() or "RIDER" in strategyName.upper()) else strategyName.upper()
+    tfDisp = str(trade.get('intervalo', 'N/A')).upper()
     text = (
-        f"<center>{boxEmoji} <b>ATALA.ia {strategyName.upper()} {title_base}</b> {boxEmoji}</center>\n"
-        f"<center><b> {trade['symbol']} ({trade.get('intervalo', 'N/A')}) </b></center>\n"
+        f"<center>{boxEmoji} <b>{stratDisp} {trade['symbol']} ({tfDisp}) {title_base}</b> {boxEmoji}</center>\n"
         f"<center><b> {trade.get('accountName', 'N/A')} </b></center>\n"
         f"<center>{nowStr}</center>\n"
         f"━━━━━━━━━━━━━━━━━\n"

@@ -176,11 +176,11 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
+                                    <p:column headerText="% Cruce" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.hasOpenTrades ? (r.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (r.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="#{r.hasOpenTrades ? ('Posición Activa (En curso) | PnL Flotante: ' += (r.openPnl >= 0 ? '+' : '') += '$' += r.openPnl += ' USD | Retorno: ' += (r.pnlPct >= 0 ? '+' : '') += r.pnlPct += '% (' += r.openTrades += ' ops activas)') : 'Sin posiciones activas en curso'}">
-                                            #{r.hasOpenTrades ? r.formattedPnlPct : '0.0%'}
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.hasOpenTrades ? (r.crossProgressPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (r.crossProgressPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
+                                            title="#{r.hasOpenTrades ? ('Flotante: ' += (r.openPnl >= 0 ? '+' : '') += '$' += r.openPnl += ' / Est. Cruce: ' += (r.estimatedCrossPnl >= 0 ? '+' : '') += '$' += r.estimatedCrossPnl += ' (' += r.formattedCrossProgress += ') | Semana: ' += r.winningTrades += '/' += r.closedTrades += ' ciclos') : ('Sin posición abierta | Semana: ' += r.winningTrades += '/' += r.closedTrades += ' ciclos (' += r.winRate += '% WR)')}">
+                                            #{r.formattedCrossProgress}
                                         </span>
                                     </p:column>
                                     <p:column headerText="TF" style="text-align: center; padding: 1px 1px !important;">
@@ -202,13 +202,6 @@
                                             style="font-size: 1.0rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.tipoEntrada eq 'Selectiva' ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(100, 116, 139, 0.15); color: #475569; border: 1px solid #94a3b8;'}"
                                             title="#{r.tipoEntrada eq 'Selectiva' ? 'Entrada Selectiva (Mayor alejamiento y par contrario fuera de bandas)' : 'Entrada Exhaustiva (Reglas clásicas)'}">
                                             #{r.tipoEntrada eq 'Selectiva' ? 'Sel' : 'Exh'}
-                                        </span>
-                                    </p:column>
-                                    <p:column headerText="Fin" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 1.0rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.accionCierre eq 'Para' ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;'}"
-                                            title="#{r.accionCierre eq 'Para' ? 'Cierra y Para (Desactiva operar al cerrar)' : 'Cierra y Continúa (Sigue operando ciclos)'}">
-                                            #{r.accionCierre eq 'Para' ? 'Para' : 'Cont'}
                                         </span>
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
@@ -3316,7 +3309,7 @@ line-height: 1.2;">
                                         let d = new Date(val);
                                         if (isNaN(d.getTime())) return '';
                                         if (timeUnit === 'hour' || timeUnit === 'minute') {
-                                            return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                                            return [d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }), d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })];
                                         }
                                         return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
                                     }
@@ -4711,7 +4704,7 @@ line-height: 1.2;">
                                     }
                                 },
                                 grid: { color: '#f1f5f9' },
-                                ticks: { font: { size: 11 }, maxTicksLimit: 12 }
+                                ticks: { font: { size: 11 }, maxTicksLimit: 12, maxRotation: 0, callback: window.formatAtalaiaAxis2Lines }
                             },
                             'yA': {
                                 type: 'linear',
@@ -7122,7 +7115,7 @@ line-height: 1.2;">
                                         if (isNaN(d.getTime())) return '';
                                         // Si el dataset es horario o menor a 18h de intervalo promedio, mostrar siempre día y hora
                                         if (timeUnit === 'hour' || timeUnit === 'minute' || (dates && dates.length > 1 && (dates[dates.length - 1] - dates[0]) / (dates.length - 1) < 18 * 3600000)) {
-                                            return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                                            return [d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }), d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })];
                                         }
                                         return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
                                     }

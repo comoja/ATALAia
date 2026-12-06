@@ -527,7 +527,7 @@ public class DashboardBean implements Serializable {
         public void setHasTsl(boolean hasTsl) { this.hasTsl = hasTsl; }
         public Double getTslPrice() { return tslPrice; }
         public void setTslPrice(Double tslPrice) { this.tslPrice = tslPrice; }
-        private String strategy = "RATIO ATALAia";
+        private String strategy = "RATIO";
         public String getStrategy() { return strategy; }
         public void setStrategy(String strategy) { this.strategy = strategy; }
         public boolean isCoverage() { return "COBERTURA".equalsIgnoreCase(strategy); }
@@ -1712,7 +1712,7 @@ public class DashboardBean implements Serializable {
         return 0.0;
     }
 
-    // --- Sumatorias específicas de la Sección 3 para RIDER (CART) ---
+    // --- Sumatorias específicas de la Sección 3 para RIDER ---
     public Double getCartTotalActiveMargin() {
         double sum = 0.0;
         if (cartActiveCycles != null) {
@@ -3503,6 +3503,27 @@ public class DashboardBean implements Serializable {
         public Double getWinRate() { return winRate != null ? winRate : 0.0; }
         public void setWinRate(Double winRate) { this.winRate = winRate; }
 
+        public String getFormattedWinRate() {
+            if (closedTrades == null || closedTrades <= 0 || winRate == null) return "0%";
+            return String.format(java.util.Locale.US, "%.0f%%", winRate);
+        }
+
+        private Double estimatedCrossPnl = 0.0;
+        private Double crossProgressPct = 0.0;
+
+        public Double getEstimatedCrossPnl() { return estimatedCrossPnl != null ? estimatedCrossPnl : 0.0; }
+        public void setEstimatedCrossPnl(Double estimatedCrossPnl) { this.estimatedCrossPnl = estimatedCrossPnl; }
+
+        public Double getCrossProgressPct() { return crossProgressPct != null ? crossProgressPct : 0.0; }
+        public void setCrossProgressPct(Double crossProgressPct) { this.crossProgressPct = crossProgressPct; }
+
+        public String getFormattedCrossProgress() {
+            if (!getHasOpenTrades()) return "—";
+            double pct = getCrossProgressPct();
+            String sign = pct > 0 ? "+" : "";
+            return sign + String.format(java.util.Locale.US, "%.0f%%", pct);
+        }
+
         public String getFormattedPnlPct() {
             if (pnlPct == null) return "0.0%";
             String sign = pnlPct > 0 ? "+" : "";
@@ -4363,7 +4384,7 @@ public class DashboardBean implements Serializable {
                                 item.setMargin(tn.path("margin").asDouble());
                                 item.setPnl(tn.path("pnl").asDouble());
                                 item.setOpenTime(tn.path("openTime").asText(""));
-                                item.setStrategy(tn.path("strategy").asText("RATIO ATALAia"));
+                                item.setStrategy(tn.path("strategy").asText("RATIO"));
                                 tList.add(item);
                             }
                             dto.setTrades(tList);
@@ -5801,6 +5822,8 @@ public class DashboardBean implements Serializable {
                         if (item.has("openTrades") && !item.get("openTrades").isNull()) dto.setOpenTrades(item.get("openTrades").asInt());
                         if (item.has("winningTrades") && !item.get("winningTrades").isNull()) dto.setWinningTrades(item.get("winningTrades").asInt());
                         if (item.has("winRate") && !item.get("winRate").isNull()) dto.setWinRate(item.get("winRate").asDouble());
+                        if (item.has("estimatedCrossPnl") && !item.get("estimatedCrossPnl").isNull()) dto.setEstimatedCrossPnl(item.get("estimatedCrossPnl").asDouble());
+                        if (item.has("crossProgressPct") && !item.get("crossProgressPct").isNull()) dto.setCrossProgressPct(item.get("crossProgressPct").asDouble());
                         if (item.has("borrado") && !item.get("borrado").isNull()) {
                             boolean isBorrado = item.get("borrado").asBoolean();
                             dto.setBorrado(isBorrado);
@@ -8446,6 +8469,8 @@ public class DashboardBean implements Serializable {
                         if (item.has("openTrades") && !item.get("openTrades").isNull()) dto.setOpenTrades(item.get("openTrades").asInt());
                         if (item.has("winningTrades") && !item.get("winningTrades").isNull()) dto.setWinningTrades(item.get("winningTrades").asInt());
                         if (item.has("winRate") && !item.get("winRate").isNull()) dto.setWinRate(item.get("winRate").asDouble());
+                        if (item.has("estimatedCrossPnl") && !item.get("estimatedCrossPnl").isNull()) dto.setEstimatedCrossPnl(item.get("estimatedCrossPnl").asDouble());
+                        if (item.has("crossProgressPct") && !item.get("crossProgressPct").isNull()) dto.setCrossProgressPct(item.get("crossProgressPct").asDouble());
                         list.add(dto);
                     }
                 }

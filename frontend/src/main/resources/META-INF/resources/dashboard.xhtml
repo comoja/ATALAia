@@ -15,6 +15,20 @@
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&amp;display=swap" />
         <!-- Estilos centralizados de Calibración en Móvil y Desktop (todas las estrategias) -->
         <link rel="stylesheet" href="#{request.contextPath}/resources/css/atalaia-mobile-calibration.css?v=20261205b" />
+        <script type="text/javascript">
+            // <![CDATA[
+            window.formatAtalaiaAxis2Lines = function (val, index, ticks) {
+                var ts = (ticks && ticks[index] && ticks[index].value !== undefined) ? ticks[index].value : val;
+                var d = new Date(ts);
+                if (isNaN(d.getTime())) return String(val || '');
+                var dd = String(d.getDate()).padStart(2, '0');
+                var mm = String(d.getMonth() + 1).padStart(2, '0');
+                var hh = String(d.getHours()).padStart(2, '0');
+                var mi = String(d.getMinutes()).padStart(2, '0');
+                return [dd + '/' + mm, hh + ':' + mi];
+            };
+            // ]]>
+        </script>
         <style>
             /* Icono vectorial de Balanza (Balance Scale) para el botón de Balance General */
             .pi-balance-scale {

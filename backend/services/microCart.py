@@ -7,7 +7,7 @@ utilizando el Canal Adaptativo de Ruido (CAR: EMA 20 ± 1.5σ del ruido residual
   - Salida COMPRA: Cuando el precio ingresa nuevamente al CAR (precio <= CAR Máx).
   - Entrada VENTA (CORTO): Cuando el precio sale por debajo del CAR (precio < CAR Mín).
   - Salida VENTA: Cuando el precio ingresa nuevamente al CAR (precio >= CAR Mín).
-Registra operaciones en la tabla trades con strategy = 'CART ATALAia'.
+Registra operaciones en la tabla trades con strategy = 'RIDER'.
 Estándar de Nomenclatura: camelCase para funciones y variables.
 """
 
@@ -257,7 +257,7 @@ def computeOptimalCartHours(
     df: Optional[pd.DataFrame] = None
 ) -> Dict[str, Any]:
     """
-    Deduce estadísticamente el mejor horario operativo para el símbolo en RIDER (CART):
+    Deduce estadísticamente el mejor horario operativo para el símbolo en RIDER:
     Evalúa ventanas continuas de 6 a 20 horas (incluyendo ventanas nocturnas que cruzan
     medianoche, ej. 16:00 - 08:00 o 16:00 - 12:00 CST) maximizando PnL y Win Rate con
     una ligera penalización por horas muertas para mantener la ventana compacta.
@@ -1681,7 +1681,7 @@ def checkRealtimeSlopeConfirmation(dbSession, symbol: str, direction: str, curre
 def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
     """
     Evalúa un registro de userCART en tiempo real:
-      - Si hay posición abierta en 'CART ATALAia' y el precio reingresa al CAR, la cierra.
+      - Si hay posición abierta en 'RIDER' y el precio reingresa al CAR, la cierra.
       - Si no hay posición abierta y el precio sale del CAR (arriba -> COMPRA, abajo -> VENTA), abre posición.
     """
     idCuenta = int(cartRecord["idCuenta"])

@@ -185,11 +185,11 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% G/P" styleClass="atalaia-col-gp">
+                                    <p:column headerText="% WR" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{us.closedTrades gt 0 ? (us.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (us.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="Semana Vigente (Dom - Vie) | Retorno: #{us.netProfit >= 0 ? '+' : ''}$#{us.netProfit} USD | Efectividad: #{us.winRate}% (#{us.winningTrades} Ganadas / #{us.closedTrades} Cerradas)#{us.hasOpenTrades ? (' | PnL Flotante: ' += (us.openPnl >= 0 ? '+' : '') += '$' += us.openPnl += ' USD') : ''}">
-                                            #{us.formattedPnlPct}
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{us.closedTrades gt 0 ? (us.winRate ge 50 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;') : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
+                                            title="Semana (Dom - Sáb) | Win Rate: #{us.winRate}% (#{us.winningTrades}/#{us.closedTrades} ganadas) | Retorno: #{us.netProfit >= 0 ? '+' : ''}$#{us.netProfit} USD#{us.hasOpenTrades ? (' | PnL Flotante: ' += (us.openPnl >= 0 ? '+' : '') += '$' += us.openPnl += ' USD') : ''}">
+                                            #{us.formattedWinRate}
                                         </span>
                                     </p:column>
                                     <p:column headerText="TF"
@@ -2301,7 +2301,9 @@
                         },
                         ticks: {
                             color: '#64748b',
-                            font: { size: 10, weight: '700' }
+                            maxRotation: 0,
+                            font: { size: 10, weight: '700' },
+                            callback: window.formatAtalaiaAxis2Lines
                         }
                     },
                     y: {
@@ -2703,7 +2705,7 @@
                                 type: 'time',
                                 time: { displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                                 grid: { color: 'rgba(241, 245, 249, 0.7)' },
-                                ticks: { font: { size: 10 } }
+                                ticks: { font: { size: 10 }, maxRotation: 0, callback: window.formatAtalaiaAxis2Lines }
                             },
                             y: {
                                 type: 'linear',
@@ -2793,7 +2795,7 @@
                                     }
                                 },
                                 grid: { color: '#f1f5f9' },
-                                ticks: { maxTicksLimit: 12, font: { size: 11 } }
+                                ticks: { maxTicksLimit: 12, maxRotation: 0, font: { size: 11 }, callback: window.formatAtalaiaAxis2Lines }
                             },
                             y: {
                                 type: 'linear',
@@ -3115,7 +3117,7 @@
                                 type: 'time',
                                 time: { displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
                                 grid: { color: 'rgba(241, 245, 249, 0.7)' },
-                                ticks: { font: { size: 10 } }
+                                ticks: { font: { size: 10 }, maxRotation: 0, callback: window.formatAtalaiaAxis2Lines }
                             },
                             y: {
                                 type: 'linear',
@@ -3242,7 +3244,7 @@
                                     }
                                 },
                                 grid: { color: '#f1f5f9' },
-                                ticks: { maxTicksLimit: 12, font: { size: 11 } }
+                                ticks: { maxTicksLimit: 12, maxRotation: 0, font: { size: 11 }, callback: window.formatAtalaiaAxis2Lines }
                             },
                             y: {
                                 type: 'linear',

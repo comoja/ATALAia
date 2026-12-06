@@ -793,7 +793,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
         FROM trades
         WHERE idCuenta = :idc 
           AND status = 'OPEN' 
-          AND strategy IN ('RATIO ATALAia', 'COBERTURA', 'COBERTURA INICIAL') 
+          AND strategy IN ('RATIO', 'COBERTURA', 'COBERTURA INICIAL') 
           AND setup LIKE '%-%'
         ORDER BY setup, openTime ASC, idTrade ASC
     """)
@@ -931,7 +931,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
                 
             trade_items.append({
                 "idTrade": t.idTrade,
-                "strategy": str(t.strategy or "RATIO ATALAia"),
+                "strategy": str(t.strategy or "RATIO"),
                 "symbol": sym,
                 "direction": "LONG" if is_long else "SHORT",
                 "size": size,
@@ -1286,7 +1286,7 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
 
         is_long = "LARG" in d or "BUY" in d or "LONG" in d
         dir_label = "COMPRA" if is_long else "VENTA"
-        strat = str(getattr(t, 'strategy', None) or "RATIO ATALAia").strip()
+        strat = str(getattr(t, 'strategy', None) or "RATIO").strip()
 
         # Checar si proviene de Excent Capital
         t_idc = getattr(t, "idCuenta", None)
@@ -1987,27 +1987,100 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
         except Exception as e:
             logger.warning(f"Error cargando active trades summary para cuenta {acc}: {e}")
 
+    # Semana vigente (Domingo 00:00:00 a Sábado 23:59:59) para Win Rate semanal por CICLO CERRADO en RATIOS
+    start_week_str = get_current_week_start_str()
+    weekly_ratio_stats = {}
+    if target_accounts:
+        try:
+            wk_rows = db.execute(text("""
+                SELECT cyc.idCuenta, cyc.setup,
+                       COUNT(*) as closed_cycles,
+                       SUM(CASE WHEN cyc.cycle_pnl > 0 THEN 1 ELSE 0 END) as win_cycles,
+                       SUM(cyc.cycle_pnl) as net_pnl
+                FROM (
+                    SELECT idCuenta, setup,
+                           DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i') as close_bucket,
+                           SUM(COALESCE(pnl, 0)) as cycle_pnl
+                    FROM trades
+                    WHERE idCuenta IN :accs
+                      AND status = 'CLOSED'
+                      AND strategy IN ('RATIO', 'COBERTURA', 'COBERTURA INICIAL')
+                      AND closeTime >= :wk_start
+                    GROUP BY idCuenta, setup, DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i')
+                ) cyc
+                GROUP BY cyc.idCuenta, cyc.setup
+            """), {"accs": tuple(target_accounts), "wk_start": start_week_str}).fetchall()
+            for wr in wk_rows:
+                acc_k = wr[0]
+                stp = str(wr[1] or "").strip()
+                c_cnt = int(wr[2] or 0)
+                w_cnt = int(wr[3] or 0)
+                n_pnl = float(wr[4] or 0.0)
+                entry = {"closed": c_cnt, "wins": w_cnt, "pnl": n_pnl}
+                weekly_ratio_stats[(acc_k, stp)] = entry
+                parts = stp.split(" - ")
+                if len(parts) == 2:
+                    weekly_ratio_stats[(acc_k, f"{parts[1]} - {parts[0]}")] = entry
+        except Exception as e:
+            logger.warning(f"Error cargando weekly WR para RATIOS: {e}")
+
     for r in ratios:
         target_account = r.idCuenta or idCuenta
         s1 = f"{r.numerador} - {r.denominador}"
         s2 = f"{r.denominador} - {r.numerador}"
         act = active_by_setup.get((target_account, s1)) or active_by_setup.get((target_account, s2))
 
+        estimated_cross_pnl = 0.0
+        cross_progress_pct = 0.0
         if act:
             has_open = True
             open_cnt = int(act.get("totalOpenTrades", 0) or 0)
             open_pnl = round(float(act.get("totalPnl", 0.0) or 0.0), 2)
             pnl_pct = round(float(act.get("returnPct", 0.0) or 0.0), 2)
+            try:
+                f_min_a = float(r.fixedMinA) if getattr(r, "fixedMinA", None) is not None else None
+                f_max_a = float(r.fixedMaxA) if getattr(r, "fixedMaxA", None) is not None else None
+                f_min_b = float(r.fixedMinB) if getattr(r, "fixedMinB", None) is not None else None
+                f_max_b = float(r.fixedMaxB) if getattr(r, "fixedMaxB", None) is not None else None
+                act_trades = act.get("trades") or []
+                clean_a = str(r.numerador or "").replace("/", "").upper()
+                clean_b = str(r.denominador or "").replace("/", "").upper()
+                cur_a = next((float(ti.get("currentPrice") or 0) for ti in act_trades if str(ti.get("symbol") or "").replace("/", "").upper() == clean_a and float(ti.get("currentPrice") or 0) > 0), 0.0)
+                cur_b = next((float(ti.get("currentPrice") or 0) for ti in act_trades if str(ti.get("symbol") or "").replace("/", "").upper() == clean_b and float(ti.get("currentPrice") or 0) > 0), 0.0)
+                if (f_min_a is not None and f_max_a is not None and f_max_a > f_min_a
+                        and f_min_b is not None and f_max_b is not None and f_max_b > f_min_b
+                        and cur_a > 0 and cur_b > 0 and act_trades):
+                    norm_a = (cur_a - f_min_a) / (f_max_a - f_min_a)
+                    norm_b = (cur_b - f_min_b) / (f_max_b - f_min_b)
+                    mean_t = (norm_a + norm_b) / 2.0
+                    cross_px_a = f_min_a + mean_t * (f_max_a - f_min_a)
+                    cross_px_b = f_min_b + mean_t * (f_max_b - f_min_b)
+                    est_total = 0.0
+                    for ti in act_trades:
+                        sym_ti = str(ti.get("symbol") or "").replace("/", "").upper()
+                        t_px = cross_px_a if sym_ti == clean_a else (cross_px_b if sym_ti == clean_b else float(ti.get("currentPrice") or 0))
+                        e_px = float(ti.get("entryPrice") or 0)
+                        p_sz = float(ti.get("pipSize") or 0.0001)
+                        p_val = float(ti.get("pipValue") or 0.0)
+                        if p_sz > 0 and e_px > 0 and t_px > 0:
+                            mov_t = (t_px - e_px) if str(ti.get("direction") or "").upper() == "LONG" else (e_px - t_px)
+                            est_total += (mov_t / p_sz) * p_val
+                    estimated_cross_pnl = round(est_total, 2)
+                    if abs(estimated_cross_pnl) >= 0.01:
+                        cross_progress_pct = round((open_pnl / abs(estimated_cross_pnl)) * 100.0, 0)
+            except Exception as ex_cp:
+                logger.debug(f"Error calculando crossProgressPct para ratio {r.id}: {ex_cp}")
         else:
             has_open = False
             open_cnt = 0
             open_pnl = 0.0
             pnl_pct = 0.0
 
-        closed_cnt = 0
-        net_profit = open_pnl
-        win_cnt = 0
-        win_rate = 0.0
+        wk_st = weekly_ratio_stats.get((target_account, s1)) or weekly_ratio_stats.get((target_account, s2)) or {}
+        closed_cnt = int(wk_st.get("closed", 0) or 0)
+        win_cnt = int(wk_st.get("wins", 0) or 0)
+        win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
+        net_profit = round(float(wk_st.get("pnl", 0.0) or 0.0), 2) if closed_cnt > 0 else open_pnl
 
         results.append({
             "id": r.id,
@@ -2044,7 +2117,9 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
             "closedTrades": closed_cnt,
             "openTrades": open_cnt,
             "winningTrades": win_cnt,
-            "winRate": win_rate
+            "winRate": win_rate,
+            "estimatedCrossPnl": estimated_cross_pnl,
+            "crossProgressPct": cross_progress_pct
         })
     return results
 
@@ -7897,7 +7972,7 @@ def updateUserCartBeTsl(payload: UserCartBeTslUpdate, db: Session = Depends(get_
 @router.get("/trades/active-summary-cart/{idCuenta}")
 def getActiveCartTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
     """
-    Obtiene las posiciones activas en trades para la estrategia CART ATALAia en la cuenta.
+    Obtiene las posiciones activas en trades para la estrategia RIDER en la cuenta.
     """
     sql = text("""
         SELECT idTrade, idCuenta, strategy, setup, symbol, direction,
@@ -8019,7 +8094,7 @@ async def manual_close_cart(
     db: Session = Depends(get_db)
 ):
     """
-    Cierra manualmente una posición RIDER (CART) desde la interfaz gráfica.
+    Cierra manualmente una posición RIDER desde la interfaz gráfica.
     Envía orden de cierre al Webhook hacia FOREX.com y actualiza trades y userCART.
     """
     body = {}
