@@ -1247,46 +1247,49 @@
                     <!-- Sub-Pestañas Internas de Hechos Reales SNIPER -->
                     <p:tabView id="sniperRealInnerTabs" widgetVar="sniperRealInnerTabsWidget"
                         styleClass="compact-inner-tabs"
-                        onTabShow="if (index === 1) setTimeout(renderSniperHechosChart, 50); else if (index === 2) setTimeout(renderSniperRealTradesEquityChart, 50);">
+                        onTabShow="if (index === 1) setTimeout(renderSniperRealTradesEquityChart, 50);">
 
                         <!-- SUB-PESTAÑA 1: BITÁCORA DE TRADES REALES -->
                         <p:tab>
                             <f:facet name="title">
-                                <i class="pi pi-list" style="margin-right: 6px; vertical-align: middle;"></i>Bitácora de
-                                Trades Reales
+                                <span class="hechos-subtab-title">
+                                    <i class="pi pi-table" style="color: #b47b2b;"></i>Órdenes Reales
+                                </span>
                             </f:facet>
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
-                                <div
-                                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
-                                    <span style="font-weight: 800; font-size: 1.18rem; color: #1e293b;">
-                                        <i class="pi pi-list" style="margin-right: 6px; color: #b47b2b;"></i>Órdenes
-                                        Reales Ejecutadas (Estrategia SNIPER)
+                                <div class="hechos-table-header">
+                                    <span class="hechos-table-title">
+                                        <i class="pi pi-table" style="color: #b47b2b;"></i>Órdenes Reales Ejecutadas (SNIPER)
                                     </span>
-                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                        <span
-                                            style="font-size: 0.92rem; font-weight: 800; color: #334155;">Desde:</span>
-                                        <p:datePicker id="sniperMovStartDate"
-                                            value="#{dashboardBean.sniperRealTradesStartDate}" pattern="yyyy-MM-dd"
-                                            showIcon="true" style="width: 170px;" />
-                                        <span
-                                            style="font-size: 0.92rem; font-weight: 800; color: #334155;">Hasta:</span>
-                                        <p:datePicker id="sniperMovEndDate"
-                                            value="#{dashboardBean.sniperRealTradesEndDate}" pattern="yyyy-MM-dd"
-                                            showIcon="true" style="width: 170px;" />
-                                        <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                            actionListener="#{dashboardBean.loadSniperRealTradesMovimientos}"
-                                            process="@this sniperMovStartDate sniperMovEndDate"
-                                            update=":aetherForm:sniperTabView:sniperRealTradesWrapper :aetherForm:sniperRealTradesJsonData :aetherForm:sniperRealTradesEquityCurveJsonData"
-                                            oncomplete="setTimeout(renderSniperRealTradesEquityChart, 60); setTimeout(renderSniperHechosChart, 60);"
-                                            styleClass="ui-button-warning"
-                                            style="font-size: 0.85rem; padding: 4px 12px; font-weight: 700; background: #b47b2b !important; border-color: #b47b2b !important;" />
-                                        <p:commandButton icon="pi pi-refresh"
-                                            actionListener="#{dashboardBean.loadSniperRealTradesMovimientos}"
-                                            update=":aetherForm:sniperTabView:sniperRealTradesWrapper :aetherForm:sniperRealTradesJsonData :aetherForm:sniperRealTradesEquityCurveJsonData"
-                                            oncomplete="setTimeout(renderSniperRealTradesEquityChart, 60); setTimeout(renderSniperHechosChart, 60);"
-                                            styleClass="ui-button-outlined"
-                                            style="font-size: 0.85rem; padding: 5px 8px; color: #8c5d1e; border-color: #b47b2b;"
-                                            title="Actualizar Movimientos" />
+                                    <div class="hechos-filter-bar">
+                                        <div class="hechos-date-field">
+                                            <span class="hechos-date-label">Desde:</span>
+                                            <p:datePicker id="sniperMovStartDate"
+                                                value="#{dashboardBean.sniperRealTradesStartDate}" pattern="yyyy-MM-dd"
+                                                showIcon="true" />
+                                        </div>
+                                        <div class="hechos-date-field">
+                                            <span class="hechos-date-label">Hasta:</span>
+                                            <p:datePicker id="sniperMovEndDate"
+                                                value="#{dashboardBean.sniperRealTradesEndDate}" pattern="yyyy-MM-dd"
+                                                showIcon="true" />
+                                        </div>
+                                        <div class="hechos-actions-group">
+                                            <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                                actionListener="#{dashboardBean.loadSniperRealTradesMovimientos}"
+                                                process="@this sniperMovStartDate sniperMovEndDate"
+                                                update=":aetherForm:sniperTabView:sniperRealTradesWrapper :aetherForm:sniperRealTradesJsonData :aetherForm:sniperRealTradesEquityCurveJsonData"
+                                                oncomplete="setTimeout(renderSniperRealTradesEquityChart, 60);"
+                                                styleClass="ui-button-warning"
+                                                style="font-size: 0.85rem; padding: 4px 12px; font-weight: 700; background: #b47b2b !important; border-color: #b47b2b !important;" />
+                                            <p:commandButton icon="pi pi-refresh"
+                                                actionListener="#{dashboardBean.loadSniperRealTradesMovimientos}"
+                                                update=":aetherForm:sniperTabView:sniperRealTradesWrapper :aetherForm:sniperRealTradesJsonData :aetherForm:sniperRealTradesEquityCurveJsonData"
+                                                oncomplete="setTimeout(renderSniperRealTradesEquityChart, 60);"
+                                                styleClass="ui-button-outlined"
+                                                style="font-size: 0.85rem; padding: 5px 8px; color: #8c5d1e; border-color: #b47b2b;"
+                                                title="Actualizar Movimientos" />
+                                        </div>
                                     </div>
                                 </div>
                                 <p:dataTable id="sniperRealTradesTable" value="#{dashboardBean.sniperRealTradesList}"
@@ -1352,53 +1355,12 @@
                             </div>
                         </p:tab>
 
-                        <!-- SUB-PESTAÑA 2: GRÁFICA DEL PAR Y OPERACIONES (HECHOS) -->
+                        <!-- SUB-PESTAÑA 2: CURVA DE EQUIDAD REAL SNIPER -->
                         <p:tab>
                             <f:facet name="title">
-                                <i class="pi pi-chart-line"
-                                    style="margin-right: 6px; vertical-align: middle;"></i>Gráfica del Par y Operaciones
-                                (Hechos)
-                            </f:facet>
-                            <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
-                                <div
-                                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                        <span style="font-weight: 800; font-size: 1.15rem; color: #8c5d1e;">
-                                            Velas #{dashboardBean.sniperTimeframeLabel} + Hechos Reales Ejecutados
-                                            (#{dashboardBean.selectedSniperPair})
-                                        </span>
-                                        <span
-                                            style="background: #dcfce7; color: #15803d; border: 1px solid #86efac; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;">
-                                            ▲ Entrada Compra
-                                        </span>
-                                        <span
-                                            style="background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;">
-                                            ▼ Entrada Venta
-                                        </span>
-                                        <span
-                                            style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;">
-                                            ◆ Cierre Posición
-                                        </span>
-                                    </div>
-                                    <button type="button"
-                                        onclick="if (typeof resetChartZoom === 'function') resetChartZoom('sniperHechosChart');"
-                                        title="Restablecer Zoom"
-                                        style="display: inline-flex; align-items: center; justify-content: center; height: 30px; width: 34px; padding: 0; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; color: #334155;">
-                                        <i class="pi pi-search" style="font-size: 1.60rem;"></i>
-                                    </button>
-                                </div>
-                                <div style="height: 460px; width: 100%; position: relative;">
-                                    <canvas id="sniperHechosChart"></canvas>
-                                </div>
-                            </div>
-                        </p:tab>
-
-                        <!-- SUB-PESTAÑA 3: CURVA DE EQUIDAD REAL SNIPER -->
-                        <p:tab>
-                            <f:facet name="title">
-                                <i class="pi pi-chart-bar"
-                                    style="margin-right: 6px; vertical-align: middle;"></i>Gráfica de Curva de Equidad
-                                Real
+                                <span class="hechos-subtab-title">
+                                    <i class="pi pi-chart-line" style="color: #0284c7;"></i>Curva de Equidad
+                                </span>
                             </f:facet>
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
                                 <div
@@ -2818,7 +2780,21 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            x: { type: 'time', grid: { color: '#f1f5f9' } },
+                            x: {
+                                type: 'time',
+                                time: {
+                                    tooltipFormat: 'dd/MM/yyyy HH:mm',
+                                    displayFormats: {
+                                        minute: 'dd/MM HH:mm',
+                                        hour: 'dd/MM HH:mm',
+                                        day: 'dd/MM',
+                                        week: 'dd/MM',
+                                        month: 'MMM yyyy'
+                                    }
+                                },
+                                grid: { color: '#f1f5f9' },
+                                ticks: { maxTicksLimit: 12, font: { size: 11 } }
+                            },
                             y: {
                                 type: 'linear',
                                 grid: { color: '#f1f5f9' },
@@ -3253,7 +3229,21 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            x: { type: 'time', grid: { color: '#f1f5f9' } },
+                            x: {
+                                type: 'time',
+                                time: {
+                                    tooltipFormat: 'dd/MM/yyyy HH:mm',
+                                    displayFormats: {
+                                        minute: 'dd/MM HH:mm',
+                                        hour: 'dd/MM HH:mm',
+                                        day: 'dd/MM',
+                                        week: 'dd/MM',
+                                        month: 'MMM yyyy'
+                                    }
+                                },
+                                grid: { color: '#f1f5f9' },
+                                ticks: { maxTicksLimit: 12, font: { size: 11 } }
+                            },
                             y: {
                                 type: 'linear',
                                 grid: { color: '#f1f5f9' },

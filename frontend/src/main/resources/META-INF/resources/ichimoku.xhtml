@@ -678,19 +678,27 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                            <span style="font-weight: 800; font-size: 1.12rem; color: #0e7490;">
-                                <i class="pi pi-list" style="margin-right: 6px;"></i>Órdenes Reales Ejecutadas (ICHIMOKU)
+                        <div class="hechos-table-header">
+                            <span class="hechos-table-title" style="color: #0e7490;">
+                                <i class="pi pi-table" style="color: #0e7490;"></i>Órdenes Reales Ejecutadas (ICHIMOKU)
                             </span>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <p:datePicker id="icRealStartDate" value="#{dashboardBean.ichimokuRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:datePicker id="icRealEndDate" value="#{dashboardBean.ichimokuRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                    actionListener="#{dashboardBean.loadIchimokuRealTradesMovimientos}"
-                                    process="@this icRealStartDate icRealEndDate"
-                                    update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData"
-                                    oncomplete="renderIchimokuChart(false);"
-                                    style="background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                            <div class="hechos-filter-bar">
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Desde:</span>
+                                    <p:datePicker id="icRealStartDate" value="#{dashboardBean.ichimokuRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Hasta:</span>
+                                    <p:datePicker id="icRealEndDate" value="#{dashboardBean.ichimokuRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-actions-group">
+                                    <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                        actionListener="#{dashboardBean.loadIchimokuRealTradesMovimientos}"
+                                        process="@this icRealStartDate icRealEndDate"
+                                        update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData"
+                                        oncomplete="renderIchimokuChart(false);"
+                                        style="background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                </div>
                             </div>
                         </div>
 
@@ -1136,7 +1144,7 @@
                     {
                         label: 'Tenkan-sen',
                         data: tenkanPts,
-                        borderColor: '#0284c7',
+                        borderColor: 'rgba(2, 132, 199, 0.50)',
                         borderWidth: 1.7,
                         pointRadius: 0,
                         fill: false,
@@ -1145,7 +1153,7 @@
                     {
                         label: 'Kijun-sen',
                         data: kijunPts,
-                        borderColor: '#dc2626',
+                        borderColor: 'rgba(220, 38, 38, 0.50)',
                         borderWidth: 2.0,
                         pointRadius: 0,
                         fill: false,
@@ -1154,7 +1162,7 @@
                     {
                         label: 'Senkou Span A',
                         data: spanAPts,
-                        borderColor: 'rgba(16, 185, 129, 0.72)',
+                        borderColor: 'rgba(16, 185, 129, 0.36)',
                         borderWidth: 1.2,
                         pointRadius: 0,
                         fill: false,
@@ -1163,7 +1171,7 @@
                     {
                         label: 'Senkou Span B',
                         data: spanBPts,
-                        borderColor: 'rgba(244, 63, 94, 0.72)',
+                        borderColor: 'rgba(244, 63, 94, 0.36)',
                         borderWidth: 1.2,
                         pointRadius: 0,
                         fill: false,
@@ -1268,7 +1276,7 @@
                                 var ya0 = yScale.getPixelForValue(p0.spanA), yb0 = yScale.getPixelForValue(p0.spanB);
                                 var ya1 = yScale.getPixelForValue(p1.spanA), yb1 = yScale.getPixelForValue(p1.spanB);
                                 var isBull = ((p0.spanA + p1.spanA) >= (p0.spanB + p1.spanB));
-                                ctx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+                                ctx.fillStyle = isBull ? 'rgba(16, 185, 129, 0.08)' : 'rgba(244, 63, 94, 0.08)';
                                 ctx.beginPath();
                                 ctx.moveTo(x0, ya0);
                                 ctx.lineTo(x1, ya1);

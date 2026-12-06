@@ -558,6 +558,8 @@ def evaluateCartSignals(
     if df is None or df.empty:
         return {"signals": [], "latestSignal": {}, "history": []}
 
+    from backend.core.market_hours import is_market_open_at
+
     colName = "closePrice" if "closePrice" in df.columns else df.columns[0]
     prices = [float(x) if not pd.isna(x) else None for x in df[colName].tolist()]
     highs = [float(x) if not pd.isna(x) else None for x in df["highPrice"].tolist()] if "highPrice" in df.columns else prices
@@ -767,7 +769,6 @@ def evaluateCartSignals(
                 #         * No hay posición activa (activeDir is None)
                 #         * La pendiente es adecuada para la entrada correspondiente (positiva para compras, negativa para ventas)
                 #         * El precio está fuera del canal (px > cMax para compras, px < cMin para ventas)
-                from backend.core.market_hours import is_market_open_at
                 if activeDir is None and is_market_open_at(symbol, dtStr):
                     isSlopePositive = (priceSlope > 0) and (candleSlope >= 0)
                     isSlopeNegative = (priceSlope < 0) and (candleSlope <= 0)

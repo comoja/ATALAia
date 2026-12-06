@@ -696,19 +696,27 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                            <span style="font-weight: 800; font-size: 1.12rem; color: #6d28d9;">
-                                <i class="pi pi-list" style="margin-right: 6px;"></i>Órdenes Reales Ejecutadas (QTREND)
+                        <div class="hechos-table-header">
+                            <span class="hechos-table-title" style="color: #6d28d9;">
+                                <i class="pi pi-table" style="color: #6d28d9;"></i>Órdenes Reales Ejecutadas (QTREND)
                             </span>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <p:datePicker id="qtRealStartDate" value="#{dashboardBean.qtrendRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:datePicker id="qtRealEndDate" value="#{dashboardBean.qtrendRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                    actionListener="#{dashboardBean.loadQTrendRealTradesMovimientos}"
-                                    process="@this qtRealStartDate qtRealEndDate"
-                                    update=":aetherForm:qtrendTabView:qtRealTradesTable :aetherForm:qtrendRealTradesJsonData"
-                                    oncomplete="renderQTrendChart(false);"
-                                    style="background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                            <div class="hechos-filter-bar">
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Desde:</span>
+                                    <p:datePicker id="qtRealStartDate" value="#{dashboardBean.qtrendRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Hasta:</span>
+                                    <p:datePicker id="qtRealEndDate" value="#{dashboardBean.qtrendRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-actions-group">
+                                    <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                        actionListener="#{dashboardBean.loadQTrendRealTradesMovimientos}"
+                                        process="@this qtRealStartDate qtRealEndDate"
+                                        update=":aetherForm:qtrendTabView:qtRealTradesTable :aetherForm:qtrendRealTradesJsonData"
+                                        oncomplete="renderQTrendChart(false);"
+                                        style="background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                </div>
                             </div>
                         </div>
 

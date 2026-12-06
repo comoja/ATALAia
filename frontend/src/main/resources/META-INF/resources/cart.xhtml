@@ -1381,45 +1381,48 @@
 
                     <!-- Sub-Pestañas Internas de Hechos CART -->
                     <p:tabView id="cartMovimientosInnerTabs" styleClass="compact-inner-tabs"
-                        onTabShow="if (index === 1) setTimeout(renderCartRealTradesEquityChart, 50); if (index === 2) setTimeout(renderCartHechosChart, 50);">
+                        onTabShow="if (index === 1) setTimeout(renderCartRealTradesEquityChart, 50);">
 
                         <!-- SUB-PESTAÑA 1: BITÁCORA DE ÓRDENES REALES CART -->
                         <p:tab>
                             <f:facet name="title">
-                                <i class="pi pi-list" style="margin-right: 6px; vertical-align: middle;"></i>Bitácora de
-                                Órdenes Reales
+                                <span class="hechos-subtab-title">
+                                    <i class="pi pi-table" style="color: #059669;"></i>Órdenes Reales
+                                </span>
                             </f:facet>
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
-                                <div
-                                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
-                                    <span style="font-weight: 800; font-size: 1.18rem; color: #1e293b;">
-                                        <i class="pi pi-list" style="margin-right: 6px; color: #059669;"></i>Órdenes
-                                        Reales Ejecutadas (Estrategia RIDER)
+                                <div class="hechos-table-header">
+                                    <span class="hechos-table-title">
+                                        <i class="pi pi-table" style="color: #059669;"></i>Órdenes Reales Ejecutadas (RIDER)
                                     </span>
-                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                        <span
-                                            style="font-size: 0.92rem; font-weight: 800; color: #334155;">Desde:</span>
-                                        <p:datePicker id="cartMovStartDate"
-                                            value="#{dashboardBean.cartRealTradesStartDate}" pattern="yyyy-MM-dd"
-                                            showIcon="true" style="width: 170px;" />
-                                        <span
-                                            style="font-size: 0.92rem; font-weight: 800; color: #334155;">Hasta:</span>
-                                        <p:datePicker id="cartMovEndDate" value="#{dashboardBean.cartRealTradesEndDate}"
-                                            pattern="yyyy-MM-dd" showIcon="true" style="width: 170px;" />
-                                        <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                            actionListener="#{dashboardBean.loadCartRealTradesMovimientos}"
-                                            process="@this cartMovStartDate cartMovEndDate"
-                                            update=":aetherForm:cartTabView:cartMovimientosWrapper :aetherForm:cartRealTradesEquityCurveJsonData"
-                                            oncomplete="setTimeout(renderCartRealTradesEquityChart, 60); setTimeout(renderCartHechosChart, 60);"
-                                            styleClass="ui-button-success"
-                                            style="font-size: 0.85rem; padding: 4px 12px; font-weight: 700;" />
-                                        <p:commandButton icon="pi pi-refresh"
-                                            actionListener="#{dashboardBean.loadCartRealTradesMovimientos}"
-                                            update=":aetherForm:cartTabView:cartMovimientosWrapper :aetherForm:cartRealTradesEquityCurveJsonData"
-                                            oncomplete="setTimeout(renderCartRealTradesEquityChart, 60); setTimeout(renderCartHechosChart, 60);"
-                                            styleClass="ui-button-outlined ui-button-success"
-                                            style="font-size: 0.85rem; padding: 5px 8px;"
-                                            title="Actualizar Movimientos" />
+                                    <div class="hechos-filter-bar">
+                                        <div class="hechos-date-field">
+                                            <span class="hechos-date-label">Desde:</span>
+                                            <p:datePicker id="cartMovStartDate"
+                                                value="#{dashboardBean.cartRealTradesStartDate}" pattern="yyyy-MM-dd"
+                                                showIcon="true" />
+                                        </div>
+                                        <div class="hechos-date-field">
+                                            <span class="hechos-date-label">Hasta:</span>
+                                            <p:datePicker id="cartMovEndDate" value="#{dashboardBean.cartRealTradesEndDate}"
+                                                pattern="yyyy-MM-dd" showIcon="true" />
+                                        </div>
+                                        <div class="hechos-actions-group">
+                                            <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                                actionListener="#{dashboardBean.loadCartRealTradesMovimientos}"
+                                                process="@this cartMovStartDate cartMovEndDate"
+                                                update=":aetherForm:cartTabView:cartMovimientosWrapper :aetherForm:cartRealTradesEquityCurveJsonData"
+                                                oncomplete="setTimeout(renderCartRealTradesEquityChart, 60);"
+                                                styleClass="ui-button-success"
+                                                style="font-size: 0.85rem; padding: 4px 12px; font-weight: 700;" />
+                                            <p:commandButton icon="pi pi-refresh"
+                                                actionListener="#{dashboardBean.loadCartRealTradesMovimientos}"
+                                                update=":aetherForm:cartTabView:cartMovimientosWrapper :aetherForm:cartRealTradesEquityCurveJsonData"
+                                                oncomplete="setTimeout(renderCartRealTradesEquityChart, 60);"
+                                                styleClass="ui-button-outlined ui-button-success"
+                                                style="font-size: 0.85rem; padding: 5px 8px;"
+                                                title="Actualizar Movimientos" />
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1501,27 +1504,13 @@
                         <!-- SUB-PESTAÑA 2: CURVA DE EQUIDAD REAL CART -->
                         <p:tab>
                             <f:facet name="title">
-                                <i class="pi pi-chart-bar"
-                                    style="margin-right: 6px; vertical-align: middle;"></i>Gráfica de Curva de Equidad
-                                Real
+                                <span class="hechos-subtab-title">
+                                    <i class="pi pi-chart-line" style="color: #0284c7;"></i>Curva de Equidad
+                                </span>
                             </f:facet>
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
                                 <div style="height: 420px; width: 100%; position: relative;">
                                     <canvas id="cartRealTradesEquityChart"></canvas>
-                                </div>
-                            </div>
-                        </p:tab>
-
-                        <!-- SUB-PESTAÑA 3: GRÁFICA DEL PAR Y CAR (HECHOS) -->
-                        <p:tab>
-                            <f:facet name="title">
-                                <i class="pi pi-chart-line"
-                                    style="margin-right: 6px; vertical-align: middle;"></i>Gráfica del Par y CAR
-                                (Hechos)
-                            </f:facet>
-                            <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
-                                <div style="height: 460px; width: 100%; position: relative;">
-                                    <canvas id="cartHechosChart"></canvas>
                                 </div>
                             </div>
                         </p:tab>
@@ -3262,7 +3251,21 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         scales: {
-                            x: { type: 'time', grid: { color: '#f1f5f9' } },
+                            x: {
+                                type: 'time',
+                                time: {
+                                    tooltipFormat: 'dd/MM/yyyy HH:mm',
+                                    displayFormats: {
+                                        minute: 'dd/MM HH:mm',
+                                        hour: 'dd/MM HH:mm',
+                                        day: 'dd/MM',
+                                        week: 'dd/MM',
+                                        month: 'MMM yyyy'
+                                    }
+                                },
+                                grid: { color: '#f1f5f9' },
+                                ticks: { maxTicksLimit: 12, font: { size: 11 } }
+                            },
                             y: {
                                 type: 'linear',
                                 grid: { color: '#f1f5f9' },

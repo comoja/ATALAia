@@ -687,19 +687,27 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                            <span style="font-weight: 800; font-size: 1.12rem; color: #334155;">
-                                <i class="pi pi-list" style="margin-right: 6px;"></i>Órdenes Reales Ejecutadas (SILVER BULLET)
+                        <div class="hechos-table-header">
+                            <span class="hechos-table-title" style="color: #334155;">
+                                <i class="pi pi-table" style="color: #334155;"></i>Órdenes Reales Ejecutadas (SILVER BULLET)
                             </span>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <p:datePicker id="sbRealStartDate" value="#{dashboardBean.silverBulletRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:datePicker id="sbRealEndDate" value="#{dashboardBean.silverBulletRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" style="width: 150px;" />
-                                <p:commandButton value="Filtrar" icon="pi pi-filter"
-                                    actionListener="#{dashboardBean.loadSilverBulletRealTradesMovimientos}"
-                                    process="@this sbRealStartDate sbRealEndDate"
-                                    update=":aetherForm:silverBulletTabView:sbRealTradesTable :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletRealTradesEquityCurveJsonData"
-                                    oncomplete="renderSilverBulletChart(false);"
-                                    style="background: #334155; border-color: #1e293b; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                            <div class="hechos-filter-bar">
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Desde:</span>
+                                    <p:datePicker id="sbRealStartDate" value="#{dashboardBean.silverBulletRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Hasta:</span>
+                                    <p:datePicker id="sbRealEndDate" value="#{dashboardBean.silverBulletRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-actions-group">
+                                    <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                        actionListener="#{dashboardBean.loadSilverBulletRealTradesMovimientos}"
+                                        process="@this sbRealStartDate sbRealEndDate"
+                                        update=":aetherForm:silverBulletTabView:sbRealTradesTable :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletRealTradesEquityCurveJsonData"
+                                        oncomplete="renderSilverBulletChart(false);"
+                                        style="background: #334155; border-color: #1e293b; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                </div>
                             </div>
                         </div>
 
