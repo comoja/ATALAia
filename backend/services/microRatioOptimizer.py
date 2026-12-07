@@ -168,7 +168,7 @@ async def optimizeSingleRatioPair(dbSession, pairA: str, pairB: str, idCuenta: O
         # REGLA INSTITUCIONAL: Solo actualizar en BD si el ratio NO tiene posiciones abiertas (status = 'OPEN')
         sqlOpen = text("""
             SELECT COUNT(*) FROM trades
-            WHERE (setup = :s1 OR setup = :s2 OR (symbol IN (:pA, :pB) AND strategy LIKE '%RATIO%'))
+            WHERE (TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2) OR (symbol IN (:pA, :pB) AND strategy LIKE '%RATIO%'))
               AND status = 'OPEN'
         """)
         openCount = dbSession.execute(sqlOpen, {

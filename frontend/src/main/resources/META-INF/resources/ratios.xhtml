@@ -524,13 +524,24 @@
 
                                 <!-- Botones de Acción RATIOS (Distribución unificada QTrend) -->
                                 <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-                                    <p:commandButton id="btnEntradaManualRatio" value="Entrada por Cantidad"
-                                        action="#{dashboardBean.abrirEntradaManualRatio}" process="@this"
-                                        update=":entradaManualRatioForm:entradaManualRatioDlg"
-                                        oncomplete="PF('entradaManualRatioDlg').show();" styleClass="aether-btn-primary"
-                                        style="width: 100%; min-height: 36px; background: #0284c7 !important; border-color: #0284c7 !important; color: #ffffff !important; font-weight: 800; border-radius: 6px; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);"
-                                        icon="pi pi-plus-circle"
-                                        title="Abrir ventana para capturar una entrada por cantidad con evaluación de equivalencia de patas y margen mínimo" />
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                                        <p:commandButton id="btnEntradaManualRatio" value="Entrada por Equidad"
+                                            action="#{dashboardBean.abrirEntradaManualRatio}" process="@this"
+                                            update=":entradaManualRatioForm:entradaManualRatioDlg"
+                                            oncomplete="PF('entradaManualRatioDlg').show();" styleClass="aether-btn-primary"
+                                            style="width: 100%; min-height: 36px; background: #0284c7 !important; border-color: #0284c7 !important; color: #ffffff !important; font-weight: 800; font-size: 0.80rem; border-radius: 6px; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);"
+                                            icon="pi pi-plus-circle"
+                                            title="Abrir ventana para capturar una entrada por equidad con evaluación de equivalencia de patas y margen mínimo" />
+
+                                        <p:commandButton id="btnEntradaCoberturaRatio" value="Entrada por Cobertura"
+                                            action="#{dashboardBean.abrirEntradaCoberturaRatio}" process="@this"
+                                            disabled="#{dashboardBean.readOnly or !dashboardBean.activeCycleSummary.hasActiveCycle}"
+                                            update=":entradaCoberturaRatioForm:entradaCoberturaRatioDlg"
+                                            oncomplete="PF('entradaCoberturaRatioDlg').show();" styleClass="aether-btn-primary"
+                                            style="width: 100%; min-height: 36px; background: #7c3aed !important; border-color: #6d28d9 !important; color: #ffffff !important; font-weight: 800; font-size: 0.80rem; border-radius: 6px; box-shadow: 0 2px 6px rgba(124, 58, 237, 0.28);"
+                                            icon="pi pi-shield"
+                                            title="#{dashboardBean.activeCycleSummary.hasActiveCycle ? 'Abrir ventana para ingresar una cobertura manual en una de las dos patas del ratio' : 'Requiere una posición en curso para ingresar cobertura'}" />
+                                    </div>
 
                                     <div class="calib-actions-row">
                                         <p:commandButton id="btnGuardarRatio" value="Guardar Par" icon="pi pi-save"
@@ -656,20 +667,38 @@
                                                 <!-- Cobertura Activa Pata A -->
                                                 <h:panelGroup layout="block"
                                                     rendered="#{dashboardBean.activeCycleSummary.hasCoverageA}"
-                                                    style="display: flex; align-items: center; justify-content: space-between; background: #{dashboardBean.activeCycleSummary.coverageBgColorA}; border: 1px solid #{dashboardBean.activeCycleSummary.coverageBorderColorA}; border-radius: 6px; padding: 3px 8px; margin: 3px 0 5px 0; font-size: 0.74rem;">
+                                                    style="display: grid; grid-template-columns: 1.8fr 1.1fr 1.1fr 2.0fr; gap: 4px; align-items: center; background: #{dashboardBean.activeCycleSummary.coverageBgColorA}; border: 1px solid #{dashboardBean.activeCycleSummary.coverageBorderColorA}; border-radius: 6px; padding: 4px 6px; margin: 3px 0 6px 0; font-size: 0.74rem;">
                                                     <span
-                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorA}; display: flex; align-items: center; gap: 5px;">
+                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorA}; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                                                         <i class="#{dashboardBean.activeCycleSummary.coverageIconA}"
-                                                            style="font-size: 0.85rem;"></i>
-                                                        <span>#{dashboardBean.activeCycleSummary.coverageLabelA}
-                                                            #{dashboardBean.activeCycleSummary.coverageDirA}
-                                                            (#{dashboardBean.activeCycleSummary.formattedCoverageSizeA})</span>
+                                                            style="font-size: 0.80rem;"></i>
+                                                        <span style="background: #7c3aed; color: #ffffff; font-size: 0.62rem; font-weight: 800; padding: 1px 4px; border-radius: 4px;">#{dashboardBean.activeCycleSummary.coverageLabelA}</span>
+                                                        <span>#{dashboardBean.activeCycleSummary.coverageDirA}</span>
                                                     </span>
-                                                    <span
-                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorA};">
-                                                        #{dashboardBean.activeCycleSummary.formattedCoveragePnlA}
-                                                        (#{dashboardBean.activeCycleSummary.formattedCoverageReturnPctA})
+                                                    <span style="text-align: right; font-weight: 700; color: #334155;">
+                                                        #{dashboardBean.activeCycleSummary.formattedCoverageSizeA}
                                                     </span>
+                                                    <span style="text-align: right; font-weight: 700; color: #334155;">
+                                                        #{dashboardBean.activeCycleSummary.formattedCoverageMarginA}
+                                                    </span>
+                                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 5px;">
+                                                        <span
+                                                            style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorA};">
+                                                            #{dashboardBean.activeCycleSummary.formattedCoveragePnlA}
+                                                            <small style="font-size: 0.68rem;">(#{dashboardBean.activeCycleSummary.formattedCoverageReturnPctA})</small>
+                                                        </span>
+                                                        <p:commandButton icon="pi pi-times"
+                                                            action="#{dashboardBean.closeCoveragePosition(dashboardBean.activeCycleSummary, dashboardBean.activeCycleSummary.pairA)}"
+                                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                                            update=":aetherForm:mainTabView:leftAccordion :aetherForm:growl"
+                                                            styleClass="ui-button-danger"
+                                                            style="width: 22px; height: 20px; min-width: 22px; padding: 0; background: #dc2626 !important; border-color: #b91c1c !important; color: #ffffff !important; border-radius: 4px;"
+                                                            title="Cerrar cobertura de #{dashboardBean.activeCycleSummary.pairA}">
+                                                            <p:confirm header="Cerrar Cobertura"
+                                                                message="¿Deseas cerrar manualmente la cobertura de #{dashboardBean.activeCycleSummary.pairA}?"
+                                                                icon="pi pi-exclamation-triangle" />
+                                                        </p:commandButton>
+                                                    </div>
                                                 </h:panelGroup>
                                                 <!-- Pata B -->
                                                 <div
@@ -696,20 +725,38 @@
                                                 <!-- Cobertura Activa Pata B -->
                                                 <h:panelGroup layout="block"
                                                     rendered="#{dashboardBean.activeCycleSummary.hasCoverageB}"
-                                                    style="display: flex; align-items: center; justify-content: space-between; background: #{dashboardBean.activeCycleSummary.coverageBgColorB}; border: 1px solid #{dashboardBean.activeCycleSummary.coverageBorderColorB}; border-radius: 6px; padding: 3px 8px; margin: 3px 0 5px 0; font-size: 0.74rem;">
+                                                    style="display: grid; grid-template-columns: 1.8fr 1.1fr 1.1fr 2.0fr; gap: 4px; align-items: center; background: #{dashboardBean.activeCycleSummary.coverageBgColorB}; border: 1px solid #{dashboardBean.activeCycleSummary.coverageBorderColorB}; border-radius: 6px; padding: 4px 6px; margin: 4px 0 2px 0; font-size: 0.74rem;">
                                                     <span
-                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorB}; display: flex; align-items: center; gap: 5px;">
+                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorB}; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                                                         <i class="#{dashboardBean.activeCycleSummary.coverageIconB}"
-                                                            style="font-size: 0.85rem;"></i>
-                                                        <span>#{dashboardBean.activeCycleSummary.coverageLabelB}
-                                                            #{dashboardBean.activeCycleSummary.coverageDirB}
-                                                            (#{dashboardBean.activeCycleSummary.formattedCoverageSizeB})</span>
+                                                            style="font-size: 0.80rem;"></i>
+                                                        <span style="background: #7c3aed; color: #ffffff; font-size: 0.62rem; font-weight: 800; padding: 1px 4px; border-radius: 4px;">#{dashboardBean.activeCycleSummary.coverageLabelB}</span>
+                                                        <span>#{dashboardBean.activeCycleSummary.coverageDirB}</span>
                                                     </span>
-                                                    <span
-                                                        style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorB};">
-                                                        #{dashboardBean.activeCycleSummary.formattedCoveragePnlB}
-                                                        (#{dashboardBean.activeCycleSummary.formattedCoverageReturnPctB})
+                                                    <span style="text-align: right; font-weight: 700; color: #334155;">
+                                                        #{dashboardBean.activeCycleSummary.formattedCoverageSizeB}
                                                     </span>
+                                                    <span style="text-align: right; font-weight: 700; color: #334155;">
+                                                        #{dashboardBean.activeCycleSummary.formattedCoverageMarginB}
+                                                    </span>
+                                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 5px;">
+                                                        <span
+                                                            style="font-weight: 800; color: #{dashboardBean.activeCycleSummary.coveragePnlColorB};">
+                                                            #{dashboardBean.activeCycleSummary.formattedCoveragePnlB}
+                                                            <small style="font-size: 0.68rem;">(#{dashboardBean.activeCycleSummary.formattedCoverageReturnPctB})</small>
+                                                        </span>
+                                                        <p:commandButton icon="pi pi-times"
+                                                            action="#{dashboardBean.closeCoveragePosition(dashboardBean.activeCycleSummary, dashboardBean.activeCycleSummary.pairB)}"
+                                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                                            update=":aetherForm:mainTabView:leftAccordion :aetherForm:growl"
+                                                            styleClass="ui-button-danger"
+                                                            style="width: 22px; height: 20px; min-width: 22px; padding: 0; background: #dc2626 !important; border-color: #b91c1c !important; color: #ffffff !important; border-radius: 4px;"
+                                                            title="Cerrar cobertura de #{dashboardBean.activeCycleSummary.pairB}">
+                                                            <p:confirm header="Cerrar Cobertura"
+                                                                message="¿Deseas cerrar manualmente la cobertura de #{dashboardBean.activeCycleSummary.pairB}?"
+                                                                icon="pi pi-exclamation-triangle" />
+                                                        </p:commandButton>
+                                                    </div>
                                                 </h:panelGroup>
                                             </div>
 

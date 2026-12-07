@@ -824,6 +824,8 @@ public class DashboardBean implements Serializable {
         private boolean hasCoverageB = false;
         private double coverageSizeA = 0.0;
         private double coverageSizeB = 0.0;
+        private double coverageMarginA = 0.0;
+        private double coverageMarginB = 0.0;
         private double coveragePnlA = 0.0;
         private double coveragePnlB = 0.0;
         private double coverageReturnPctA = 0.0;
@@ -859,6 +861,12 @@ public class DashboardBean implements Serializable {
         public void setCoverageSizeA(double coverageSizeA) { this.coverageSizeA = coverageSizeA; }
         public double getCoverageSizeB() { return coverageSizeB; }
         public void setCoverageSizeB(double coverageSizeB) { this.coverageSizeB = coverageSizeB; }
+        public double getCoverageMarginA() { return coverageMarginA; }
+        public void setCoverageMarginA(double coverageMarginA) { this.coverageMarginA = coverageMarginA; }
+        public double getCoverageMarginB() { return coverageMarginB; }
+        public void setCoverageMarginB(double coverageMarginB) { this.coverageMarginB = coverageMarginB; }
+        public String getFormattedCoverageMarginA() { return String.format(java.util.Locale.US, "$%,.2f", coverageMarginA); }
+        public String getFormattedCoverageMarginB() { return String.format(java.util.Locale.US, "$%,.2f", coverageMarginB); }
         public double getCoveragePnlA() { return coveragePnlA; }
         public void setCoveragePnlA(double coveragePnlA) { this.coveragePnlA = coveragePnlA; }
         public double getCoveragePnlB() { return coveragePnlB; }
@@ -1989,8 +1997,19 @@ public class DashboardBean implements Serializable {
         return "Cuenta #" + (selectedAccountId != null ? selectedAccountId : "-");
     }
 
+    public Double getSelectedAccountRealCapital() {
+        if (selectedAccountId != null && userAccountsCombo != null) {
+            for (UserAccountDto acc : userAccountsCombo) {
+                if (acc.getIdCuenta() != null && acc.getIdCuenta().equals(selectedAccountId)) {
+                    return acc.getCapital() != null ? acc.getCapital() : 0.0;
+                }
+            }
+        }
+        return 0.0;
+    }
+
     public String getFormattedSelectedAccountCapital() {
-        Double cap = getSelectedAccountCapital();
+        Double cap = getSelectedAccountRealCapital();
         return String.format(java.util.Locale.US, "%,.2f", cap != null ? cap : 0.0);
     }
 
@@ -3449,6 +3468,10 @@ public class DashboardBean implements Serializable {
         public Boolean isUsarTsl() { return isUsarTSL(); }
         public void setUsarTsl(Boolean usarTsl) { setUsarTSL(usarTsl); }
 
+        private Boolean esperarCierreVela = false;
+        public Boolean getEsperarCierreVela() { return esperarCierreVela != null ? esperarCierreVela : false; }
+        public void setEsperarCierreVela(Boolean esperarCierreVela) { this.esperarCierreVela = esperarCierreVela; }
+
         private Double minConfidence = 75.0;
         private Double minRr = 1.2;
         private Double maxRr = 1.5;
@@ -4382,6 +4405,8 @@ public class DashboardBean implements Serializable {
                         dto.setHasCoverageB(n.path("hasCoverageB").asBoolean(false));
                         dto.setCoverageSizeA(n.path("coverageSizeA").asDouble(0.0));
                         dto.setCoverageSizeB(n.path("coverageSizeB").asDouble(0.0));
+                        dto.setCoverageMarginA(n.path("coverageMarginA").asDouble(0.0));
+                        dto.setCoverageMarginB(n.path("coverageMarginB").asDouble(0.0));
                         dto.setCoveragePnlA(n.path("coveragePnlA").asDouble(0.0));
                         dto.setCoveragePnlB(n.path("coveragePnlB").asDouble(0.0));
                         dto.setCoverageReturnPctA(n.path("coverageReturnPctA").asDouble(0.0));
@@ -7932,6 +7957,7 @@ public class DashboardBean implements Serializable {
     private String cartHoraInicio = "08:00";
     private String cartHoraFin = "16:00";
     private boolean cartUsarTSL = true;
+    private boolean cartEsperarCierreVela = false;
     private boolean cartSalirBreakeven = false;
     private String cartOptimalHoraInicio = "08:00";
     private String cartOptimalHoraFin = "16:00";
@@ -8191,6 +8217,15 @@ public class DashboardBean implements Serializable {
     public boolean isCartSalirBreakeven() { return cartSalirBreakeven; }
     public boolean getCartSalirBreakeven() { return cartSalirBreakeven; }
     public void setCartSalirBreakeven(boolean cartSalirBreakeven) { this.cartSalirBreakeven = cartSalirBreakeven; }
+    public boolean isCartEsperarCierreVela() { return cartEsperarCierreVela; }
+    public boolean getCartEsperarCierreVela() { return cartEsperarCierreVela; }
+    public void setCartEsperarCierreVela(boolean cartEsperarCierreVela) { this.cartEsperarCierreVela = cartEsperarCierreVela; }
+
+    public void onCartEsperarCierreVelaChange() {
+        log.info("▶ CART Esperar Cierre Vela cambiado a: {} para {} (Cuenta: {})", this.cartEsperarCierreVela, this.selectedCartPair, this.selectedAccountId);
+        actualizarCartBeTsl();
+        analyzeCartPair();
+    }
 
     public void onCartBreakEvenChange() {
         log.info("▶ CART BreakEven cambiado a: {} para {} (Cuenta: {})", this.cartSalirBreakeven, this.selectedCartPair, this.selectedAccountId);
@@ -8227,6 +8262,7 @@ public class DashboardBean implements Serializable {
             payload.put("symbol", this.selectedCartPair);
             payload.put("salirBreakeven", this.cartSalirBreakeven);
             payload.put("usarTSL", this.cartUsarTSL);
+            payload.put("esperarCierreVela", this.cartEsperarCierreVela);
 
             org.springframework.http.HttpEntity<java.util.Map<String, Object>> requestEntity = new org.springframework.http.HttpEntity<>(payload, headers);
             String url = backendUrl + "/api/v1/user-cart/update-be-tsl";
@@ -8481,6 +8517,7 @@ public class DashboardBean implements Serializable {
                         dto.setHoraInicio(item.path("horaInicio").asText("08:00"));
                         dto.setHoraFin(item.path("horaFin").asText("16:00"));
                         dto.setUsarTSL(item.path("usarTSL").asBoolean(true));
+                        dto.setEsperarCierreVela(item.path("esperarCierreVela").asBoolean(false));
                         dto.setSalirBreakeven(item.path("salirBreakeven").asBoolean(false));
                         dto.setOrigen(item.path("origen").asText("MANUAL"));
                         dto.setEstadoRecomendacion(item.path("estadoRecomendacion").asText("MANUAL"));
@@ -8534,6 +8571,7 @@ public class DashboardBean implements Serializable {
         this.cartHoraInicio = cartDto.getHoraInicio() != null ? cartDto.getHoraInicio() : "08:00";
         this.cartHoraFin = cartDto.getHoraFin() != null ? cartDto.getHoraFin() : "16:00";
         this.cartUsarTSL = cartDto.getUsarTSL() != null ? cartDto.getUsarTSL() : true;
+        this.cartEsperarCierreVela = cartDto.getEsperarCierreVela() != null ? cartDto.getEsperarCierreVela() : false;
         this.cartSalirBreakeven = cartDto.getSalirBreakeven() != null ? cartDto.getSalirBreakeven() : false;
         this.cartExistsInDb = true;
         this.cartHasActiveTradesInDb = Boolean.TRUE.equals(cartDto.getHasOpenTrades());
@@ -8587,6 +8625,7 @@ public class DashboardBean implements Serializable {
                     this.cartHoraInicio = node.path("horaInicio").asText("08:00");
                     this.cartHoraFin = node.path("horaFin").asText("16:00");
                     this.cartUsarTSL = node.path("usarTSL").asBoolean(true);
+                    this.cartEsperarCierreVela = node.path("esperarCierreVela").asBoolean(false);
                     this.cartHasActiveTradesInDb = node.path("hasOpenTrades").asBoolean(false);
                 } else {
                     this.cartExistsInDb = false;
@@ -8597,6 +8636,7 @@ public class DashboardBean implements Serializable {
                     this.cartHoraInicio = "08:00";
                     this.cartHoraFin = "16:00";
                     this.cartUsarTSL = true;
+                    this.cartEsperarCierreVela = false;
                     this.cartHasActiveTradesInDb = false;
                 }
             }
@@ -8614,7 +8654,7 @@ public class DashboardBean implements Serializable {
             }
             String encSym = java.net.URLEncoder.encode(this.selectedCartPair, "UTF-8");
             String url = String.format(java.util.Locale.US,
-                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&live_only=true%s",
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&esperarCierreVela=%b&live_only=true%s",
                     backendUrl,
                     encSym,
                     this.cartTimeframe != null ? this.cartTimeframe : "1min",
@@ -8624,6 +8664,7 @@ public class DashboardBean implements Serializable {
                     this.cartCarMultiplier != null ? this.cartCarMultiplier : 1.0,
                     this.cartUsarTSL,
                     this.cartSalirBreakeven,
+                    this.cartEsperarCierreVela,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
             java.util.concurrent.CompletableFuture<String> histFuture = java.util.concurrent.CompletableFuture.supplyAsync(
@@ -8653,7 +8694,7 @@ public class DashboardBean implements Serializable {
             String encHi = java.net.URLEncoder.encode(this.cartHoraInicio != null ? this.cartHoraInicio.trim() : "08:00", "UTF-8");
             String encHf = java.net.URLEncoder.encode(this.cartHoraFin != null ? this.cartHoraFin.trim() : "16:00", "UTF-8");
             String url = String.format(java.util.Locale.US,
-                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&filtroHorario=%b&horaInicio=%s&horaFin=%s%s",
+                    "%s/api/v1/cart/analysis/%s?timeframe=%s&days=%d&smaPeriod=%d&carWindow=%d&carMultiplier=%.2f&usarTSL=%b&salirBreakeven=%b&filtroHorario=%b&horaInicio=%s&horaFin=%s&esperarCierreVela=%b%s",
                     backendUrl,
                     encSym,
                     this.cartTimeframe != null ? this.cartTimeframe : "1min",
@@ -8666,6 +8707,7 @@ public class DashboardBean implements Serializable {
                     this.cartFiltroHorario,
                     encHi,
                     encHf,
+                    this.cartEsperarCierreVela,
                     this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : ""
             );
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
@@ -8809,6 +8851,7 @@ public class DashboardBean implements Serializable {
             payload.put("horaFin", this.cartHoraFin != null ? this.cartHoraFin : "16:00");
             payload.put("usarTSL", this.cartUsarTSL);
             payload.put("salirBreakeven", this.cartSalirBreakeven);
+            payload.put("esperarCierreVela", this.cartEsperarCierreVela);
 
             org.springframework.http.HttpEntity<java.util.Map<String, Object>> entity = new org.springframework.http.HttpEntity<>(payload, headers);
             restTemplate.postForEntity(backendUrl + "/api/v1/user-cart/guardar", entity, String.class);
@@ -9158,6 +9201,28 @@ public class DashboardBean implements Serializable {
                     totalRow.setSymbol("TOTAL");
                     totalRow.setDirection("");
                     totalRow.setStatus("");
+                    totalRow.setSize(totalRealSize);
+                    totalRow.setTradeCount(items.size());
+                    totalRow.setCommission(totalRealCommission);
+                    totalRow.setPnl(totalRealPnl);
+                    totalRow.setNetPnl(totalRealNetPnl);
+                    totalRow.setCycleNum(0);
+                    items.add(totalRow);
+                }
+
+                this.cartRealTradesList = items;
+            }
+        } catch (Exception e) {
+            log.warn("Error cargando movimientos reales de CART: {}", e.getMessage());
+        }
+    }
+
+    // =========================================================================
+    // ALIASES RIDER (Mapeo a estrategia RIDER para compatibilidad y semántica)
+    // =========================================================================
+    public void guardarRider() { guardarCart(); }
+    public void borrarRider() { borrarCart(); }
+    public void analyzeRiderPair() { analyzeCartPair(); }
     public void onRiderOperarToggle() { onCartOperarToggle(); }
     public void onRiderSymbolChange() { onCartSymbolChange(); }
     public void onSelectUserRider(UserRatioDto riderDto) { onSelectUserCart(riderDto); }
@@ -10693,6 +10758,211 @@ public class DashboardBean implements Serializable {
                             javax.faces.application.FacesMessage.SEVERITY_ERROR,
                             "Error del Sistema",
                             ex.getMessage()));
+        }
+    }
+
+    // =========================================================================
+    // --- ENTRADA POR COBERTURA (MODAL RATIO — 1 PATA EN CONTRA) ---
+    // =========================================================================
+    private String coberturaRatioSetup = "";
+    private String coberturaRatioNumerador = "";
+    private String coberturaRatioDenominador = "";
+    private Integer coberturaRatioId = null;
+    private String coberturaSelectedSymbol = "";
+    private List<String> coberturaPairOptions = new ArrayList<>();
+    private String coberturaMainDirection = "LARGO";
+    private String coberturaDirection = "CORTO";
+    private Double coberturaSuggestedUnits = 0.0;
+    private Double coberturaUnits = null;
+    private Double coberturaPrice = 0.0;
+    private Double coberturaNotional = 0.0;
+    private Double coberturaMarginUsed = 0.0;
+    private Double coberturaAccountEquity = 0.0;
+    private Double coberturaAvailableEquity = 0.0;
+    private Double coberturaCurrentMargin = 0.0;
+    private Double coberturaCurrentIndicator = 0.0;
+    private Double coberturaProjectedMargin = 0.0;
+    private Double coberturaProjectedIndicator = 0.0;
+    private Double coberturaMinMarginRequired = 200.0;
+    private boolean coberturaAllowed = false;
+    private String coberturaWarningMessage = null;
+
+    public String getCoberturaRatioSetup() { return coberturaRatioSetup; }
+    public String getCoberturaRatioNumerador() { return coberturaRatioNumerador; }
+    public String getCoberturaRatioDenominador() { return coberturaRatioDenominador; }
+    public Integer getCoberturaRatioId() { return coberturaRatioId; }
+    public String getCoberturaSelectedSymbol() { return coberturaSelectedSymbol; }
+    public void setCoberturaSelectedSymbol(String coberturaSelectedSymbol) { this.coberturaSelectedSymbol = coberturaSelectedSymbol; }
+    public List<String> getCoberturaPairOptions() { return coberturaPairOptions; }
+    public String getCoberturaMainDirection() { return coberturaMainDirection; }
+    public String getCoberturaDirection() { return coberturaDirection; }
+    public Double getCoberturaSuggestedUnits() { return coberturaSuggestedUnits != null ? coberturaSuggestedUnits : 0.0; }
+    public Double getCoberturaUnits() { return coberturaUnits; }
+    public void setCoberturaUnits(Double coberturaUnits) { this.coberturaUnits = coberturaUnits; }
+    public Double getCoberturaPrice() { return coberturaPrice != null ? coberturaPrice : 0.0; }
+    public Double getCoberturaNotional() { return coberturaNotional != null ? coberturaNotional : 0.0; }
+    public Double getCoberturaMarginUsed() { return coberturaMarginUsed != null ? coberturaMarginUsed : 0.0; }
+    public Double getCoberturaAccountEquity() { return coberturaAccountEquity != null ? coberturaAccountEquity : 0.0; }
+    public Double getCoberturaAvailableEquity() { return coberturaAvailableEquity != null ? coberturaAvailableEquity : 0.0; }
+    public Double getCoberturaCurrentMargin() { return coberturaCurrentMargin != null ? coberturaCurrentMargin : 0.0; }
+    public Double getCoberturaCurrentIndicator() { return coberturaCurrentIndicator != null ? coberturaCurrentIndicator : 0.0; }
+    public Double getCoberturaProjectedMargin() { return coberturaProjectedMargin != null ? coberturaProjectedMargin : 0.0; }
+    public Double getCoberturaProjectedIndicator() { return coberturaProjectedIndicator != null ? coberturaProjectedIndicator : 0.0; }
+    public Double getCoberturaMinMarginRequired() { return coberturaMinMarginRequired != null ? coberturaMinMarginRequired : 200.0; }
+    public boolean isCoberturaAllowed() { return coberturaAllowed; }
+    public String getCoberturaWarningMessage() { return coberturaWarningMessage; }
+    public boolean isCoberturaLargo() { return "LARGO".equalsIgnoreCase(coberturaDirection); }
+
+    public String getFormattedCoberturaSuggestedUnits() { return String.format(java.util.Locale.US, "%,.0f", getCoberturaSuggestedUnits()); }
+    public String getFormattedCoberturaNotional() { return String.format(java.util.Locale.US, "$%,.2f", getCoberturaNotional()); }
+    public String getFormattedCoberturaMarginUsed() { return String.format(java.util.Locale.US, "$%,.2f", getCoberturaMarginUsed()); }
+    public String getFormattedCoberturaAccountEquity() { return String.format(java.util.Locale.US, "$%,.2f", getCoberturaAccountEquity()); }
+    public String getFormattedCoberturaCurrentMargin() { return String.format(java.util.Locale.US, "$%,.2f", getCoberturaCurrentMargin()); }
+    public String getFormattedCoberturaProjectedMargin() { return String.format(java.util.Locale.US, "$%,.2f", getCoberturaProjectedMargin()); }
+    public String getFormattedCoberturaCurrentIndicator() {
+        double v = getCoberturaCurrentIndicator();
+        return v >= 9999.0 ? "∞" : String.format(java.util.Locale.US, "%,.1f%%", v);
+    }
+    public String getFormattedCoberturaProjectedIndicator() {
+        double v = getCoberturaProjectedIndicator();
+        return v >= 9999.0 ? "∞" : String.format(java.util.Locale.US, "%,.1f%%", v);
+    }
+
+    public void abrirEntradaCoberturaRatio() {
+        ActiveCycleSummaryDto acs = getActiveCycleSummary();
+        String num = (acs != null && acs.isHasActiveCycle() && acs.getPairA() != null && !acs.getPairA().isEmpty())
+                ? acs.getPairA() : this.selectedPair;
+        String den = (acs != null && acs.isHasActiveCycle() && acs.getPairB() != null && !acs.getPairB().isEmpty())
+                ? acs.getPairB() : this.selectedPair2;
+        this.coberturaRatioNumerador = num != null ? num : "";
+        this.coberturaRatioDenominador = den != null ? den : "";
+        this.coberturaRatioSetup = this.coberturaRatioNumerador + " - " + this.coberturaRatioDenominador;
+        this.coberturaRatioId = this.currentRatioId;
+        this.coberturaPairOptions = new ArrayList<>();
+        if (!this.coberturaRatioNumerador.isEmpty()) this.coberturaPairOptions.add(this.coberturaRatioNumerador);
+        if (!this.coberturaRatioDenominador.isEmpty() && !this.coberturaRatioDenominador.equals(this.coberturaRatioNumerador)) {
+            this.coberturaPairOptions.add(this.coberturaRatioDenominador);
+        }
+        this.coberturaSelectedSymbol = !this.coberturaPairOptions.isEmpty() ? this.coberturaPairOptions.get(0) : "";
+        this.coberturaUnits = null;
+        previewEntradaCoberturaRatio();
+    }
+
+    public void onCoberturaPairChange() {
+        this.coberturaUnits = null;
+        previewEntradaCoberturaRatio();
+    }
+
+    public void onCoberturaUnitsChange() {
+        previewEntradaCoberturaRatio();
+    }
+
+    public void previewEntradaCoberturaRatio() {
+        try {
+            Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idCuenta", accId);
+            payload.put("numerador", this.coberturaRatioNumerador);
+            payload.put("denominador", this.coberturaRatioDenominador);
+            payload.put("symbol", this.coberturaSelectedSymbol);
+            if (this.coberturaUnits != null && this.coberturaUnits > 0) {
+                payload.put("units", this.coberturaUnits);
+            }
+
+            String url = backendUrl + "/api/v1/trades/preview-manual-coverage";
+            org.springframework.http.HttpEntity<java.util.Map<String, Object>> reqEntity = new org.springframework.http.HttpEntity<>(payload, headers);
+            org.springframework.http.ResponseEntity<String> resp = restTemplate.postForEntity(url, reqEntity, String.class);
+
+            if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
+                JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+                this.coberturaMainDirection = root.path("mainDirection").asText("LARGO");
+                this.coberturaDirection = root.path("coverageDirection").asText("CORTO");
+                this.coberturaSuggestedUnits = root.path("suggestedUnits").asDouble(0.0);
+                if (this.coberturaUnits == null || this.coberturaUnits <= 0) {
+                    this.coberturaUnits = root.path("effectiveUnits").asDouble(this.coberturaSuggestedUnits);
+                }
+                this.coberturaPrice = root.path("price").asDouble(0.0);
+                this.coberturaNotional = root.path("notional").asDouble(0.0);
+                this.coberturaMarginUsed = root.path("marginUsed").asDouble(0.0);
+                this.coberturaAccountEquity = root.path("accountEquity").asDouble(0.0);
+                this.coberturaAvailableEquity = root.path("availableEquity").asDouble(0.0);
+                this.coberturaCurrentMargin = root.path("currentMargin").asDouble(0.0);
+                this.coberturaCurrentIndicator = root.path("currentMarginIndicator").asDouble(0.0);
+                this.coberturaProjectedMargin = root.path("projectedMargin").asDouble(0.0);
+                this.coberturaProjectedIndicator = root.path("projectedMarginIndicator").asDouble(0.0);
+                this.coberturaMinMarginRequired = root.path("minMarginRequired").asDouble(200.0);
+                this.coberturaAllowed = root.path("isAllowed").asBoolean(false);
+                this.coberturaWarningMessage = root.hasNonNull("warningMessage") ? root.path("warningMessage").asText() : null;
+            }
+        } catch (Exception ex) {
+            log.error("Error en previewEntradaCoberturaRatio: {}", ex.getMessage(), ex);
+            this.coberturaAllowed = false;
+            this.coberturaWarningMessage = "Error al evaluar margen de cobertura: " + ex.getMessage();
+        }
+    }
+
+    public void ejecutarEntradaCoberturaRatio() {
+        if (isReadOnly()) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_WARN,
+                            "Modo Solo Lectura", "No tienes permiso para ejecutar coberturas."));
+            return;
+        }
+        previewEntradaCoberturaRatio();
+        if (!this.coberturaAllowed) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Cobertura Bloqueada",
+                            this.coberturaWarningMessage != null ? this.coberturaWarningMessage : "La cobertura sobrepasa el Indicador de Margen permitido."));
+            return;
+        }
+        try {
+            Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
+            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idCuenta", accId);
+            payload.put("numerador", this.coberturaRatioNumerador);
+            payload.put("denominador", this.coberturaRatioDenominador);
+            payload.put("symbol", this.coberturaSelectedSymbol);
+            payload.put("units", this.coberturaUnits);
+            payload.put("timeframe", this.timeframe != null ? this.timeframe : "1h");
+
+            String url = backendUrl + "/api/v1/trades/open-manual-coverage";
+            org.springframework.http.HttpEntity<java.util.Map<String, Object>> reqEntity = new org.springframework.http.HttpEntity<>(payload, headers);
+            org.springframework.http.ResponseEntity<String> resp = restTemplate.postForEntity(url, reqEntity, String.class);
+
+            if (resp.getStatusCode().is2xxSuccessful()) {
+                javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                        new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                                "Cobertura Ejecutada",
+                                "Se abrió la cobertura " + this.coberturaDirection + " de " + this.coberturaSelectedSymbol
+                                        + " (" + String.format(java.util.Locale.US, "%,.0f", this.coberturaUnits) + " uds)."));
+                org.primefaces.PrimeFaces.current().executeScript("PF('entradaCoberturaRatioDlg').hide();");
+                loadAllActiveCycles();
+                fetchUserRatioDetails();
+                analyzePair();
+            }
+        } catch (org.springframework.web.client.HttpStatusCodeException httpEx) {
+            String errDetail = httpEx.getResponseBodyAsString();
+            try {
+                JsonNode errNode = SHARED_MAPPER.readTree(errDetail);
+                if (errNode.has("detail")) errDetail = errNode.path("detail").asText();
+            } catch (Exception ignore) {}
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Cobertura Rechazada", errDetail));
+        } catch (Exception ex) {
+            log.error("Excepción al ejecutar cobertura manual: {}", ex.getMessage(), ex);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error del Sistema", ex.getMessage()));
         }
     }
 

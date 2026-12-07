@@ -207,10 +207,14 @@
 
         .app-sidebar.collapsed {
             width: 0 !important;
+            min-width: 0 !important;
+            max-width: 0 !important;
             padding-left: 0 !important;
             padding-right: 0 !important;
             border-right-color: transparent !important;
             overflow: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
         }
 
         /* Logo como toggle del sidebar */
@@ -1282,7 +1286,7 @@
         <!-- CUERPO PRINCIPAL (SIDEBAR + CONTENT) -->
         <div class="app-body">
             <!-- BARRA LATERAL (MENÚ DINÁMICO POR ROL) -->
-            <aside class="app-sidebar">
+            <aside class="app-sidebar collapsed">
                 <div class="sidebar-header">Navegación</div>
                 <nav class="menu-list">
                     <ui:repeat value="#{securityBean.menuTree}" var="menu">
@@ -1770,6 +1774,20 @@
                     group.classList.toggle('open');
                 }
             };
+
+            // ── Click fuera del sidebar (en el contenido principal): cerrar sidebar automáticamente ───
+            var appContent = document.querySelector(".app-content");
+            if (appContent) {
+                appContent.addEventListener("click", function() {
+                    if (sidebar && !sidebar.classList.contains("collapsed")) {
+                        sidebar.classList.add("collapsed");
+                        localStorage.removeItem("sidebarOpen");
+                        var lbl = localStorage.getItem("activeMenuLabel");
+                        var ico = localStorage.getItem("activeMenuIcon");
+                        if (lbl) showActiveModule(lbl, ico);
+                    }
+                });
+            }
 
             // ── Click en item de menú: cerrar sidebar + guardar módulo elegido ───
             document.querySelectorAll("a.menu-item").forEach(function(item) {

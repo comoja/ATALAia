@@ -117,7 +117,7 @@ def fetchActiveUserRatios(dbSession) -> List[Dict[str, Any]]:
               OR EXISTS (
                   SELECT 1 FROM trades t 
                   WHERE t.idCuenta = ur.idCuenta 
-                    AND (t.setup = CONCAT(ur.numerador, ' - ', ur.denominador) OR t.setup = CONCAT(ur.denominador, ' - ', ur.numerador))
+                    AND (TRIM(REPLACE(t.setup, ' Cobertura', '')) = CONCAT(ur.numerador, ' - ', ur.denominador) OR TRIM(REPLACE(t.setup, ' Cobertura', '')) = CONCAT(ur.denominador, ' - ', ur.numerador))
                     AND t.status = 'OPEN'
               )
           )
@@ -621,10 +621,10 @@ def checkActiveOpenTrades(dbSession, idCuenta: int, setupName: str) -> List[Dict
     asegurando ticketId y strategy para la correcta gestión y cierre total en bróker y BD.
     """
     sqlQuery = text("""
-        SELECT idTrade, symbol, direction, size, entryPrice, margin_used, candleTime, openTime, ticketId, strategy
+        SELECT idTrade, symbol, direction, size, entryPrice, margin_used, candleTime, openTime, ticketId, strategy, setup
         FROM trades
         WHERE idCuenta = :idc
-          AND setup = :stp
+          AND TRIM(REPLACE(setup, ' Cobertura', '')) = :stp
           AND status = 'OPEN'
           AND strategy IN ('RATIO', 'COBERTURA', 'COBERTURA INICIAL')
         ORDER BY idTrade ASC
@@ -642,7 +642,8 @@ def checkActiveOpenTrades(dbSession, idCuenta: int, setupName: str) -> List[Dict
             "candleTime": r[6],
             "openTime": r[7],
             "ticketId": str(r[8]) if r[8] else None,
-            "strategy": str(r[9]) if len(r) > 9 and r[9] else "RATIO"
+            "strategy": str(r[9]) if len(r) > 9 and r[9] else "RATIO",
+            "setup": str(r[10]) if len(r) > 10 and r[10] else setupName
         })
     return openTrades
 
@@ -2353,7 +2354,16 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
     maxHoursAllowed = maxAllowedCycles * dias
 
     if dbOpenTrades:
-        regularTrades = [t for t in dbOpenTrades if str(t.get("strategy") or "").upper() not in ["COBERTURA", "COBERTURA INICIAL"]]
+        manualCoverageTrades = [
+            t for t in dbOpenTrades
+            if str(t.get("strategy") or "").upper() == "RATIO"
+            and str(t.get("setup") or "").strip().lower().endswith(" cobertura")
+        ]
+        regularTrades = [
+            t for t in dbOpenTrades
+            if str(t.get("strategy") or "").upper() not in ["COBERTURA", "COBERTURA INICIAL"]
+            and not str(t.get("setup") or "").strip().lower().endswith(" cobertura")
+        ]
         coverageTrades = [t for t in dbOpenTrades if str(t.get("strategy") or "").upper() == "COBERTURA"]
         coberturaInicialTrades = [t for t in dbOpenTrades if str(t.get("strategy") or "").upper() == "COBERTURA INICIAL"]
 
@@ -2526,6 +2536,52 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
                     dbSession.execute(text("UPDATE user_ratios SET operar = 0 WHERE id = :rid"), {"rid": ratioRecord["id"]})
                     dbSession.commit()
                 return
+
+        # 3.1.5 GESTIÓN DE COBERTURAS MANUALES (CIERRE AUTOMÁTICO CUANDO PnL DE LA COBERTURA LLEGA A $0.00)
+        if manualCoverageTrades and (idCuenta != 3):
+            for mcTrade in list(manualCoverageTrades):
+                mcSym = mcTrade.get("symbol")
+                mcDir = str(mcTrade.get("direction") or "LARGO").upper()
+                mcEntry = float(mcTrade.get("entryPrice", 0.0))
+                mcSize = float(mcTrade.get("size", 0.0))
+                mcSymData = symDataA if mcSym == numerador else symDataB
+                mcCurPx = latestPriceA if mcSym == numerador else latestPriceB
+                mcPip = mcSymData.get("pip", 0.0001)
+
+                mcPnl, _, _, _ = calculate_unrealized_pnl(
+                    symbol=mcSym,
+                    direction=mcDir,
+                    entry_price=mcEntry,
+                    current_price=mcCurPx,
+                    size=mcSize,
+                    pip_size=mcPip
+                )
+                mcStateKey = f"{idCuenta}_{setupName}_{mcTrade.get('idTrade')}_MANUAL_COB"
+                mcState = loadCoverageState(mcStateKey)
+                prevPeakPnl = float(mcState.get("peakPnl", 0.0))
+                peakPnl = max(prevPeakPnl, mcPnl)
+                mcState["peakPnl"] = peakPnl
+                saveCoverageState(mcStateKey, mcState)
+
+                if peakPnl > 0.0 and mcPnl <= 0.0:
+                    mcCloseReason = f"CIERRE AUTOMÁTICO COBERTURA MANUAL: PnL llegó a $0.00 (Pico: ${peakPnl:+.2f}, Actual: ${mcPnl:+.2f})"
+                    logger.info(f"🎯 [{accHeader}] {mcCloseReason} en {mcSym} (#{mcTrade.get('idTrade')})")
+                    closeSuccess = closeSingleCoverageTrade(
+                        dbSession=dbSession,
+                        idCuenta=idCuenta,
+                        setupName=setupName,
+                        coverageTrade=mcTrade,
+                        latestPrice=mcCurPx,
+                        symData=mcSymData,
+                        accountData=accountData,
+                        closeReason=mcCloseReason
+                    )
+                    if closeSuccess:
+                        mcState["peakPnl"] = 0.0
+                        saveCoverageState(mcStateKey, mcState)
+                        accountData = fetchAccountData(dbSession, idCuenta)
+                        manualCoverageTrades = [t for t in manualCoverageTrades if t.get("idTrade") != mcTrade.get("idTrade")]
+                        dbOpenTrades = [t for t in dbOpenTrades if t.get("idTrade") != mcTrade.get("idTrade")]
 
         # 3.2 GESTIÓN DE COBERTURAS POR PRECIO (+1% ENTRADA / TRAILING STOP LOSS 2/3 NATR)
         # REGLA ESTRICTA: Cuenta #3 (Raúl Colin) completamente excluida y protegida.

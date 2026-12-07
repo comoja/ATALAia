@@ -463,6 +463,25 @@
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+                                        <div style="display: flex; align-items: center; gap: 6px;">
+                                            <i class="pi pi-clock" style="color: #0284c7; font-size: 1.05rem;"></i>
+                                            <div>
+                                                <div style="font-weight: 800; font-size: 0.92rem; color: #1e293b;">
+                                                    Esperar Cierre de Vela (CAR)
+                                                </div>
+                                                <div style="font-size: 0.75rem; color: #64748b; line-height: 1.2;">
+                                                    Solo verifica apertura/cierre por CAR al terminar la temporalidad (TSL y Break-Even siguen protegiendo en vivo).
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <p:selectBooleanCheckbox id="cartEsperarCierreVelaSwitch"
+                                            value="#{dashboardBean.cartEsperarCierreVela}" disabled="#{dashboardBean.readOnly}">
+                                            <p:ajax listener="#{dashboardBean.onCartEsperarCierreVelaChange}" process="@this"
+                                                update=":aetherForm"
+                                                oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
+                                        </p:selectBooleanCheckbox>
+                                    </div>
                                 </div>
 
                                 <!-- Regla Institucional RIDER (Oculta) -->
@@ -2209,9 +2228,28 @@
                             hasActivePosition = true;
                         }
 
-                        // Priorizar el precio real ejecutado (entryPx/exitPx) para los marcadores exactos en la gráfica
-                        var chartEntryPx = (entryPx !== null && !isNaN(entryPx) && entryPx > 0) ? Number(entryPx) : ((candleEntry && candleEntry.y !== null && candleEntry.y !== undefined) ? Number(candleEntry.y) : null);
-                        var chartExitPx = (exitPx !== null && !isNaN(exitPx) && exitPx > 0) ? Number(exitPx) : ((candleExit && candleExit.y !== null && candleExit.y !== undefined) ? Number(candleExit.y) : null);
+                        // Priorizar el precio real ejecutado (entryPx/exitPx), alineando escala si difiere por broker (ej. Excent 83.35 vs FOREX.com 8335.0 en XTI/USD)
+                        function alignPriceToChartScale(pxVal, refCandle) {
+                            if (pxVal === null || isNaN(pxVal) || pxVal <= 0) {
+                                return (refCandle && refCandle.y !== null && refCandle.y !== undefined) ? Number(refCandle.y) : null;
+                            }
+                            var p = Number(pxVal);
+                            if (refCandle && refCandle.y !== null && refCandle.y !== undefined && Number(refCandle.y) > 0) {
+                                var refY = Number(refCandle.y);
+                                var ratio = refY / p;
+                                if (ratio > 5.0 || ratio < 0.2) {
+                                    var pow10 = Math.pow(10, Math.round(Math.log10(ratio)));
+                                    var scaled = p * pow10;
+                                    if (scaled > 0 && (refY / scaled) >= 0.5 && (refY / scaled) <= 2.0) {
+                                        return scaled;
+                                    }
+                                    return refY;
+                                }
+                            }
+                            return p;
+                        }
+                        var chartEntryPx = alignPriceToChartScale(entryPx, candleEntry);
+                        var chartExitPx = alignPriceToChartScale(exitPx, candleExit);
 
                         if (entryTs && (minHistTs === null || entryTs >= minHistTs)) {
                             // LÍNEA VERTICAL PUNTEADA DE ENTRADA (SÓLO PARA ENTRADA VIGENTE)

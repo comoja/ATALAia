@@ -209,6 +209,7 @@ class UserCart(Base):
     umbralDiferencia = Column(Float, default=0.2)
     salirBreakeven = Column(Boolean, default=False)
     usarTSL = Column(Boolean, default=True)
+    esperarCierreVela = Column(Boolean, default=False)
     tipoEntrada = Column(String(20), default="Selectiva")
     accionCierre = Column(String(20), default="Continua")
     borrado = Column(Boolean, default=False, nullable=False)

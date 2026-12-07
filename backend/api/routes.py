@@ -451,7 +451,7 @@ async def saveUserRatio(payload: UserRatioCreate, db: Session = Depends(get_db))
         cnt = db.execute(text("""
             SELECT COUNT(*) FROM trades 
             WHERE idCuenta = :idc 
-              AND (setup = :s1 OR setup = :s2)
+              AND TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2)
               AND status = 'OPEN'
         """), {"idc": cuentaId, "s1": s1, "s2": s2}).scalar()
         has_open_trades = bool(cnt and cnt > 0)
@@ -650,7 +650,7 @@ def findUserRatio(idUsuario: Optional[int] = None, numerador: str = "", denomina
         cnt = db.execute(text("""
             SELECT COUNT(*) FROM trades 
             WHERE idCuenta = :idc 
-              AND (setup = :s1 OR setup = :s2)
+              AND TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2)
               AND status = 'OPEN'
         """), {"idc": ratio.idCuenta, "s1": s1, "s2": s2}).scalar()
         if cnt and cnt > 0:
@@ -734,7 +734,7 @@ def deleteUserRatio(payload: UserRatioDelete, db: Session = Depends(get_db)):
             open_cnt = db.execute(text("""
                 SELECT COUNT(*) FROM trades 
                 WHERE idCuenta = :idc 
-                  AND (setup = :s1 OR setup = :s2 OR setup = :s3 OR setup = :s4)
+                  AND TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2, :s3, :s4)
                   AND status = 'OPEN'
             """), {"idc": targetAccount, "s1": s1, "s2": s2, "s3": s3, "s4": s4}).scalar()
             if open_cnt and open_cnt > 0:
@@ -747,7 +747,7 @@ def deleteUserRatio(payload: UserRatioDelete, db: Session = Depends(get_db)):
             total_trades = db.execute(text("""
                 SELECT COUNT(*) FROM trades 
                 WHERE idCuenta = :idc 
-                  AND (setup = :s1 OR setup = :s2 OR setup = :s3 OR setup = :s4)
+                  AND TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2, :s3, :s4)
             """), {"idc": targetAccount, "s1": s1, "s2": s2, "s3": s3, "s4": s4}).scalar() or 0
         else:
             total_trades = 0
@@ -780,6 +780,19 @@ def deleteUserRatio(payload: UserRatioDelete, db: Session = Depends(get_db)):
         logger.error(f"Error al borrar user_ratio: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
+def _normalize_ratio_setup(setup_str: Optional[str]) -> str:
+    s = str(setup_str or "").strip()
+    if s.lower().endswith(" cobertura"):
+        s = s[:-10].strip()
+    return s
+
+
+def _is_coverage_trade(strategy_str: Optional[str], setup_str: Optional[str]) -> bool:
+    st = str(strategy_str or "").upper()
+    sp = str(setup_str or "").strip().lower()
+    return ("COBERTURA" in st) or sp.endswith(" cobertura")
+
+
 @router.get("/trades/active-summary/{idCuenta}")
 def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
     """
@@ -806,7 +819,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
 
     by_setup = {}
     for r in rows:
-        setup = r.setup or "RATIO"
+        setup = _normalize_ratio_setup(r.setup or "RATIO")
         if setup not in by_setup:
             by_setup[setup] = []
         by_setup[setup].append(r)
@@ -911,16 +924,16 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
 
             tot_margin += margin
             
-            is_coverage = 'COBERTURA' in str(t.strategy or '').upper()
+            is_coverage = _is_coverage_trade(t.strategy, t.setup)
 
             if sym == pairA:
-                tot_marginA += margin
                 if not is_coverage:
+                    tot_marginA += margin
                     pnlA += item_pnl_usd
                     pipsTotalA += pips
             elif sym == pairB:
-                tot_marginB += margin
                 if not is_coverage:
+                    tot_marginB += margin
                     pnlB += item_pnl_usd
                     pipsTotalB += pips
                 
@@ -932,6 +945,8 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
             trade_items.append({
                 "idTrade": t.idTrade,
                 "strategy": str(t.strategy or "RATIO"),
+                "setup": str(t.setup or setup),
+                "isCobertura": is_coverage,
                 "symbol": sym,
                 "direction": "LONG" if is_long else "SHORT",
                 "size": size,
@@ -951,8 +966,8 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
             curB = lastLivePriceB
 
         # Excluir coberturas del cálculo de tamaño, precio promedio ponderado y dirección de la canasta principal
-        main_trades_A = [t for t in t_list if t.symbol == pairA and 'COBERTURA' not in str(t.strategy or '').upper()]
-        main_trades_B = [t for t in t_list if t.symbol == pairB and 'COBERTURA' not in str(t.strategy or '').upper()]
+        main_trades_A = [t for t in t_list if t.symbol == pairA and not _is_coverage_trade(t.strategy, t.setup)]
+        main_trades_B = [t for t in t_list if t.symbol == pairB and not _is_coverage_trade(t.strategy, t.setup)]
 
         totSizeA = sum(float(t.size or 0) for t in main_trades_A)
         weightedSumA = sum(float(t.entryPrice or 0) * float(t.size or 0) for t in main_trades_A)
@@ -975,7 +990,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
         # Cada evento agrupa los pares (Par A y Par B) ejecutados en esa fecha-hora o vela específica
         entry_event_groups = []
         for t in t_list:
-            if str(getattr(t, "strategy", "") or "").upper() in ["COBERTURA", "COBERTURA INICIAL"]:
+            if _is_coverage_trade(t.strategy, t.setup):
                 continue
             t_ot = getattr(t, "openTime", None)
             t_ct = getattr(t, "candleTime", None)
@@ -1050,8 +1065,8 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
                 "tradeCount": len(group_trades)
             })
 
-        cob_trades_A = [t for t in t_list if "COBERTURA" in str(t.strategy or "").upper() and t.symbol == pairA]
-        cob_trades_B = [t for t in t_list if "COBERTURA" in str(t.strategy or "").upper() and t.symbol == pairB]
+        cob_trades_A = [t for t in t_list if _is_coverage_trade(t.strategy, t.setup) and t.symbol == pairA]
+        cob_trades_B = [t for t in t_list if _is_coverage_trade(t.strategy, t.setup) and t.symbol == pairB]
         
         hasCoverageA = len(cob_trades_A) > 0
         hasCoverageB = len(cob_trades_B) > 0
@@ -1070,22 +1085,28 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
         cobTypeB = ""
         
         for t in cob_trades_A:
-            cPnl, _, _, _ = calculate_unrealized_pnl(symbol=pairA, direction=str(t.direction), entry_price=float(t.entryPrice or 0), current_price=curA, size=float(t.size or 0), pip_size=pipA)
+            c_px_a, _, c_pip_a = sym_cache.get((pairA, str(t.direction).upper()), (curA, qcA, pipA))
+            cPnl, _, _, _ = calculate_unrealized_pnl(symbol=pairA, direction=str(t.direction), entry_price=float(t.entryPrice or 0), current_price=c_px_a, size=float(t.size or 0), pip_size=c_pip_a)
             cobPnlA += cPnl
             cobDirA = "BUY" if ("LARG" in str(t.direction).upper() or "BUY" in str(t.direction).upper()) else "SELL"
             stratU = str(t.strategy or "").upper()
             if "INICIAL" in stratU:
                 cobTypeA = "INICIAL"
+            elif str(t.setup or "").strip().lower().endswith(" cobertura"):
+                cobTypeA = "MANUAL"
             elif not cobTypeA:
                 cobTypeA = "PROTECCION"
             
         for t in cob_trades_B:
-            cPnl, _, _, _ = calculate_unrealized_pnl(symbol=pairB, direction=str(t.direction), entry_price=float(t.entryPrice or 0), current_price=curB, size=float(t.size or 0), pip_size=pipB)
+            c_px_b, _, c_pip_b = sym_cache.get((pairB, str(t.direction).upper()), (curB, qcB, pipB))
+            cPnl, _, _, _ = calculate_unrealized_pnl(symbol=pairB, direction=str(t.direction), entry_price=float(t.entryPrice or 0), current_price=c_px_b, size=float(t.size or 0), pip_size=c_pip_b)
             cobPnlB += cPnl
             cobDirB = "BUY" if ("LARG" in str(t.direction).upper() or "BUY" in str(t.direction).upper()) else "SELL"
             stratU = str(t.strategy or "").upper()
             if "INICIAL" in stratU:
                 cobTypeB = "INICIAL"
+            elif str(t.setup or "").strip().lower().endswith(" cobertura"):
+                cobTypeB = "MANUAL"
             elif not cobTypeB:
                 cobTypeB = "PROTECCION"
             
@@ -1093,8 +1114,8 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
         cobReturnPctB = (cobPnlB / cobMarginB * 100.0) if cobMarginB > 0 else 0.0
 
         ENABLE_COBERTURAS = True
-        last_trades_A = [t for t in t_list if "COBERTURA" not in str(t.strategy or "").upper() and t.symbol == pairA]
-        last_trades_B = [t for t in t_list if "COBERTURA" not in str(t.strategy or "").upper() and t.symbol == pairB]
+        last_trades_A = [t for t in t_list if not _is_coverage_trade(t.strategy, t.setup) and t.symbol == pairA]
+        last_trades_B = [t for t in t_list if not _is_coverage_trade(t.strategy, t.setup) and t.symbol == pairB]
         
         lastEntryA = float(last_trades_A[-1].entryPrice or 0.0) if last_trades_A else 0.0
         lastEntryB = float(last_trades_B[-1].entryPrice or 0.0) if last_trades_B else 0.0
@@ -1138,6 +1159,8 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
             "hasCoverageB": hasCoverageB,
             "coverageSizeA": cobSizeA,
             "coverageSizeB": cobSizeB,
+            "coverageMarginA": round(cobMarginA, 2),
+            "coverageMarginB": round(cobMarginB, 2),
             "coveragePnlA": round(cobPnlA, 2),
             "coveragePnlB": round(cobPnlB, 2),
             "coverageReturnPctA": round(cobReturnPctA, 2),
@@ -1398,7 +1421,7 @@ def getRatioHechos(idCuenta: int, setup: str = Query(...), db: Session = Depends
     from urllib.parse import unquote
     from sqlalchemy import text
 
-    setup_decoded = unquote(setup).strip()
+    setup_decoded = _normalize_ratio_setup(unquote(setup).strip())
     parts = [p.strip() for p in setup_decoded.split("-") if p.strip()]
     if len(parts) < 2:
         return {"summary": {}, "hechos": []}
@@ -1418,9 +1441,8 @@ def getRatioHechos(idCuenta: int, setup: str = Query(...), db: Session = Depends
         FROM trades
         WHERE idCuenta = :idc 
           AND (
-            setup = :sAB OR setup = :sBA 
-            OR REPLACE(setup, ' ', '') = :cleanAB
-            OR REPLACE(setup, ' ', '') = :cleanBA
+            TRIM(REPLACE(setup, ' Cobertura', '')) IN (:sAB, :sBA)
+            OR REPLACE(TRIM(REPLACE(setup, ' Cobertura', '')), ' ', '') IN (:cleanAB, :cleanBA)
           )
         ORDER BY symbol ASC, COALESCE(openTime, candleTime) ASC, idTrade ASC
     """)
@@ -1725,11 +1747,20 @@ def getCuentaDetalle(idCuenta: int, db: Session = Depends(get_db)):
     uname = uc[1] if uc else None
     unom = (f"{uc[2] or ''} {uc[3] or ''}".strip() or uname) if uc and uc[1] else "Sin Asignar"
 
+    open_mgn = float(db.execute(text("""
+        SELECT COALESCE(SUM(COALESCE(margin_used, 0)), 0)
+        FROM trades WHERE idCuenta = :idc AND status = 'OPEN'
+    """), {"idc": idCuenta}).scalar() or 0.0)
+    cap_libre = float(cuenta.Capital or 0.0)
+    cap_total = round(cap_libre + open_mgn, 2)
+
     return {
         "idCuenta": cuenta.idCuenta,
         "nombre": cuenta.Nombre,
-        "correo": getattr(cuenta, "correo", "") or "", 
-        "capital": float(cuenta.Capital or 0.0),
+        "correo": getattr(cuenta, "correo", "") or "",
+        "capital": cap_total,
+        "capitalLibre": round(cap_libre, 2),
+        "margenAbierto": round(open_mgn, 2),
         "activo": bool(cuenta.Activo),
         "ganancia": float(cuenta.ganancia or 0.0),
         "riesgoPorOperacion": float(cuenta.riesgoPorOperacion or 3.0),
@@ -1871,14 +1902,31 @@ def getUsuarioCuentas(idUsuario: int, db: Session = Depends(get_db)):
         .filter(UsuarioCuenta.idUsuario == idUsuario)
         .all()
     )
+    acc_ids = [c.idCuenta for _, c in relaciones]
+    open_margin_map = {}
+    if acc_ids:
+        try:
+            m_rows = db.execute(text("""
+                SELECT idCuenta, COALESCE(SUM(COALESCE(margin_used, 0)), 0) as open_mgn
+                FROM trades
+                WHERE idCuenta IN :accs AND status = 'OPEN'
+                GROUP BY idCuenta
+            """), {"accs": tuple(acc_ids)}).fetchall()
+            for mr in m_rows:
+                open_margin_map[int(mr[0])] = float(mr[1] or 0.0)
+        except Exception as e:
+            logger.warning(f"Error sumando margen abierto para usuario-cuentas {idUsuario}: {e}")
+
     return [
         {
             "idUsuarioCuenta": uc.idUsuarioCuenta,
             "idUsuario": uc.idUsuario,
             "idCuenta": c.idCuenta,
             "nombreCuenta": c.Nombre,
-            "correo": getattr(c, "correo", "") or "", 
-            "capital": float(c.Capital or 0.0),
+            "correo": getattr(c, "correo", "") or "",
+            "capital": round(float(c.Capital or 0.0) + open_margin_map.get(c.idCuenta, 0.0), 2),
+            "capitalLibre": round(float(c.Capital or 0.0), 2),
+            "margenAbierto": round(open_margin_map.get(c.idCuenta, 0.0), 2),
             "comision": float(getattr(c, "comision", 0.0) or 0.0),
             "activo": bool(uc.activo and c.Activo),
             "concentradora": bool(getattr(c, "Concentradora", False) or False),
@@ -1999,7 +2047,7 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
                        SUM(cyc.cycle_pnl) as net_pnl,
                        SUM(cyc.cycle_margin) as total_margin
                 FROM (
-                    SELECT idCuenta, setup,
+                    SELECT idCuenta, TRIM(REPLACE(setup, ' Cobertura', '')) as setup,
                            DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i') as close_bucket,
                            SUM(COALESCE(pnl, 0) - COALESCE(commission, 0)) as cycle_pnl,
                            SUM(COALESCE(margin_used, 0)) as cycle_margin
@@ -2008,7 +2056,7 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
                       AND status = 'CLOSED'
                       AND strategy IN ('RATIO', 'COBERTURA', 'COBERTURA INICIAL')
                       AND closeTime >= :wk_start
-                    GROUP BY idCuenta, setup, DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i')
+                    GROUP BY idCuenta, TRIM(REPLACE(setup, ' Cobertura', '')), DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i')
                 ) cyc
                 GROUP BY cyc.idCuenta, cyc.setup
             """), {"accs": tuple(target_accounts), "wk_start": start_week_str}).fetchall()
@@ -5228,6 +5276,229 @@ def open_manual_rider(
     }
 
 
+class RatioCoberturaPreviewRequest(BaseModel):
+    idCuenta: int
+    numerador: str
+    denominador: str
+    symbol: str
+    units: Optional[float] = None
+
+
+class RatioCoberturaOpenRequest(BaseModel):
+    idCuenta: int
+    numerador: str
+    denominador: str
+    symbol: str
+    units: float
+    timeframe: Optional[str] = "1h"
+
+
+@router.post("/trades/preview-manual-coverage")
+def preview_manual_coverage(
+    req: RatioCoberturaPreviewRequest,
+    db: Session = Depends(get_db)
+):
+    from backend.core.pnl_calculator import calculate_margin
+    from backend.services.trade_executor import check_account_margin_health
+
+    s1 = f"{req.numerador} - {req.denominador}"
+    s2 = f"{req.denominador} - {req.numerador}"
+    cleanSym = req.symbol.replace("/", "").upper()
+
+    mainRows = db.execute(text("""
+        SELECT idTrade, setup, direction, size
+        FROM trades
+        WHERE idCuenta = :idc
+          AND status = 'OPEN'
+          AND strategy = 'RATIO'
+          AND LOWER(TRIM(setup)) NOT LIKE '% cobertura'
+          AND TRIM(setup) IN (:s1, :s2)
+          AND UPPER(REPLACE(symbol, '/', '')) = :cleanSym
+        ORDER BY idTrade ASC
+    """), {"idc": req.idCuenta, "s1": s1, "s2": s2, "cleanSym": cleanSym}).fetchall()
+
+    hasMainPosition = len(mainRows) > 0
+    baseSetup = str(mainRows[0][1]).strip() if hasMainPosition else s1
+    suggestedUnits = round(sum(float(r[3] or 0.0) for r in mainRows), 4) if hasMainPosition else 0.0
+    mainDirRaw = str(mainRows[0][2] or "LARGO").upper() if hasMainPosition else "LARGO"
+    mainDirection = "LARGO" if ("LARG" in mainDirRaw or "BUY" in mainDirRaw) else "CORTO"
+    coverageDirection = "CORTO" if mainDirection == "LARGO" else "LARGO"
+
+    rowSym = db.execute(text("SELECT min_lots, margen, symbol FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": cleanSym}).fetchone()
+    minLots = float(rowSym[0] or 1.0) if rowSym else 1.0
+    margenPct = float(rowSym[1] or 0.5) if rowSym else 0.5
+
+    px = _get_symbol_price_for_ratio(db, req.symbol, coverageDirection)
+
+    rowAcc = db.execute(text("SELECT Capital, COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc"), {"idc": req.idCuenta}).fetchone()
+    if not rowAcc:
+        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
+
+    cap = float(rowAcc[0] or 1000.0)
+    minMarginRequired = float(rowAcc[1] or 200.0)
+
+    canOperate, marginInd, totalMargin, equity, minMarginRequired = check_account_margin_health(db, req.idCuenta, cap)
+    availableEquity = max(0.0, equity - totalMargin)
+
+    effectiveUnits = float(req.units) if (req.units is not None and req.units > 0) else suggestedUnits
+    marginUsed = round(calculate_margin(req.symbol, effectiveUnits, px, margenPct), 2) if effectiveUnits > 0 else 0.0
+    notional = _calculate_notional_usd(req.symbol, effectiveUnits, px) if effectiveUnits > 0 else 0.0
+
+    projectedTotalMargin = round(totalMargin + marginUsed, 2)
+    projectedIndicator = round((equity / projectedTotalMargin * 100.0), 1) if (projectedTotalMargin > 0 and equity > 0) else 0.0
+
+    isAllowed = bool(
+        hasMainPosition
+        and effectiveUnits > 0
+        and canOperate
+        and (marginUsed <= availableEquity)
+        and (projectedIndicator >= minMarginRequired)
+    )
+
+    warningMessage = None
+    if not hasMainPosition:
+        warningMessage = f"⛔ No hay posiciones principales abiertas en la pata {req.symbol} para el ratio {s1}."
+    elif effectiveUnits <= 0:
+        warningMessage = "⛔ La cantidad de unidades para la cobertura debe ser mayor a 0."
+    elif not canOperate:
+        warningMessage = (
+            f"⛔ Indicador de Margen actual ({marginInd:.1f}%) es inferior al {minMarginRequired:.0f}% mínimo requerido para la cuenta."
+        )
+    elif marginUsed > availableEquity:
+        warningMessage = f"⛔ Margen requerido (${marginUsed:,.2f}) excede la equidad disponible (${availableEquity:,.2f})."
+    elif projectedIndicator < minMarginRequired:
+        warningMessage = (
+            f"⛔ Margen proyectado insuficiente ({projectedIndicator:.1f}% < {minMarginRequired:.0f}% requerido). "
+            f"La cobertura requiere ${marginUsed:,.2f} USD de margen."
+        )
+
+    return {
+        "success": True,
+        "setup": baseSetup,
+        "coverageSetup": f"{baseSetup} Cobertura",
+        "symbol": req.symbol,
+        "hasMainPosition": hasMainPosition,
+        "mainDirection": mainDirection,
+        "coverageDirection": coverageDirection,
+        "suggestedUnits": suggestedUnits,
+        "effectiveUnits": effectiveUnits,
+        "price": px,
+        "minLots": minLots,
+        "margenPct": margenPct,
+        "notional": notional,
+        "marginUsed": marginUsed,
+        "accountCapital": cap,
+        "accountEquity": round(equity, 2),
+        "availableEquity": round(availableEquity, 2),
+        "currentMargin": round(totalMargin, 2),
+        "currentMarginIndicator": round(marginInd, 1),
+        "projectedMargin": projectedTotalMargin,
+        "projectedMarginIndicator": projectedIndicator,
+        "minMarginRequired": minMarginRequired,
+        "canOperate": canOperate,
+        "isAllowed": isAllowed,
+        "warningMessage": warningMessage
+    }
+
+
+@router.post("/trades/open-manual-coverage")
+def open_manual_coverage(
+    req: RatioCoberturaOpenRequest,
+    db: Session = Depends(get_db)
+):
+    from backend.core.pnl_calculator import calculate_margin
+    from backend.services.trade_executor import (
+        check_account_margin_health, check_projected_margin, execute_single_asset_entry
+    )
+
+    if req.idCuenta == 3:
+        raise HTTPException(status_code=403, detail="Operación no permitida en cuenta #3 (Modo solo lectura protegido)")
+
+    if req.units <= 0:
+        raise HTTPException(status_code=400, detail="La cantidad de unidades debe ser mayor a 0")
+
+    s1 = f"{req.numerador} - {req.denominador}"
+    s2 = f"{req.denominador} - {req.numerador}"
+    cleanSym = req.symbol.replace("/", "").upper()
+
+    mainRows = db.execute(text("""
+        SELECT idTrade, setup, direction, size
+        FROM trades
+        WHERE idCuenta = :idc
+          AND status = 'OPEN'
+          AND strategy = 'RATIO'
+          AND LOWER(TRIM(setup)) NOT LIKE '% cobertura'
+          AND TRIM(setup) IN (:s1, :s2)
+          AND UPPER(REPLACE(symbol, '/', '')) = :cleanSym
+        ORDER BY idTrade ASC
+    """), {"idc": req.idCuenta, "s1": s1, "s2": s2, "cleanSym": cleanSym}).fetchall()
+
+    if not mainRows:
+        raise HTTPException(status_code=400, detail=f"No existen posiciones abiertas en la pata {req.symbol} para el ratio {s1}.")
+
+    baseSetup = str(mainRows[0][1]).strip()
+    mainDirRaw = str(mainRows[0][2] or "LARGO").upper()
+    mainDirection = "LARGO" if ("LARG" in mainDirRaw or "BUY" in mainDirRaw) else "CORTO"
+    coverageDirection = "CORTO" if mainDirection == "LARGO" else "LARGO"
+
+    px = _get_symbol_price_for_ratio(db, req.symbol, coverageDirection)
+    rowSym = db.execute(text("SELECT min_lots, margen FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": cleanSym}).fetchone()
+    margenPct = float(rowSym[1] or 0.5) if rowSym else 0.5
+    marginUsed = round(calculate_margin(req.symbol, req.units, px, margenPct), 2)
+
+    rowAcc = db.execute(text("SELECT Capital, COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc"), {"idc": req.idCuenta}).fetchone()
+    if not rowAcc:
+        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
+    cap = float(rowAcc[0] or 1000.0)
+    minMarginReq = float(rowAcc[1] or 200.0)
+
+    canOperate, marginInd, totalMargin, equity, minMarginReq = check_account_margin_health(db, req.idCuenta, cap)
+    if not canOperate:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Indicador de margen actual ({marginInd:.1f}%) es menor al {minMarginReq:.0f}% requerido para la cuenta"
+        )
+
+    isAllowed, projInd = check_projected_margin(equity, totalMargin, marginUsed, minMarginReq)
+    if not isAllowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Margen proyectado insuficiente ({projInd:.1f}% < {minMarginReq:.0f}% requerido). Margen requerido: ${marginUsed:,.2f}"
+        )
+
+    covSetup = f"{baseSetup} Cobertura"
+    now = datetime.now()
+
+    res = execute_single_asset_entry(
+        dbSession=db,
+        idCuenta=req.idCuenta,
+        strategy="RATIO",
+        setup=covSetup,
+        symbol=req.symbol,
+        direction=coverageDirection,
+        timeframe=req.timeframe or "1h",
+        size=req.units,
+        price=px,
+        sl=None,
+        tp=None,
+        margenPct=margenPct,
+        comment=f"Entrada por Cobertura RATIO ({coverageDirection})",
+        signalType="RATIO Cobertura Manual",
+        candleDt=now
+    )
+
+    if not res.get("success"):
+        raise HTTPException(status_code=500, detail=f"Fallo al ejecutar la cobertura en el bróker: {res.get('error')}")
+
+    return {
+        "success": True,
+        "setup": covSetup,
+        "direction": coverageDirection,
+        "message": f"Cobertura manual ({coverageDirection}) para {req.symbol} ({req.units:g} uds) ejecutada exitosamente.",
+        "data": res
+    }
+
+
 @router.post("/trades/close-coverage/{idCuenta}")
 def manual_close_coverage(
     idCuenta: int,
@@ -5266,8 +5537,11 @@ def manual_close_coverage(
         FROM trades
         WHERE idCuenta = :idc 
           AND status = 'OPEN' 
-          AND strategy IN ('COBERTURA', 'COBERTURA INICIAL') 
-          AND (setup = :setup OR setup LIKE :setupPattern)
+          AND (
+            strategy IN ('COBERTURA', 'COBERTURA INICIAL')
+            OR (strategy = 'RATIO' AND LOWER(TRIM(setup)) LIKE '% cobertura')
+          )
+          AND (TRIM(REPLACE(setup, ' Cobertura', '')) = :setup OR setup LIKE :setupPattern)
     """)
     trades_rows = db.execute(sql, {"idc": idCuenta, "setup": setup, "setupPattern": f"%{setup}%"}).fetchall()
     
@@ -5455,8 +5729,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                     commission, margin_used, ticketId
                 FROM trades
                 WHERE (
-                    setup = :setupAB 
-                    OR setup = :setupBA
+                    TRIM(REPLACE(setup, ' Cobertura', '')) IN (:setupAB, :setupBA)
                     OR ((setup IS NULL OR setup = '') AND symbol IN (:pA, :pB) AND (strategy LIKE '%%RATIO%%' OR (:strat IS NOT NULL AND strategy = :strat)))
                 )
             """
@@ -5587,7 +5860,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
 
             sym = r.symbol
             direction_str = str(r.direction or "").upper()
-            is_cobertura = bool(r.strategy and "COBERTURA" in str(r.strategy).upper())
+            is_cobertura = _is_coverage_trade(r.strategy, r.setup)
 
             # Comprobar si hay trades principales de este ciclo que aún sigan abiertos al momento de t_open
             has_open_main_trades = False
@@ -7350,6 +7623,7 @@ class UserCartCreate(BaseModel):
     horaInicio: Optional[str] = Field("08:00", description="Hora inicio (ej. 08:00)")
     horaFin: Optional[str] = Field("16:00", description="Hora fin (ej. 16:00)")
     usarTSL: Optional[bool] = Field(True, description="Indica si se usa Trailing Stop Loss")
+    esperarCierreVela: Optional[bool] = Field(False, description="Solo evaluar apertura/cierre CAR al cierre de vela de la temporalidad")
     startDate: Optional[str] = Field(None, description="Fecha de inicio opcional")
 
 
@@ -7642,6 +7916,7 @@ def findUserCart(
         "horaInicio": str(item.horaInicio or "08:00") if hasattr(item, "horaInicio") and item.horaInicio else "08:00",
         "horaFin": str(item.horaFin or "16:00") if hasattr(item, "horaFin") and item.horaFin else "16:00",
         "usarTSL": bool(item.usarTSL) if hasattr(item, "usarTSL") and item.usarTSL is not None else True,
+        "esperarCierreVela": bool(item.esperarCierreVela) if hasattr(item, "esperarCierreVela") and item.esperarCierreVela is not None else False,
         "origen": getattr(item, "origen", "MANUAL") or "MANUAL",
         "estadoRecomendacion": getattr(item, "estadoRecomendacion", "MANUAL") or "MANUAL",
         "fechaRecomendacion": item.fechaRecomendacion.strftime("%Y-%m-%d %H:%M:%S") if getattr(item, "fechaRecomendacion", None) else None,
@@ -7722,6 +7997,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             "horaInicio": str(r.horaInicio or "08:00") if hasattr(r, "horaInicio") and r.horaInicio else "08:00",
             "horaFin": str(r.horaFin or "16:00") if hasattr(r, "horaFin") and r.horaFin else "16:00",
             "usarTSL": bool(r.usarTSL) if hasattr(r, "usarTSL") and r.usarTSL is not None else True,
+            "esperarCierreVela": bool(r.esperarCierreVela) if hasattr(r, "esperarCierreVela") and r.esperarCierreVela is not None else False,
             "origen": getattr(r, "origen", "MANUAL") or "MANUAL",
             "estadoRecomendacion": getattr(r, "estadoRecomendacion", "MANUAL") or "MANUAL",
             "fechaRecomendacion": r.fechaRecomendacion.strftime("%Y-%m-%d %H:%M:%S") if hasattr(getattr(r, "fechaRecomendacion", None), "strftime") else (str(r.fechaRecomendacion) if getattr(r, "fechaRecomendacion", None) else None),
@@ -7797,6 +8073,7 @@ def saveUserCart(payload: UserCartCreate, db: Session = Depends(get_db)):
         hora_inicio = str(payload.horaInicio or "08:00")
         hora_fin = str(payload.horaFin or "16:00")
         usar_tsl = bool(payload.usarTSL) if payload.usarTSL is not None else True
+        esperar_cierre_vela = bool(payload.esperarCierreVela) if payload.esperarCierreVela is not None else False
         ema_sugerida = int(payload.emaSugerida) if payload.emaSugerida is not None else None
 
         if existing:
@@ -7819,6 +8096,7 @@ def saveUserCart(payload: UserCartCreate, db: Session = Depends(get_db)):
             existing.horaInicio = hora_inicio
             existing.horaFin = hora_fin
             existing.usarTSL = usar_tsl
+            existing.esperarCierreVela = esperar_cierre_vela
             existing.borrado = False
             db.commit()
             db.refresh(existing)
@@ -7845,6 +8123,7 @@ def saveUserCart(payload: UserCartCreate, db: Session = Depends(get_db)):
                 horaInicio=hora_inicio,
                 horaFin=hora_fin,
                 usarTSL=usar_tsl,
+                esperarCierreVela=esperar_cierre_vela,
                 borrado=False,
                 createdAt=datetime.now().replace(microsecond=0)
             )
@@ -7956,6 +8235,7 @@ class UserCartBeTslUpdate(BaseModel):
     symbol: str = Field(..., description="Símbolo del par CART")
     salirBreakeven: Optional[bool] = Field(None, description="Indica si sale en Break-Even")
     usarTSL: Optional[bool] = Field(None, description="Indica si usa Trailing Stop Loss")
+    esperarCierreVela: Optional[bool] = Field(None, description="Solo evaluar apertura/cierre CAR al cierre de vela")
 
 @router.post("/user-cart/update-be-tsl")
 def updateUserCartBeTsl(payload: UserCartBeTslUpdate, db: Session = Depends(get_db)):
@@ -7977,6 +8257,8 @@ def updateUserCartBeTsl(payload: UserCartBeTslUpdate, db: Session = Depends(get_
             item.salirBreakeven = bool(payload.salirBreakeven)
         if payload.usarTSL is not None:
             item.usarTSL = bool(payload.usarTSL)
+        if payload.esperarCierreVela is not None:
+            item.esperarCierreVela = bool(payload.esperarCierreVela)
             
         db.commit()
         db.refresh(item)
@@ -7985,7 +8267,8 @@ def updateUserCartBeTsl(payload: UserCartBeTslUpdate, db: Session = Depends(get_
             "status": "success",
             "message": "BE/TSL CART actualizado correctamente",
             "salirBreakeven": bool(item.salirBreakeven),
-            "usarTSL": bool(item.usarTSL)
+            "usarTSL": bool(item.usarTSL),
+            "esperarCierreVela": bool(getattr(item, "esperarCierreVela", False) or False)
         }
     except Exception as e:
         db.rollback()
@@ -8235,6 +8518,7 @@ async def getCartAnalysis(
     filtroHorario: bool = False,
     horaInicio: str = "",
     horaFin: str = "",
+    esperarCierreVela: bool = False,
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -8257,7 +8541,7 @@ async def getCartAnalysis(
             "CART", symbol.upper(), tf_lower, int(days or 180),
             int(smaPeriod or 2), int(carWindow or 20), round(float(carMultiplier or 1.0), 3),
             str(start_date or ""), str(end_date or ""), idCuenta, bool(usarTSL), bool(salirBreakeven),
-            bool(filtroHorario), h_ini_clean, h_fin_clean
+            bool(filtroHorario), h_ini_clean, h_fin_clean, bool(esperarCierreVela)
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -8346,7 +8630,8 @@ async def getCartAnalysis(
             salirBreakeven=salirBreakeven,
             filtroHorario=bool(filtroHorario),
             horaInicio=h_ini_clean or "08:00",
-            horaFin=h_fin_clean or "16:00"
+            horaFin=h_fin_clean or "16:00",
+            esperarCierreVela=bool(esperarCierreVela)
         )
 
         # Recorte para la gráfica principal de calibración CART a partir de la serie ya calentada
@@ -9838,7 +10123,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 openTradesCount = db.execute(text("""
                     SELECT COUNT(*) FROM trades
                     WHERE idCuenta = :idc
-                      AND (setup = :s1 OR setup = :s2 OR setup = :s3 OR setup = :s4 OR setup = :s5 OR setup = :s6)
+                      AND TRIM(REPLACE(setup, ' Cobertura', '')) IN (:s1, :s2, :s3, :s4, :s5, :s6)
                       AND status = 'OPEN'
                 """), {
                     "idc": payload.idCuentaDestino,

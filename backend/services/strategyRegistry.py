@@ -548,7 +548,7 @@ def hasOpenTradeForStrategy(
             WHERE t.idCuenta = :acc
               AND t.status = 'OPEN'
               AND (
-                  t.setup = :s1 OR t.setup = :s2
+                  TRIM(REPLACE(t.setup, ' Cobertura', '')) IN (:s1, :s2)
                   OR (t.symbol IN (:pA, :pB) AND {stratClause})
               )
         """)

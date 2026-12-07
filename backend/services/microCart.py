@@ -539,7 +539,8 @@ def evaluateCartSignals(
     salirBreakeven: bool = False,
     filtroHorario: bool = False,
     horaInicio: str = "08:00",
-    horaFin: str = "16:00"
+    horaFin: str = "16:00",
+    esperarCierreVela: bool = False
 ) -> Dict[str, Any]:
     """
     Evalúa las series de precios reales y el Canal Adaptativo de Ruido (CAR: EMA 20 ± 1.5σ)
@@ -684,11 +685,11 @@ def evaluateCartSignals(
                     # Gatillo: +0.80 * ATR(14) | Piso BE: Entrada + 0.25 * ATR(14) (siempre >= Entrada)
                     beArmed = bool(salirBreakeven and activeEntryPx and atrVal > 0 and peakPx >= (activeEntryPx + CART_BE_TRIGGER_ATR_MULT * atrVal))
                     beFloorPx = (activeEntryPx + CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and activeEntryPx) else None
-                    hitBeExit = bool(beArmed and beFloorPx is not None and ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx)))
+                    hitBeExit = bool(beArmed and beFloorPx is not None and (px <= beFloorPx if esperarCierreVela else ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx))))
 
                     # Salida por TSL (si usarTSL está habilitado): se conserva intacta
                     hasMeaningfulGain = bool(activeEntryPx and peakPx >= activeEntryPx * (1.0 + stopLossRatio))
-                    hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl > activeEntryPx and activeSl > cMax and ((lowVal is not None and lowVal <= activeSl) or (px <= activeSl)))
+                    hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl > activeEntryPx and activeSl > cMax and (px <= activeSl if esperarCierreVela else ((lowVal is not None and lowVal <= activeSl) or (px <= activeSl))))
                     hitCarReentry = bool(px <= cMax)
 
                     if hitTrailingSl and (not hitBeExit or (beFloorPx is not None and activeSl > beFloorPx)):
@@ -728,11 +729,11 @@ def evaluateCartSignals(
                     # Gatillo: -0.80 * ATR(14) | Piso BE: Entrada - 0.25 * ATR(14) (siempre <= Entrada)
                     beArmed = bool(salirBreakeven and activeEntryPx and atrVal > 0 and valleyPx <= (activeEntryPx - CART_BE_TRIGGER_ATR_MULT * atrVal))
                     beCeilPx = (activeEntryPx - CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and activeEntryPx) else None
-                    hitBeExit = bool(beArmed and beCeilPx is not None and ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx)))
+                    hitBeExit = bool(beArmed and beCeilPx is not None and (px >= beCeilPx if esperarCierreVela else ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx))))
 
                     # Salida por TSL (si usarTSL está habilitado): se conserva intacta
                     hasMeaningfulGain = bool(activeEntryPx and valleyPx <= activeEntryPx * (1.0 - stopLossRatio))
-                    hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl < activeEntryPx and activeSl < cMin and ((highVal is not None and highVal >= activeSl) or (px >= activeSl)))
+                    hitTrailingSl = bool(usarTSL and hasMeaningfulGain and activeSl < activeEntryPx and activeSl < cMin and (px >= activeSl if esperarCierreVela else ((highVal is not None and highVal >= activeSl) or (px >= activeSl))))
                     hitCarReentry = bool(px >= cMin)
 
                     if hitTrailingSl and (not hitBeExit or (beCeilPx is not None and activeSl < beCeilPx)):
@@ -874,7 +875,8 @@ def runCartBacktest(
     salirBreakeven: bool = False,
     filtroHorario: bool = False,
     horaInicio: str = "08:00",
-    horaFin: str = "16:00"
+    horaFin: str = "16:00",
+    esperarCierreVela: bool = False
 ) -> Dict[str, Any]:
     """
     Ejecuta el BackTest de la estrategia CART sobre un solo par en precios reales:
@@ -911,7 +913,8 @@ def runCartBacktest(
         dbSession=dbSession,
         usarTSL=usarTSL,
         minRvol=minRvol,
-        salirBreakeven=salirBreakeven
+        salirBreakeven=salirBreakeven,
+        esperarCierreVela=esperarCierreVela
     )
     signals = evalRes.get("signals", [])
     if not signals:
@@ -1006,24 +1009,24 @@ def runCartBacktest(
                 # Gatillo: +0.80 * ATR(14) | Piso BE: Entrada + 0.25 * ATR(14) (siempre >= Entrada)
                 beArmed = bool(salirBreakeven and entryPxRef and atrVal > 0 and btPeakPx >= (entryPxRef + CART_BE_TRIGGER_ATR_MULT * atrVal))
                 beFloorPx = (entryPxRef + CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and entryPxRef) else None
-                hitBeExit = bool(beArmed and beFloorPx is not None and ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx)))
+                hitBeExit = bool(beArmed and beFloorPx is not None and (px <= beFloorPx if esperarCierreVela else ((lowVal is not None and lowVal <= beFloorPx) or (px <= beFloorPx))))
 
                 hasMeaningfulGain = bool(entryPxRef and btPeakPx >= entryPxRef * (1.0 + stopLossRatio))
-                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl > entryPxRef and btActiveSl > cMax and ((lowVal is not None and lowVal <= btActiveSl) or (px <= btActiveSl)))
+                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl > entryPxRef and btActiveSl > cMax and (px <= btActiveSl if esperarCierreVela else ((lowVal is not None and lowVal <= btActiveSl) or (px <= btActiveSl))))
                 hitCarReentry = bool(px <= cMax)
 
                 if hitTrailingSl and (not hitBeExit or (beFloorPx is not None and btActiveSl > beFloorPx)):
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal < btActiveSl) else btActiveSl
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal < btActiveSl) else btActiveSl)
                     exitReasonLabel = f"Trailing Stop Loss (-{natrPct:.2f}% @ {btActiveSl:.5f})"
                 elif hitBeExit:
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal < beFloorPx) else beFloorPx
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal < beFloorPx) else beFloorPx)
                     exitReasonLabel = f"BreakEven (+{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beFloorPx:.5f})"
                 elif hitCarReentry:
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal < cMax) else cMax
-                    exitReasonLabel = "Reingreso CAR Superior"
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal < cMax) else cMax)
+                    exitReasonLabel = "Reingreso CAR Superior (Cierre Vela)" if esperarCierreVela else "Reingreso CAR Superior"
 
             elif currentDir == "VENTA":
                 btValleyPx = min(btValleyPx if btValleyPx is not None else entryPxRef, lowVal)
@@ -1034,24 +1037,24 @@ def runCartBacktest(
                 # Gatillo: -0.80 * ATR(14) | Piso BE: Entrada - 0.25 * ATR(14) (siempre <= Entrada)
                 beArmed = bool(salirBreakeven and entryPxRef and atrVal > 0 and btValleyPx <= (entryPxRef - CART_BE_TRIGGER_ATR_MULT * atrVal))
                 beCeilPx = (entryPxRef - CART_BE_FLOOR_ATR_MULT * atrVal) if (beArmed and entryPxRef) else None
-                hitBeExit = bool(beArmed and beCeilPx is not None and ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx)))
+                hitBeExit = bool(beArmed and beCeilPx is not None and (px >= beCeilPx if esperarCierreVela else ((highVal is not None and highVal >= beCeilPx) or (px >= beCeilPx))))
 
                 hasMeaningfulGain = bool(entryPxRef and btValleyPx <= entryPxRef * (1.0 - stopLossRatio))
-                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl < entryPxRef and btActiveSl < cMin and ((highVal is not None and highVal >= btActiveSl) or (px >= btActiveSl)))
+                hitTrailingSl = bool(usarTSL and hasMeaningfulGain and btActiveSl < entryPxRef and btActiveSl < cMin and (px >= btActiveSl if esperarCierreVela else ((highVal is not None and highVal >= btActiveSl) or (px >= btActiveSl))))
                 hitCarReentry = bool(px >= cMin)
 
                 if hitTrailingSl and (not hitBeExit or (beCeilPx is not None and btActiveSl < beCeilPx)):
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal > btActiveSl) else btActiveSl
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal > btActiveSl) else btActiveSl)
                     exitReasonLabel = f"Trailing Stop Loss (+{natrPct:.2f}% @ {btActiveSl:.5f})"
                 elif hitBeExit:
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal > beCeilPx) else beCeilPx
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal > beCeilPx) else beCeilPx)
                     exitReasonLabel = f"BreakEven (-{CART_BE_FLOOR_ATR_MULT:.2f} ATR @ {beCeilPx:.5f})"
                 elif hitCarReentry:
                     shouldClose = True
-                    exitBoundaryPx = openVal if (openVal is not None and openVal > cMin) else cMin
-                    exitReasonLabel = "Reingreso CAR Inferior"
+                    exitBoundaryPx = px if esperarCierreVela else (openVal if (openVal is not None and openVal > cMin) else cMin)
+                    exitReasonLabel = "Reingreso CAR Inferior (Cierre Vela)" if esperarCierreVela else "Reingreso CAR Inferior"
 
             if shouldClose:
                 cycleDurBars = openPositions[0].get("durationBars", 1)
@@ -1678,6 +1681,9 @@ def checkRealtimeSlopeConfirmation(dbSession, symbol: str, direction: str, curre
         return True, 0.0, f"Error confirmacion: {e}"
 
 
+_LAST_CLOSED_CANDLE_CHECKED: Dict[Tuple[int, str, str], str] = {}
+
+
 def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
     """
     Evalúa un registro de userCART en tiempo real:
@@ -1713,6 +1719,7 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         tslPct = max(0.15, float(rawTsl))
 
     salirBreakeven = bool(cartRecord.get("salirBreakeven", False))
+    esperarCierreVela = bool(cartRecord.get("esperarCierreVela", False))
     evalRes = evaluateCartSignals(
         df=df,
         symbol=symbol,
@@ -1723,11 +1730,28 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         timeframe=timeframe,
         dbSession=dbSession,
         usarTSL=usarTSL,
-        salirBreakeven=salirBreakeven
+        salirBreakeven=salirBreakeven,
+        esperarCierreVela=esperarCierreVela
     )
     latestSig = evalRes.get("latestSignal", {})
     if not latestSig:
         return
+
+    signalsAll = evalRes.get("signals", [])
+    isNewCandleClose = False
+    closedSig = None
+    if esperarCierreVela and len(signalsAll) >= 2:
+        closedSig = signalsAll[-2]
+        closedKey = str(closedSig.get("datetime") or closedSig.get("date") or "")
+        ck = (idCuenta, symbol, timeframe)
+        prevChecked = _LAST_CLOSED_CANDLE_CHECKED.get(ck)
+        if closedKey and closedKey != prevChecked:
+            closedDt = parseCandleDateTime(closedKey)
+            tfSecs = getTimeframeSeconds(timeframe)
+            ageSinceClose = (datetime.now() - (closedDt + timedelta(seconds=tfSecs))).total_seconds() if closedDt else 0.0
+            if prevChecked is not None or (0.0 <= ageSinceClose <= 180.0):
+                isNewCandleClose = True
+            _LAST_CLOSED_CANDLE_CHECKED[ck] = closedKey
 
     px = latestSig.get("price")
     cMax = latestSig.get("carMax")
@@ -1799,12 +1823,22 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         # Regla 3: Trailing Stop Loss activo en tiempo real adaptado por NATR (conservada intacta).
         # Regla 4: Stop Catastrófico de Emergencia.
 
-        # 1. Reingreso al CAR en tiempo real
+        # 1. Reingreso al CAR (en tiempo real o únicamente al cierre de vela según esperarCierreVela)
         hitCarReentry = False
-        if isLong and cMax is not None:
-            hitCarReentry = bool(px <= cMax)
-        elif not isLong and cMin is not None:
-            hitCarReentry = bool(px >= cMin)
+        if esperarCierreVela:
+            if isNewCandleClose and closedSig is not None:
+                cPxClosed = closedSig.get("price")
+                cMaxClosed = closedSig.get("carMax")
+                cMinClosed = closedSig.get("carMin")
+                if isLong and cPxClosed is not None and cMaxClosed is not None:
+                    hitCarReentry = bool(cPxClosed <= cMaxClosed)
+                elif not isLong and cPxClosed is not None and cMinClosed is not None:
+                    hitCarReentry = bool(cPxClosed >= cMinClosed)
+        else:
+            if isLong and cMax is not None:
+                hitCarReentry = bool(px <= cMax)
+            elif not isLong and cMin is not None:
+                hitCarReentry = bool(px >= cMin)
 
         # 2. BreakEven Independiente basado en ATR(14) (funciona con o sin TSL)
         beArmed = False
@@ -1830,13 +1864,13 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
             if usarTSL and px <= currentSl:
                 hitTrailingSl = True
             # Stop catastrófico de emergencia: pérdida del CAR opuesto (o caída severa del 2% si usarTSL está activo)
-            if px <= cMin or (usarTSL and px <= avgEntryPx * 0.98):
+            if (not esperarCierreVela and px <= cMin) or (usarTSL and px <= avgEntryPx * 0.98):
                 hitEmergencySl = True
         else:
             if usarTSL and px >= currentSl:
                 hitTrailingSl = True
             # Stop catastrófico de emergencia: pérdida del CAR opuesto (o rebote severo del 2% si usarTSL está activo)
-            if px >= cMax or (usarTSL and px >= avgEntryPx * 1.02):
+            if (not esperarCierreVela and px >= cMax) or (usarTSL and px >= avgEntryPx * 1.02):
                 hitEmergencySl = True
 
         trailingSlPx = currentSl
@@ -1920,8 +1954,23 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                 dbSession.commit()
             return
     else:
+        if esperarCierreVela:
+            if not isNewCandleClose or closedSig is None:
+                if shouldLogStatus(idCuenta, symbol, 60.0):
+                    logger.info(f"⏳ [CART] [{symbol}] ({timeframe}) Esperando cierre de vela para evaluar entrada CAR...")
+                return
+            latestSig = closedSig
+            px = closedSig.get("price")
+            cMax = closedSig.get("carMax")
+            cMin = closedSig.get("carMin")
+            hasBuy = closedSig.get("hasBuySignal", False)
+            hasSell = closedSig.get("hasSellSignal", False)
+
         signalsList = evalRes.get("signals", [])
-        prevSig = signalsList[-2] if len(signalsList) >= 2 else latestSig
+        if esperarCierreVela:
+            prevSig = signalsList[-3] if len(signalsList) >= 3 else latestSig
+        else:
+            prevSig = signalsList[-2] if len(signalsList) >= 2 else latestSig
         prevPx = prevSig.get("price") if prevSig else px
         prevCMax = prevSig.get("carMax") if prevSig else cMax
         prevCMin = prevSig.get("carMin") if prevSig else cMin
@@ -2194,7 +2243,8 @@ def processCartForAccount(idCuenta: int, isHourlyTick: bool = False) -> None:
                        COALESCE(c.filtroHorario, 1) as filtroHorario,
                        COALESCE(c.horaInicio, '08:00') as horaInicio,
                        COALESCE(c.horaFin, '16:00') as horaFin,
-                       COALESCE(c.usarTSL, 1) as usarTSL
+                       COALESCE(c.usarTSL, 1) as usarTSL,
+                       COALESCE(c.esperarCierreVela, 0) as esperarCierreVela
                 FROM userCART c
                 JOIN cuenta acc ON c.idCuenta = acc.idCuenta
                 WHERE c.idCuenta = :idc AND (c.borrado = 0 OR c.borrado IS NULL) AND acc.Activo = 1
