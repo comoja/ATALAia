@@ -1987,7 +1987,7 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
         except Exception as e:
             logger.warning(f"Error cargando active trades summary para cuenta {acc}: {e}")
 
-    # Semana vigente (Domingo 00:00:00 a Sábado 23:59:59) para Win Rate semanal por CICLO CERRADO en RATIOS
+    # Semana vigente (Domingo 00:00:00 a Sábado 23:59:59) para % PLA semanal (P&L Acumulado / Margen Acumulado) en RATIOS
     start_week_str = get_current_week_start_str()
     weekly_ratio_stats = {}
     if target_accounts:
@@ -1996,11 +1996,13 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
                 SELECT cyc.idCuenta, cyc.setup,
                        COUNT(*) as closed_cycles,
                        SUM(CASE WHEN cyc.cycle_pnl > 0 THEN 1 ELSE 0 END) as win_cycles,
-                       SUM(cyc.cycle_pnl) as net_pnl
+                       SUM(cyc.cycle_pnl) as net_pnl,
+                       SUM(cyc.cycle_margin) as total_margin
                 FROM (
                     SELECT idCuenta, setup,
                            DATE_FORMAT(closeTime, '%Y-%m-%d %H:%i') as close_bucket,
-                           SUM(COALESCE(pnl, 0)) as cycle_pnl
+                           SUM(COALESCE(pnl, 0) - COALESCE(commission, 0)) as cycle_pnl,
+                           SUM(COALESCE(margin_used, 0)) as cycle_margin
                     FROM trades
                     WHERE idCuenta IN :accs
                       AND status = 'CLOSED'
@@ -2016,13 +2018,14 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
                 c_cnt = int(wr[2] or 0)
                 w_cnt = int(wr[3] or 0)
                 n_pnl = float(wr[4] or 0.0)
-                entry = {"closed": c_cnt, "wins": w_cnt, "pnl": n_pnl}
+                c_mgn = float(wr[5] or 0.0)
+                entry = {"closed": c_cnt, "wins": w_cnt, "pnl": n_pnl, "margin": c_mgn}
                 weekly_ratio_stats[(acc_k, stp)] = entry
                 parts = stp.split(" - ")
                 if len(parts) == 2:
                     weekly_ratio_stats[(acc_k, f"{parts[1]} - {parts[0]}")] = entry
         except Exception as e:
-            logger.warning(f"Error cargando weekly WR para RATIOS: {e}")
+            logger.warning(f"Error cargando weekly PLA/WR para RATIOS: {e}")
 
     for r in ratios:
         target_account = r.idCuenta or idCuenta
@@ -2032,11 +2035,12 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
 
         estimated_cross_pnl = 0.0
         cross_progress_pct = 0.0
+        open_margin = 0.0
         if act:
             has_open = True
             open_cnt = int(act.get("totalOpenTrades", 0) or 0)
             open_pnl = round(float(act.get("totalPnl", 0.0) or 0.0), 2)
-            pnl_pct = round(float(act.get("returnPct", 0.0) or 0.0), 2)
+            open_margin = round(float(act.get("totalMargin", 0.0) or 0.0), 2)
             try:
                 f_min_a = float(r.fixedMinA) if getattr(r, "fixedMinA", None) is not None else None
                 f_max_a = float(r.fixedMaxA) if getattr(r, "fixedMaxA", None) is not None else None
@@ -2074,13 +2078,17 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
             has_open = False
             open_cnt = 0
             open_pnl = 0.0
-            pnl_pct = 0.0
+            open_margin = 0.0
 
         wk_st = weekly_ratio_stats.get((target_account, s1)) or weekly_ratio_stats.get((target_account, s2)) or {}
         closed_cnt = int(wk_st.get("closed", 0) or 0)
         win_cnt = int(wk_st.get("wins", 0) or 0)
         win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
-        net_profit = round(float(wk_st.get("pnl", 0.0) or 0.0), 2) if closed_cnt > 0 else open_pnl
+        closed_pnl = float(wk_st.get("pnl", 0.0) or 0.0)
+        closed_margin = float(wk_st.get("margin", 0.0) or 0.0)
+        net_profit = round(closed_pnl + open_pnl, 2)
+        total_week_margin = round(closed_margin + open_margin, 2)
+        pnl_pct = round((net_profit / total_week_margin) * 100.0, 1) if total_week_margin > 0 else 0.0
 
         results.append({
             "id": r.id,
@@ -2112,6 +2120,8 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
             "fixedMaxB": float(r.fixedMaxB) if getattr(r, "fixedMaxB", None) is not None else None,
             "hasOpenTrades": has_open,
             "pnlPct": pnl_pct,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin,
             "netProfit": net_profit,
             "openPnl": open_pnl,
             "closedTrades": closed_cnt,
@@ -5315,7 +5325,7 @@ def manual_close_coverage(
     }
 
 
-def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional[int] = None, strategy: Optional[str] = None, startDate: Optional[str] = None, endDate: Optional[str] = None) -> Dict[str, Any]:
+def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional[int] = None, strategy: Optional[str] = None, startDate: Optional[str] = None, endDate: Optional[str] = None, weeklyMode: bool = False) -> Dict[str, Any]:
     from backend.database.models import SessionLocal
     from sqlalchemy import text
 #     from datetime import datetime
@@ -5462,7 +5472,10 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             params["idc"] = idCuenta
 
         if startDate and startDate.strip():
-            query += " AND COALESCE(openTime, candleTime) >= :start_dt"
+            if weeklyMode:
+                query += " AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :start_dt)"
+            else:
+                query += " AND COALESCE(openTime, candleTime) >= :start_dt"
             params["start_dt"] = startDate.strip()
 
         if endDate and endDate.strip():
@@ -5783,6 +5796,10 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         initial_capital = round(current_capital - net_profit_total, 2)
         total_return_pct = round((net_profit_total / initial_capital * 100.0), 2) if initial_capital > 0 else 0.0
 
+        total_week_pnl = round(sum(float(t.get("netPnl", 0.0) or 0.0) for t in trades_list), 2)
+        total_week_margin = round(sum(float(t.get("marginUsed", 0.0) or 0.0) for t in trades_list), 2)
+        pla_pct = round((total_week_pnl / total_week_margin) * 100.0, 1) if total_week_margin > 0 else 0.0
+
         sorted_closed = sorted(closed_trades, key=lambda x: x["closeTime"] or x["openTime"])
         equity_curve = [{"x": "Inicio", "y": initial_capital}]
         acc_eq = initial_capital
@@ -5803,6 +5820,9 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             "totalCommission": round(total_comm, 2),
             "netProfit": round(net_profit_total, 2),
             "totalReturnPct": total_return_pct,
+            "plaPct": pla_pct,
+            "totalWeekPnl": total_week_pnl,
+            "totalWeekMargin": total_week_margin,
             "initialCapital": initial_capital,
             "currentCapital": round(current_capital, 2),
             "totalMarginUsed": round(total_margin_open, 2),
@@ -7653,10 +7673,11 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="RIDER", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="RIDER", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -7667,6 +7688,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             logger.warning(f"Error calculando hechos RIDER para {r.symbol}: {e}")
             pnl_pct = 0.0
             net_profit = 0.0
+            total_week_margin = 0.0
             closed_cnt = 0
             open_cnt = 0
             win_cnt = 0
@@ -7708,6 +7730,8 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             "fixedMax": float(r.fixedMax) if getattr(r, "fixedMax", None) is not None else None,
             "hasOpenTrades": has_open,
             "pnlPct": pnl_pct,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin,
             "netProfit": net_profit,
             "openPnl": open_pnl,
             "closedTrades": closed_cnt,
@@ -8515,10 +8539,11 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="SNIPER", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="SNIPER", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -8529,6 +8554,7 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             logger.warning(f"Error calculando hechos SNIPER para {r.symbol}: {e}")
             pnl_pct = 0.0
             net_profit = 0.0
+            total_week_margin = 0.0
             closed_cnt = 0
             open_cnt = 0
             win_cnt = 0
@@ -8567,6 +8593,8 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "createdAt": r.createdAt.strftime("%Y-%m-%d %H:%M:%S") if hasattr(getattr(r, "createdAt", None), "strftime") else (str(r.createdAt) if getattr(r, "createdAt", None) else None),
             "hasOpenTrades": has_open,
             "pnlPct": pnl_pct,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin,
             "netProfit": net_profit,
             "openPnl": open_pnl,
             "closedTrades": closed_cnt,
@@ -10489,10 +10517,11 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="BREAKOUT", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="BREAKOUT", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -10503,6 +10532,7 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             logger.warning(f"Error calculando hechos BREAKOUT para {r.symbol}: {e}")
             pnl_pct = 0.0
             net_profit = 0.0
+            total_week_margin = 0.0
             closed_cnt = 0
             open_cnt = 0
             win_cnt = 0
@@ -10542,6 +10572,8 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "createdAt": r.createdAt.strftime("%Y-%m-%d %H:%M:%S") if hasattr(r.createdAt, "strftime") else (str(r.createdAt) if r.createdAt else None),
             "hasOpenTrades": has_open,
             "pnlPct": pnl_pct,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin,
             "netProfit": net_profit,
             "openPnl": open_pnl,
             "closedTrades": closed_cnt,
@@ -11312,10 +11344,11 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="SILVERBULLET", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="SILVERBULLET", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -11323,7 +11356,7 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
-            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            pnl_pct = net_profit = total_week_margin = win_rate = open_pnl = 0.0
             closed_cnt = open_cnt = win_cnt = 0
             has_open = False
 
@@ -11359,7 +11392,9 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
             "closedTrades": closed_cnt,
             "openTrades": open_cnt,
             "winningTrades": win_cnt,
-            "winRate": win_rate
+            "winRate": win_rate,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin
         })
     return results
 
@@ -11895,10 +11930,11 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="QTREND", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="QTREND", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -11906,7 +11942,7 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
-            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            pnl_pct = net_profit = total_week_margin = win_rate = open_pnl = 0.0
             closed_cnt = open_cnt = win_cnt = 0
             has_open = False
 
@@ -11938,6 +11974,8 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "estadoRecomendacion": r.estadoRecomendacion or "MANUAL",
             "hasOpenTrades": has_open,
             "pnlPct": pnl_pct,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin,
             "netProfit": net_profit,
             "openPnl": open_pnl,
             "closedTrades": closed_cnt,
@@ -12613,10 +12651,11 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
     for r in items:
         target_account = r.idCuenta or idCuenta
         try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="ICHIMOKU", startDate=start_week_str)
+            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="ICHIMOKU", startDate=start_week_str, weeklyMode=True)
             s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("totalReturnPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("netProfit", 0.0) or 0.0)
+            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
+            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
@@ -12624,7 +12663,7 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
-            pnl_pct = net_profit = win_rate = open_pnl = 0.0
+            pnl_pct = net_profit = total_week_margin = win_rate = open_pnl = 0.0
             closed_cnt = open_cnt = win_cnt = 0
             has_open = False
 
@@ -12661,7 +12700,9 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "closedTrades": closed_cnt,
             "openTrades": open_cnt,
             "winningTrades": win_cnt,
-            "winRate": win_rate
+            "winRate": win_rate,
+            "plaPct": pnl_pct,
+            "totalWeekMargin": total_week_margin
         })
     return results
 

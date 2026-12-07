@@ -176,11 +176,11 @@
                                             </h:panelGroup>
                                         </div>
                                     </p:column>
-                                    <p:column headerText="% Cruce" styleClass="atalaia-col-gp">
+                                    <p:column headerText="% PLA" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.hasOpenTrades ? (r.crossProgressPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (r.crossProgressPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="#{r.hasOpenTrades ? ('Flotante: ' += (r.openPnl >= 0 ? '+' : '') += '$' += r.openPnl += ' / Est. Cruce: ' += (r.estimatedCrossPnl >= 0 ? '+' : '') += '$' += r.estimatedCrossPnl += ' (' += r.formattedCrossProgress += ') | Semana: ' += r.winningTrades += '/' += r.closedTrades += ' ciclos') : ('Sin posición abierta | Semana: ' += r.winningTrades += '/' += r.closedTrades += ' ciclos (' += r.winRate += '% WR)')}">
-                                            #{r.formattedCrossProgress}
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{r.hasWeeklyActivity ? (r.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (r.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
+                                            title="P&amp;L Acumulado Semana (Dom - Sáb) | PnL Total (Abiertas + Cerradas): #{r.netProfit >= 0 ? '+' : ''}$#{r.netProfit} / Margen: $#{r.totalWeekMargin} (#{r.formattedPlaPct}) | Abiertas: #{r.openTrades} · Cerradas: #{r.closedTrades}">
+                                            #{r.formattedPlaPct}
                                         </span>
                                     </p:column>
                                     <p:column headerText="TF" style="text-align: center; padding: 1px 1px !important;">

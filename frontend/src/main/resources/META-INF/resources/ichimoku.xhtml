@@ -162,11 +162,11 @@
                                             styleClass="aether-btn-par-trigger #{uic.hasOpenTrades ? (uic.operar ? 'aether-btn-par-active-course' : 'aether-btn-par-inactive-course') : (uic.operar ? 'aether-btn-par-active' : 'aether-btn-par-inactive')}"
                                             title="Cargar en Sección 2 ICHIMOKU" />
                                     </p:column>
-                                    <p:column headerText="% WR" styleClass="atalaia-col-gp">
+                                    <p:column headerText="% PLA" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{uic.closedTrades gt 0 ? (uic.winRate ge 50 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;') : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="Semana (Dom - Sáb) | Win Rate: #{uic.winRate}% (#{uic.winningTrades}/#{uic.closedTrades} ganadas) | Retorno: #{uic.netProfit >= 0 ? '+' : ''}$#{uic.netProfit} USD">
-                                            #{uic.formattedWinRate}
+                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{uic.hasWeeklyActivity ? (uic.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (uic.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
+                                            title="P&amp;L Acumulado Semana (Dom - Sáb) | PnL Total (Abiertas + Cerradas): #{uic.netProfit >= 0 ? '+' : ''}$#{uic.netProfit} / Margen: $#{uic.totalWeekMargin} (#{uic.formattedPlaPct}) | Abiertas: #{uic.openTrades} · Cerradas: #{uic.closedTrades}">
+                                            #{uic.formattedPlaPct}
                                         </span>
                                     </p:column>
                                     <p:column headerText="Temp" style="text-align: center; padding: 1px 1px !important;">

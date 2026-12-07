@@ -39,6 +39,7 @@ public class DashboardBean implements Serializable {
 
     // --- Singletons thread-safe para conexiones HTTP keep-alive, JSON y paralelización I/O ---
     private static final RestTemplate SHARED_REST_TEMPLATE = createSharedRestTemplate();
+    private static final RestTemplate OPTIMIZER_REST_TEMPLATE = createOptimizerRestTemplate();
     private static final ObjectMapper SHARED_MAPPER = new ObjectMapper();
     private static final java.util.concurrent.ExecutorService UI_IO_EXECUTOR =
             java.util.concurrent.Executors.newFixedThreadPool(12, r -> {
@@ -52,6 +53,14 @@ public class DashboardBean implements Serializable {
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
         rf.setConnectTimeout(5000);
         rf.setReadTimeout(45000);
+        return new RestTemplate(rf);
+    }
+
+    private static RestTemplate createOptimizerRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory rf =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(5000);
+        rf.setReadTimeout(240000);
         return new RestTemplate(rf);
     }
 
@@ -3475,6 +3484,7 @@ public class DashboardBean implements Serializable {
         public void setFixedMaxB(Double fixedMaxB) { this.fixedMaxB = fixedMaxB; }
 
         private Double pnlPct = 0.0;
+        private Double totalWeekMargin = 0.0;
         private Double netProfit = 0.0;
         private Double openPnl = 0.0;
         private Integer closedTrades = 0;
@@ -3484,6 +3494,19 @@ public class DashboardBean implements Serializable {
 
         public Double getPnlPct() { return pnlPct != null ? pnlPct : 0.0; }
         public void setPnlPct(Double pnlPct) { this.pnlPct = pnlPct; }
+
+        public Double getTotalWeekMargin() { return totalWeekMargin != null ? totalWeekMargin : 0.0; }
+        public void setTotalWeekMargin(Double totalWeekMargin) { this.totalWeekMargin = totalWeekMargin; }
+
+        public boolean isHasWeeklyActivity() {
+            return getOpenTrades() > 0 || getClosedTrades() > 0 || getTotalWeekMargin() > 0.0;
+        }
+
+        public String getFormattedPlaPct() {
+            if (!isHasWeeklyActivity() || pnlPct == null) return "0.0%";
+            String sign = pnlPct > 0 ? "+" : "";
+            return sign + String.format(java.util.Locale.US, "%.1f%%", pnlPct);
+        }
 
         public Double getNetProfit() { return netProfit != null ? netProfit : 0.0; }
         public void setNetProfit(Double netProfit) { this.netProfit = netProfit; }
@@ -5816,6 +5839,7 @@ public class DashboardBean implements Serializable {
                         if (item.has("fixedMinB") && !item.get("fixedMinB").isNull()) dto.setFixedMinB(item.get("fixedMinB").asDouble());
                         if (item.has("fixedMaxB") && !item.get("fixedMaxB").isNull()) dto.setFixedMaxB(item.get("fixedMaxB").asDouble());
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
+                        if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
                         if (item.has("closedTrades") && !item.get("closedTrades").isNull()) dto.setClosedTrades(item.get("closedTrades").asInt());
@@ -8463,6 +8487,7 @@ public class DashboardBean implements Serializable {
                         dto.setFechaRecomendacion(item.hasNonNull("fechaRecomendacion") ? item.path("fechaRecomendacion").asText(null) : null);
                         dto.setCreatedAt(item.path("createdAt").asText(""));
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
+                        if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
                         if (item.has("closedTrades") && !item.get("closedTrades").isNull()) dto.setClosedTrades(item.get("closedTrades").asInt());
@@ -9133,28 +9158,6 @@ public class DashboardBean implements Serializable {
                     totalRow.setSymbol("TOTAL");
                     totalRow.setDirection("");
                     totalRow.setStatus("");
-                    totalRow.setSize(totalRealSize);
-                    totalRow.setTradeCount(items.size());
-                    totalRow.setCommission(totalRealCommission);
-                    totalRow.setPnl(totalRealPnl);
-                    totalRow.setNetPnl(totalRealNetPnl);
-                    totalRow.setCycleNum(0);
-                    items.add(totalRow);
-                }
-
-                this.cartRealTradesList = items;
-            }
-        } catch (Exception e) {
-            log.warn("Error cargando movimientos reales de CART: {}", e.getMessage());
-        }
-    }
-
-    // =========================================================================
-    // ALIASES RIDER (Mapeo a estrategia RIDER para compatibilidad y semántica)
-    // =========================================================================
-    public void guardarRider() { guardarCart(); }
-    public void borrarRider() { borrarCart(); }
-    public void analyzeRiderPair() { analyzeCartPair(); }
     public void onRiderOperarToggle() { onCartOperarToggle(); }
     public void onRiderSymbolChange() { onCartSymbolChange(); }
     public void onSelectUserRider(UserRatioDto riderDto) { onSelectUserCart(riderDto); }
@@ -9554,6 +9557,14 @@ public class DashboardBean implements Serializable {
                         dto.setOrigen(item.path("origen").asText("MANUAL"));
                         dto.setEstadoRecomendacion(item.path("estadoRecomendacion").asText("MANUAL"));
                         dto.setFechaRecomendacion(item.path("fechaRecomendacion").asText(null));
+                        dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
+                        dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
+                        dto.setNetProfit(item.path("netProfit").asDouble(0.0));
+                        dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
+                        dto.setClosedTrades(item.path("closedTrades").asInt(0));
+                        dto.setOpenTrades(item.path("openTrades").asInt(0));
+                        dto.setWinningTrades(item.path("winningTrades").asInt(0));
+                        dto.setWinRate(item.path("winRate").asDouble(0.0));
                         list.add(dto);
                     }
                 }
@@ -9841,7 +9852,7 @@ public class DashboardBean implements Serializable {
                     encSym,
                     effAccId != null ? ("?idCuenta=" + effAccId) : ""
             );
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -11300,6 +11311,7 @@ public class DashboardBean implements Serializable {
                         dto.setEstadoRecomendacion(item.path("estadoRecomendacion").asText("MANUAL"));
                         dto.setFechaRecomendacion(item.path("fechaRecomendacion").asText(null));
                         dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
+                        dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(item.path("closedTrades").asInt(0));
@@ -11619,7 +11631,7 @@ public class DashboardBean implements Serializable {
                     encSym,
                     effAccId != null ? ("?idCuenta=" + effAccId) : ""
             );
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -11675,7 +11687,7 @@ public class DashboardBean implements Serializable {
             Integer effAccId = this.selectedAccountId != null ? this.selectedAccountId
                     : (this.selectedUserBreakout != null ? this.selectedUserBreakout.getIdCuenta() : null);
             String url = backendUrl + "/api/v1/breakout/optimize-all" + (effAccId != null ? "?idCuenta=" + effAccId : "");
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>("{}", headers);
@@ -12297,6 +12309,7 @@ public class DashboardBean implements Serializable {
                         dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
@@ -12498,7 +12511,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/silverbullet/optimize/" + encSym + "?idCuenta=" + effAccId + "&days=" + getSilverBulletDaysBack();
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             if (resp.getBody() != null) {
                 JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
                 JsonNode opt = root.path("optimal");
@@ -12535,7 +12548,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/silverbullet/optimize-all?idCuenta=" + effAccId + "&days=60";
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             List<SilverBulletOptimizerDto> list = new ArrayList<>();
             if (resp.getBody() != null) {
                 JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
@@ -12989,8 +13002,12 @@ public class DashboardBean implements Serializable {
                         dto.setMultiplicadorRiesgo(n.path("multiplicadorRiesgo").asDouble(1.0));
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setOpenTrades(n.path("openTrades").asInt(0));
+                        dto.setWinningTrades(n.path("winningTrades").asInt(0));
                         dto.setWinRate(n.path("winRate").asDouble(0.0));
                         list.add(dto);
                     }
@@ -13166,7 +13183,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/qtrend/optimize/" + encSym + "?timeframe=" + getQtrendTimeframe() + "&idCuenta=" + effAccId + "&days=" + getQtrendDaysBack();
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             if (resp.getBody() != null) {
                 JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
                 JsonNode opt = root.path("optimal");
@@ -13200,7 +13217,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/qtrend/optimize-all?timeframe=" + getQtrendTimeframe() + "&idCuenta=" + effAccId + "&days=60";
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             List<QTrendOptimizerDto> list = new ArrayList<>();
             if (resp.getBody() != null) {
                 JsonNode recs = SHARED_MAPPER.readTree(resp.getBody()).path("recommendations");
@@ -13678,8 +13695,12 @@ public class DashboardBean implements Serializable {
                         dto.setMultiplicadorRiesgo(n.path("multiplicadorRiesgo").asDouble(1.0));
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setOpenTrades(n.path("openTrades").asInt(0));
+                        dto.setWinningTrades(n.path("winningTrades").asInt(0));
                         dto.setWinRate(n.path("winRate").asDouble(0.0));
                         list.add(dto);
                     }
@@ -13855,7 +13876,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/ichimoku/optimize/" + encSym + "?timeframe=" + getIchimokuTimeframe() + "&idCuenta=" + effAccId + "&days=" + getIchimokuDaysBack();
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             if (resp.getBody() != null) {
                 JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
                 JsonNode opt = root.path("optimal");
@@ -13888,7 +13909,7 @@ public class DashboardBean implements Serializable {
             String url = backendUrl + "/api/v1/ichimoku/optimize-all?timeframe=" + getIchimokuTimeframe() + "&idCuenta=" + effAccId + "&days=60";
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(url, new org.springframework.http.HttpEntity<>("{}", headers), String.class);
             List<IchimokuOptimizerDto> list = new ArrayList<>();
             if (resp.getBody() != null) {
                 JsonNode recs = SHARED_MAPPER.readTree(resp.getBody()).path("recommendations");
