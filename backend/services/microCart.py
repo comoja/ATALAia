@@ -1682,6 +1682,7 @@ def checkRealtimeSlopeConfirmation(dbSession, symbol: str, direction: str, curre
 
 
 _LAST_CLOSED_CANDLE_CHECKED: Dict[Tuple[int, str, str], str] = {}
+_LAST_HALF_CANDLE_CHECKED: Dict[Tuple[int, str, str], str] = {}
 
 
 def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
@@ -1747,7 +1748,7 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         prevChecked = _LAST_CLOSED_CANDLE_CHECKED.get(ck)
         if closedKey and closedKey != prevChecked:
             closedDt = parseCandleDateTime(closedKey)
-            tfSecs = getTimeframeSeconds(timeframe)
+            tfSecs = getTimeframeDurationSeconds(timeframe)
             ageSinceClose = (datetime.now() - (closedDt + timedelta(seconds=tfSecs))).total_seconds() if closedDt else 0.0
             if prevChecked is not None or (0.0 <= ageSinceClose <= 180.0):
                 isNewCandleClose = True
@@ -1823,17 +1824,50 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         # Regla 3: Trailing Stop Loss activo en tiempo real adaptado por NATR (conservada intacta).
         # Regla 4: Stop Catastrófico de Emergencia.
 
-        # 1. Reingreso al CAR (en tiempo real o únicamente al cierre de vela según esperarCierreVela)
+        # 1. Reingreso al CAR (en tiempo real o al cierre / media temporalidad de vela según esperarCierreVela)
         hitCarReentry = False
+        halfCandleCarExit = False
         if esperarCierreVela:
-            if isNewCandleClose and closedSig is not None:
+            entryOpenDts = [parseCandleDateTime(tr.get("openTime")) for tr in openTrades if tr.get("openTime")]
+            entryOpenDts = [dt for dt in entryOpenDts if dt is not None]
+            minEntryDt = min(entryOpenDts) if entryOpenDts else None
+            tfSecs = getTimeframeDurationSeconds(timeframe)
+
+            # 1a. Verificación al cierre de la última vela completada
+            if closedSig is not None:
                 cPxClosed = closedSig.get("price")
                 cMaxClosed = closedSig.get("carMax")
                 cMinClosed = closedSig.get("carMin")
-                if isLong and cPxClosed is not None and cMaxClosed is not None:
-                    hitCarReentry = bool(cPxClosed <= cMaxClosed)
-                elif not isLong and cPxClosed is not None and cMinClosed is not None:
-                    hitCarReentry = bool(cPxClosed >= cMinClosed)
+                closedDtCheck = parseCandleDateTime(closedSig.get("datetime") or closedSig.get("date"))
+                closedEndDt = (closedDtCheck + timedelta(seconds=tfSecs)) if closedDtCheck else None
+                candleClosedAfterEntry = (closedEndDt is None or minEntryDt is None or closedEndDt > minEntryDt)
+                if candleClosedAfterEntry:
+                    if isLong and cPxClosed is not None and cMaxClosed is not None:
+                        hitCarReentry = bool(cPxClosed <= cMaxClosed)
+                    elif not isLong and cPxClosed is not None and cMinClosed is not None:
+                        hitCarReentry = bool(cPxClosed >= cMinClosed)
+
+            # 1b. Verificación única a MEDIA temporalidad (50% de la vela en curso, ej. 30 min para 1h)
+            if not hitCarReentry:
+                curCandleKey = str(latestSig.get("datetime") or latestSig.get("date") or "")
+                curCandleDt = parseCandleDateTime(curCandleKey)
+                ckHalf = (idCuenta, symbol, timeframe)
+                if curCandleDt is not None and curCandleKey and _LAST_HALF_CANDLE_CHECKED.get(ckHalf) != curCandleKey:
+                    halfBoundaryDt = curCandleDt + timedelta(seconds=(tfSecs / 2.0))
+                    if datetime.now() >= halfBoundaryDt:
+                        _LAST_HALF_CANDLE_CHECKED[ckHalf] = curCandleKey
+                        if minEntryDt is None or halfBoundaryDt > minEntryDt:
+                            if isLong and px is not None and cMax is not None and px <= cMax:
+                                hitCarReentry = True
+                                halfCandleCarExit = True
+                            elif not isLong and px is not None and cMin is not None and px >= cMin:
+                                hitCarReentry = True
+                                halfCandleCarExit = True
+                            if halfCandleCarExit:
+                                logger.info(
+                                    f"⏱️ [RIDER] [{symbol}] ({timeframe}) Media temporalidad alcanzada ({int(tfSecs // 120)} min): "
+                                    f"precio ({px:.5f}) ya ingresó al CAR ([{cMin:.5f}, {cMax:.5f}]). Cerrando sin esperar cierre completo."
+                                )
         else:
             if isLong and cMax is not None:
                 hitCarReentry = bool(px <= cMax)

@@ -1747,20 +1747,11 @@ def getCuentaDetalle(idCuenta: int, db: Session = Depends(get_db)):
     uname = uc[1] if uc else None
     unom = (f"{uc[2] or ''} {uc[3] or ''}".strip() or uname) if uc and uc[1] else "Sin Asignar"
 
-    open_mgn = float(db.execute(text("""
-        SELECT COALESCE(SUM(COALESCE(margin_used, 0)), 0)
-        FROM trades WHERE idCuenta = :idc AND status = 'OPEN'
-    """), {"idc": idCuenta}).scalar() or 0.0)
-    cap_libre = float(cuenta.Capital or 0.0)
-    cap_total = round(cap_libre + open_mgn, 2)
-
     return {
         "idCuenta": cuenta.idCuenta,
         "nombre": cuenta.Nombre,
         "correo": getattr(cuenta, "correo", "") or "",
-        "capital": cap_total,
-        "capitalLibre": round(cap_libre, 2),
-        "margenAbierto": round(open_mgn, 2),
+        "capital": float(cuenta.Capital or 0.0),
         "activo": bool(cuenta.Activo),
         "ganancia": float(cuenta.ganancia or 0.0),
         "riesgoPorOperacion": float(cuenta.riesgoPorOperacion or 3.0),
@@ -1902,21 +1893,6 @@ def getUsuarioCuentas(idUsuario: int, db: Session = Depends(get_db)):
         .filter(UsuarioCuenta.idUsuario == idUsuario)
         .all()
     )
-    acc_ids = [c.idCuenta for _, c in relaciones]
-    open_margin_map = {}
-    if acc_ids:
-        try:
-            m_rows = db.execute(text("""
-                SELECT idCuenta, COALESCE(SUM(COALESCE(margin_used, 0)), 0) as open_mgn
-                FROM trades
-                WHERE idCuenta IN :accs AND status = 'OPEN'
-                GROUP BY idCuenta
-            """), {"accs": tuple(acc_ids)}).fetchall()
-            for mr in m_rows:
-                open_margin_map[int(mr[0])] = float(mr[1] or 0.0)
-        except Exception as e:
-            logger.warning(f"Error sumando margen abierto para usuario-cuentas {idUsuario}: {e}")
-
     return [
         {
             "idUsuarioCuenta": uc.idUsuarioCuenta,
@@ -1924,9 +1900,7 @@ def getUsuarioCuentas(idUsuario: int, db: Session = Depends(get_db)):
             "idCuenta": c.idCuenta,
             "nombreCuenta": c.Nombre,
             "correo": getattr(c, "correo", "") or "",
-            "capital": round(float(c.Capital or 0.0) + open_margin_map.get(c.idCuenta, 0.0), 2),
-            "capitalLibre": round(float(c.Capital or 0.0), 2),
-            "margenAbierto": round(open_margin_map.get(c.idCuenta, 0.0), 2),
+            "capital": float(c.Capital or 0.0),
             "comision": float(getattr(c, "comision", 0.0) or 0.0),
             "activo": bool(uc.activo and c.Activo),
             "concentradora": bool(getattr(c, "Concentradora", False) or False),
@@ -4753,6 +4727,21 @@ async def manual_close_ratio(
         live_b = get_live_price_from_mt5(pairB)
         latestPricesMap[pairB] = live_b if live_b is not None else get_fallback_price(pairB)
     
+    # 4b. Verificar horario de mercado antes de intentar cerrar para mostrar un aviso amigable
+    from backend.core.market_hours import is_market_open_at
+    now_chk = datetime.now()
+    closed_syms = []
+    if pairA and not is_market_open_at(pairA, now_chk):
+        closed_syms.append(pairA)
+    if pairB and not is_market_open_at(pairB, now_chk):
+        closed_syms.append(pairB)
+    if closed_syms:
+        syms_str = " / ".join(closed_syms)
+        raise HTTPException(
+            status_code=400,
+            detail=f"El mercado de {syms_str} se encuentra actualmente cerrado. Podrás cerrar esta posición en cuanto el mercado reabra en su horario regular."
+        )
+
     # 5. Execute closure
     success = closeRatioTrades(
         dbSession=db,
@@ -4767,7 +4756,10 @@ async def manual_close_ratio(
     )
     
     if not success:
-        raise HTTPException(status_code=500, detail="Failed to close ratio trades")
+        raise HTTPException(
+            status_code=400,
+            detail=f"No fue posible cerrar el ratio {setupName} en este momento (verifica si el mercado está abierto o inténtalo nuevamente)."
+        )
         
     # 6. Update user_ratios.operar = targetOperar (0 = Cerrado/Inactivo, 1 = Rebalanceo/Activo)
     try:
