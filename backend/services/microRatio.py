@@ -1117,6 +1117,16 @@ def openSingleRatioTradePair(
         )
         return False
 
+    from backend.services.trade_executor import check_bucket_margin_budget
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        dbSession, idCuenta, "RATIO", totalPlannedMargin, equity, minMarginReq
+    )
+    if not bucketOk:
+        logger.error(
+            f"⛔ [PRESUPUESTO RUBRO EXCEDIDO] [{setupName}] Cuenta #{idCuenta} ({accountName}): {bucketInfo['reason']}"
+        )
+        return False
+
     # Consultar brokers activos para la cuenta
     queryBrokers = text("""
         SELECT bc.idBrokerCuenta, bc.idCuenta, bc.loginUsuario, bc.tokenAcceso, bc.activo, b.nombre AS nombreBroker
@@ -1841,6 +1851,16 @@ def openSingleCoverageTrade(
         logger.error(
             f"⛔ [{strategyName}] Apertura de cobertura SUSPENDIDA para Cuenta #{idCuenta} ({accountName}): "
             f"Margen proyectado {projInd:.1f}% caería por debajo de {minMarginReq:.0f}% (Margen req: ${chunkMargin:,.2f})."
+        )
+        return None
+
+    from backend.services.trade_executor import check_bucket_margin_budget
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        dbSession, idCuenta, strategyName, chunkMargin, equity, minMarginReq
+    )
+    if not bucketOk:
+        logger.error(
+            f"⛔ [{strategyName}] Apertura de cobertura SUSPENDIDA para Cuenta #{idCuenta} ({accountName}): {bucketInfo['reason']}"
         )
         return None
 

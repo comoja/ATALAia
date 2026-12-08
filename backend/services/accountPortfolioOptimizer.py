@@ -250,10 +250,12 @@ def optimizeSingleAccount(
     sqlStrat = text("SELECT strategy FROM cuentaestrategia WHERE idCuenta = :id")
     stratsAuth = [str(r[0]).lower().strip() for r in dbSession.execute(sqlStrat, {"id": idCuenta}).fetchall() if r[0]]
 
-    # Perfil de Inversionista Personalizado de la Cuenta
+    # Perfil de Inversionista Personalizado de la Cuenta + % Blindaje
     pct_cons = float(accountRow.get("pctConservador") if accountRow.get("pctConservador") is not None else 40.0)
     pct_mod = float(accountRow.get("pctModerado") if accountRow.get("pctModerado") is not None else 30.0)
     pct_agr = float(accountRow.get("pctAgresivo") if accountRow.get("pctAgresivo") is not None else 30.0)
+    pct_blindaje = max(0.0, min(95.0, float(accountRow.get("pctBlindaje") if accountRow.get("pctBlindaje") is not None else 30.0)))
+    operable_capital = capital * (1.0 - pct_blindaje / 100.0)
 
     normalized_weights = _computeDynamicWeights(strategies, stratsAuth, pct_cons, pct_mod, pct_agr)
     stratByKey = {s.key: s for s in strategies}
@@ -266,7 +268,7 @@ def optimizeSingleAccount(
         if st.key not in normalized_weights:
             continue
         w = normalized_weights[st.key]
-        cap_strat = capital * w
+        cap_strat = operable_capital * w
         candidates = globalPortfolio.get(st.key, []) or st.fallbackItems
         valid_items = []
 
@@ -417,7 +419,7 @@ def optimizeAllAccounts(applyToDb: bool = False) -> List[Dict[str, Any]]:
         # Cuentas activas (incluyendo perfil personalizado pctConservador/pctModerado/pctAgresivo)
         sqlAccs = text("""
             SELECT idCuenta, Nombre, Capital, Activo, riesgoPorOperacion, comision, brokerType,
-                   Concentradora, pctConservador, pctModerado, pctAgresivo
+                   Concentradora, pctConservador, pctModerado, pctAgresivo, COALESCE(pctBlindaje, 30.0) AS pctBlindaje
             FROM cuenta
             WHERE Activo = 1
         """)

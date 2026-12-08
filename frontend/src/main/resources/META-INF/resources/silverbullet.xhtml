@@ -93,8 +93,8 @@
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;"
                                         title="Actualizar datos y pares SILVER BULLET" />
                                 </div>
-                                <span style="margin-left: auto; font-weight: 800; color: #0369a1; font-size: 1.22rem; white-space: nowrap; flex-shrink: 0; line-height: 1; padding: 0 2px;"
-                                    title="Capital de la Cuenta">$#{dashboardBean.formattedSelectedAccountCapital}</span>
+                                <span style="margin-left: auto; font-size: 0.98rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; line-height: 1.2; #{dashboardBean.getBucketBadgeStyle('MODERADO')}"
+                                    title="#{dashboardBean.getBucketBadgeTooltip('MODERADO')}">#{dashboardBean.getBucketBadgeText('MODERADO')}</span>
                             </div>
                         </f:facet>
 

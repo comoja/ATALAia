@@ -1615,6 +1615,7 @@ class CrearCuentaRequest(BaseModel):
     pctConservador: Optional[float] = Field(40.0, description="Porcentaje perfil Conservador (Riesgo Bajo)")
     pctModerado: Optional[float] = Field(30.0, description="Porcentaje perfil Moderado (Riesgo Medio)")
     pctAgresivo: Optional[float] = Field(30.0, description="Porcentaje perfil Agresivo (Riesgo Alto)")
+    pctBlindaje: Optional[float] = Field(30.0, description="Porcentaje de capital reservado como blindaje")
 
 @router.post("/cuentas/crear")
 def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db)):
@@ -1629,6 +1630,7 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
         c = float(payload.pctConservador if payload.pctConservador is not None else 40.0)
         m = float(payload.pctModerado if payload.pctModerado is not None else 30.0)
         a = float(payload.pctAgresivo if payload.pctAgresivo is not None else 30.0)
+        b_pct = max(0.0, min(95.0, float(payload.pctBlindaje if payload.pctBlindaje is not None else 30.0)))
         sum_pct = round(c + m + a, 2)
         if abs(sum_pct - 100.0) > 0.05:
             raise HTTPException(
@@ -1648,7 +1650,8 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
             indicadorMargen=payload.indicadorMargen if payload.indicadorMargen is not None else 200.0,
             pctConservador=c,
             pctModerado=m,
-            pctAgresivo=a
+            pctAgresivo=a,
+            pctBlindaje=b_pct
         )
         db.add(nueva_cuenta)
         db.commit()
@@ -1689,7 +1692,8 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
             "concentradora": bool(nueva_cuenta.Concentradora),
             "pctConservador": nueva_cuenta.pctConservador,
             "pctModerado": nueva_cuenta.pctModerado,
-            "pctAgresivo": nueva_cuenta.pctAgresivo
+            "pctAgresivo": nueva_cuenta.pctAgresivo,
+            "pctBlindaje": getattr(nueva_cuenta, "pctBlindaje", 30.0)
         }
     except HTTPException as he:
         raise he
@@ -1713,6 +1717,7 @@ class EditarCuentaRequest(BaseModel):
     pctConservador: Optional[float] = Field(None, description="Porcentaje perfil Conservador (Riesgo Bajo)")
     pctModerado: Optional[float] = Field(None, description="Porcentaje perfil Moderado (Riesgo Medio)")
     pctAgresivo: Optional[float] = Field(None, description="Porcentaje perfil Agresivo (Riesgo Alto)")
+    pctBlindaje: Optional[float] = Field(None, description="Porcentaje de capital reservado como blindaje")
 
 @router.get("/cuentas/has-concentradora")
 def hasConcentradora(excludeId: Optional[int] = None, db: Session = Depends(get_db)):
@@ -1761,6 +1766,7 @@ def getCuentaDetalle(idCuenta: int, db: Session = Depends(get_db)):
         "pctConservador": float(getattr(cuenta, "pctConservador", 40.0) or 40.0),
         "pctModerado": float(getattr(cuenta, "pctModerado", 30.0) or 30.0),
         "pctAgresivo": float(getattr(cuenta, "pctAgresivo", 30.0) or 30.0),
+        "pctBlindaje": float(getattr(cuenta, "pctBlindaje", 30.0) if getattr(cuenta, "pctBlindaje", None) is not None else 30.0),
         "idUsuario": uid,
         "username": uname,
         "nombreUsuario": unom
@@ -1772,7 +1778,7 @@ def getCuentaMarginHealth(idCuenta: int, db: Session = Depends(get_db)):
     Obtiene el estado de salud y métricas consolidadas de margen para la cuenta,
     abarcando TODAS las operaciones abiertas (Ratios, Rider, Sniper, etc.).
     """
-    from backend.services.trade_executor import check_account_margin_health
+    from backend.services.trade_executor import check_account_margin_health, check_bucket_margin_budget
     from backend.services.microRatio import fetchAccountData
     accountData = fetchAccountData(db, idCuenta)
     capital = float(accountData.get("capital", 0.0))
@@ -1780,6 +1786,28 @@ def getCuentaMarginHealth(idCuenta: int, db: Session = Depends(get_db)):
         db, idCuenta, capital
     )
     totalFloatingPnl = round(equity - capital, 2)
+    indDiv = (minMarginReq / 100.0) if minMarginReq > 0 else 2.0
+    globalFreeMargin = round(max(0.0, (equity / indDiv) - totalMargin), 2) if canOperate else 0.0
+
+    buckets_out = {}
+    pct_blindaje = 30.0
+    operable_equity = 0.0
+    max_operable_margin = 0.0
+    for b_key, rep_strat in (("CONSERVADOR", "RATIO"), ("MODERADO", "RIDER"), ("AGRESIVO", "SNIPER")):
+        _, b_info = check_bucket_margin_budget(db, idCuenta, rep_strat, 0.0, equity, minMarginReq)
+        pct_blindaje = b_info["pctBlindaje"]
+        operable_equity = b_info["operableEquity"]
+        max_operable_margin = b_info["maxOperableMargin"]
+        b_free = max(0.0, b_info["bucketMaxMargin"] - b_info["bucketUsedMargin"])
+        b_avail = round(min(globalFreeMargin, b_free), 2) if canOperate else 0.0
+        buckets_out[b_key] = {
+            "pct": b_info["bucketPct"],
+            "used": b_info["bucketUsedMargin"],
+            "max": b_info["bucketMaxMargin"],
+            "available": b_avail,
+            "canOperate": bool(canOperate and b_avail > 0.0)
+        }
+
     return {
         "idCuenta": idCuenta,
         "capital": capital,
@@ -1788,7 +1816,12 @@ def getCuentaMarginHealth(idCuenta: int, db: Session = Depends(get_db)):
         "floatingPnl": totalFloatingPnl,
         "marginIndicator": round(marginInd, 1),
         "minMarginRequired": round(minMarginReq, 1),
-        "canOperate": canOperate
+        "canOperate": canOperate,
+        "pctBlindaje": pct_blindaje,
+        "operableEquity": operable_equity,
+        "maxOperableMargin": max_operable_margin,
+        "globalFreeMargin": globalFreeMargin,
+        "buckets": buckets_out
     }
 
 @router.post("/cuentas/editar")
@@ -1815,6 +1848,8 @@ def editarCuenta(payload: EditarCuentaRequest, db: Session = Depends(get_db)):
             cuenta.pctConservador = c
             cuenta.pctModerado = m
             cuenta.pctAgresivo = a
+        if payload.pctBlindaje is not None:
+            cuenta.pctBlindaje = max(0.0, min(95.0, float(payload.pctBlindaje)))
 
         if payload.nombre is not None and payload.nombre.strip():
             cuenta.Nombre = payload.nombre.strip()
@@ -4909,6 +4944,10 @@ def preview_manual_ratio(
         db, req.idCuenta, accountCapital
     )
     isAllowed, projInd = check_projected_margin(equity, totalMargin, totalPlannedMargin, minMarginReq)
+    from backend.services.trade_executor import check_bucket_margin_budget
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        db, req.idCuenta, "RATIO", totalPlannedMargin, equity, minMarginReq
+    )
 
     warningMessage = None
     if not canOperate:
@@ -4922,6 +4961,9 @@ def preview_manual_ratio(
             f"⛔ Margen proyectado insuficiente ({projInd:.1f}% < {minMarginReq:.0f}% requerido). "
             f"La orden requiere ${totalPlannedMargin:,.2f} USD de margen."
         )
+    elif not bucketOk:
+        isAllowed = False
+        warningMessage = f"⛔ {bucketInfo['reason']}"
 
     return {
         "success": True,
@@ -5129,7 +5171,12 @@ def preview_manual_rider(
     projectedTotalMargin = round(totalMargin + marginUsed, 2)
     projectedIndicator = round((equity / projectedTotalMargin * 100.0), 1) if (projectedTotalMargin > 0 and equity > 0) else 0.0
 
-    isAllowed = bool(canOperate and not hasActivePosition and (marginUsed <= availableEquity) and (projectedIndicator >= minMarginRequired))
+    from backend.services.trade_executor import check_bucket_margin_budget
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        db, req.idCuenta, "RIDER", marginUsed, equity, minMarginRequired
+    )
+
+    isAllowed = bool(canOperate and not hasActivePosition and (marginUsed <= availableEquity) and (projectedIndicator >= minMarginRequired) and bucketOk)
     warningMessage = None
     if hasActivePosition:
         warningMessage = (
@@ -5149,6 +5196,8 @@ def preview_manual_rider(
             f"⛔ Margen proyectado insuficiente ({projectedIndicator:.1f}% < {minMarginRequired:.0f}% requerido). "
             f"La orden requiere ${marginUsed:,.2f} USD de margen."
         )
+    elif not bucketOk:
+        warningMessage = f"⛔ {bucketInfo['reason']}"
 
     return {
         "success": True,
@@ -5339,12 +5388,18 @@ def preview_manual_coverage(
     projectedTotalMargin = round(totalMargin + marginUsed, 2)
     projectedIndicator = round((equity / projectedTotalMargin * 100.0), 1) if (projectedTotalMargin > 0 and equity > 0) else 0.0
 
+    from backend.services.trade_executor import check_bucket_margin_budget
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        db, req.idCuenta, "COBERTURA", marginUsed, equity, minMarginRequired
+    )
+
     isAllowed = bool(
         hasMainPosition
         and effectiveUnits > 0
         and canOperate
         and (marginUsed <= availableEquity)
         and (projectedIndicator >= minMarginRequired)
+        and bucketOk
     )
 
     warningMessage = None
@@ -5363,6 +5418,8 @@ def preview_manual_coverage(
             f"⛔ Margen proyectado insuficiente ({projectedIndicator:.1f}% < {minMarginRequired:.0f}% requerido). "
             f"La cobertura requiere ${marginUsed:,.2f} USD de margen."
         )
+    elif not bucketOk:
+        warningMessage = f"⛔ {bucketInfo['reason']}"
 
     return {
         "success": True,

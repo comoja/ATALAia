@@ -118,6 +118,16 @@
                                 symbolPosition="s" style="width: 60%;" inputStyle="width: 100%; color: #dc2626; font-weight: 700;" />
                         </div>
                     </div>
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div>
+                            <p:outputLabel for="ncPctBlindaje" value="🛡️ Blindaje de Reserva (%)"
+                                style="display: block; font-weight: 800; font-size: 0.84rem; color: #0369a1;" />
+                            <small style="color: #64748b; font-size: 0.72rem;">% del Equity reservado que no se distribuye entre C, M y A (ej. 30%).</small>
+                        </div>
+                        <p:inputNumber id="ncPctBlindaje" value="#{dashboardBean.nuevaCuentaPctBlindaje}"
+                            decimalPlaces="1" minValue="0.0" maxValue="90.0" inputStyleClass="aether-input" symbol=" %"
+                            symbolPosition="s" style="width: 110px;" inputStyle="width: 100%; color: #0369a1; font-weight: 800;" />
+                    </div>
                 </div>
 
                 <!-- Estado y Concentradora -->
@@ -264,6 +274,16 @@
                                 decimalPlaces="1" minValue="0.0" maxValue="100.0" inputStyleClass="aether-input" symbol=" %"
                                 symbolPosition="s" style="width: 60%;" inputStyle="width: 100%; color: #dc2626; font-weight: 700;" />
                         </div>
+                    </div>
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div>
+                            <p:outputLabel for="ecPctBlindaje" value="🛡️ Blindaje de Reserva (%)"
+                                style="display: block; font-weight: 800; font-size: 0.84rem; color: #0369a1;" />
+                            <small style="color: #64748b; font-size: 0.72rem;">% del Equity reservado que no se distribuye entre C, M y A (ej. 30%).</small>
+                        </div>
+                        <p:inputNumber id="ecPctBlindaje" value="#{dashboardBean.editarCuentaPctBlindaje}"
+                            decimalPlaces="1" minValue="0.0" maxValue="90.0" inputStyleClass="aether-input" symbol=" %"
+                            symbolPosition="s" style="width: 110px;" inputStyle="width: 100%; color: #0369a1; font-weight: 800;" />
                     </div>
                 </div>
 

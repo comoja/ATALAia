@@ -2013,6 +2013,50 @@ public class DashboardBean implements Serializable {
         return String.format(java.util.Locale.US, "%,.2f", cap != null ? cap : 0.0);
     }
 
+    private double accountPctBlindaje = 30.0;
+    private double bucketConsPct = 40.0, bucketConsUsed = 0.0, bucketConsMax = 0.0, bucketConsAvail = 0.0;
+    private boolean bucketConsCanOperate = false;
+    private double bucketModPct = 30.0, bucketModUsed = 0.0, bucketModMax = 0.0, bucketModAvail = 0.0;
+    private boolean bucketModCanOperate = false;
+    private double bucketAgrPct = 30.0, bucketAgrUsed = 0.0, bucketAgrMax = 0.0, bucketAgrAvail = 0.0;
+    private boolean bucketAgrCanOperate = false;
+
+    public String getBucketBadgeText(String bucket) {
+        String b = bucket != null ? bucket.toUpperCase() : "MODERADO";
+        String code = "CONSERVADOR".equals(b) ? "C" : ("AGRESIVO".equals(b) ? "A" : "M");
+        return code + " $" + getFormattedSelectedAccountCapital();
+    }
+
+    public String getBucketBadgeStyle(String bucket) {
+        String b = bucket != null ? bucket.toUpperCase() : "MODERADO";
+        double used = "CONSERVADOR".equals(b) ? bucketConsUsed : ("AGRESIVO".equals(b) ? bucketAgrUsed : bucketModUsed);
+        double max = "CONSERVADOR".equals(b) ? bucketConsMax : ("AGRESIVO".equals(b) ? bucketAgrMax : bucketModMax);
+        boolean ok = "CONSERVADOR".equals(b) ? bucketConsCanOperate : ("AGRESIVO".equals(b) ? bucketAgrCanOperate : bucketModCanOperate);
+        if (!ok) {
+            return "background: rgba(239, 68, 68, 0.14); color: #dc2626; border: 1px solid #f87171;";
+        }
+        double ratio = (max > 0.0) ? (used / max) : 1.0;
+        if (ratio >= 0.80) {
+            return "background: rgba(245, 158, 11, 0.16); color: #b45309; border: 1px solid #f59e0b;";
+        }
+        return "background: rgba(16, 185, 129, 0.14); color: #059669; border: 1px solid #10b981;";
+    }
+
+    public String getBucketBadgeTooltip(String bucket) {
+        String b = bucket != null ? bucket.toUpperCase() : "MODERADO";
+        String label = "CONSERVADOR".equals(b) ? "Conservador" : ("AGRESIVO".equals(b) ? "Agresivo" : "Moderado");
+        double pct = "CONSERVADOR".equals(b) ? bucketConsPct : ("AGRESIVO".equals(b) ? bucketAgrPct : bucketModPct);
+        double used = "CONSERVADOR".equals(b) ? bucketConsUsed : ("AGRESIVO".equals(b) ? bucketAgrUsed : bucketModUsed);
+        double max = "CONSERVADOR".equals(b) ? bucketConsMax : ("AGRESIVO".equals(b) ? bucketAgrMax : bucketModMax);
+        double avail = "CONSERVADOR".equals(b) ? bucketConsAvail : ("AGRESIVO".equals(b) ? bucketAgrAvail : bucketModAvail);
+        double ind = accountRealMarginIndicator != null ? accountRealMarginIndicator : 0.0;
+        double minM = accountRealMinMargin != null ? accountRealMinMargin : 200.0;
+        String indStr = ind >= 9999.0 ? "∞" : String.format(java.util.Locale.US, "%.1f%%", ind);
+        return String.format(java.util.Locale.US,
+                "Rubro %s (%.0f%%) | Margen Disponible: $%,.2f | Usado: $%,.2f / Tope: $%,.2f | Blindaje: %.0f%% | Ind. Global: %s (Mín: %.0f%%)",
+                label, pct, avail, used, max, accountPctBlindaje, indStr, minM);
+    }
+
     public Double getSelectedAccountComision() {
         if (selectedAccountId != null && userAccountsCombo != null) {
             for (UserAccountDto acc : userAccountsCombo) {
@@ -2254,6 +2298,7 @@ public class DashboardBean implements Serializable {
     private Double nuevaCuentaPctConservador = 40.0;
     private Double nuevaCuentaPctModerado = 30.0;
     private Double nuevaCuentaPctAgresivo = 30.0;
+    private Double nuevaCuentaPctBlindaje = 30.0;
     private Integer nuevaCuentaUsuarioId = null;
 
     public Double getNuevaCuentaPctConservador() { return nuevaCuentaPctConservador; }
@@ -2262,6 +2307,8 @@ public class DashboardBean implements Serializable {
     public void setNuevaCuentaPctModerado(Double nuevaCuentaPctModerado) { this.nuevaCuentaPctModerado = nuevaCuentaPctModerado; }
     public Double getNuevaCuentaPctAgresivo() { return nuevaCuentaPctAgresivo; }
     public void setNuevaCuentaPctAgresivo(Double nuevaCuentaPctAgresivo) { this.nuevaCuentaPctAgresivo = nuevaCuentaPctAgresivo; }
+    public Double getNuevaCuentaPctBlindaje() { return nuevaCuentaPctBlindaje; }
+    public void setNuevaCuentaPctBlindaje(Double nuevaCuentaPctBlindaje) { this.nuevaCuentaPctBlindaje = nuevaCuentaPctBlindaje; }
     public Integer getNuevaCuentaUsuarioId() { return nuevaCuentaUsuarioId; }
     public void setNuevaCuentaUsuarioId(Integer nuevaCuentaUsuarioId) { this.nuevaCuentaUsuarioId = nuevaCuentaUsuarioId; }
 
@@ -2278,6 +2325,7 @@ public class DashboardBean implements Serializable {
         this.nuevaCuentaPctConservador = 40.0;
         this.nuevaCuentaPctModerado = 30.0;
         this.nuevaCuentaPctAgresivo = 30.0;
+        this.nuevaCuentaPctBlindaje = 30.0;
         this.nuevaCuentaUsuarioId = securityBean != null ? (securityBean.getSelectedUserId() != null ? securityBean.getSelectedUserId() : securityBean.getIdUsuario()) : 1;
     }
 
@@ -2343,6 +2391,7 @@ public class DashboardBean implements Serializable {
             payload.put("pctConservador", c);
             payload.put("pctModerado", m);
             payload.put("pctAgresivo", a);
+            payload.put("pctBlindaje", nuevaCuentaPctBlindaje != null ? nuevaCuentaPctBlindaje : 30.0);
             if (this.editarCuentaUsuarioId != null && securityBean != null && securityBean.isAdmin()) {
                 payload.put("idUsuario", this.editarCuentaUsuarioId);
             }
@@ -2417,6 +2466,7 @@ public class DashboardBean implements Serializable {
     private Double editarCuentaPctConservador = 40.0;
     private Double editarCuentaPctModerado = 30.0;
     private Double editarCuentaPctAgresivo = 30.0;
+    private Double editarCuentaPctBlindaje = 30.0;
     private Integer editarCuentaUsuarioId = null;
 
     public Double getEditarCuentaPctConservador() { return editarCuentaPctConservador; }
@@ -2425,6 +2475,8 @@ public class DashboardBean implements Serializable {
     public void setEditarCuentaPctModerado(Double editarCuentaPctModerado) { this.editarCuentaPctModerado = editarCuentaPctModerado; }
     public Double getEditarCuentaPctAgresivo() { return editarCuentaPctAgresivo; }
     public void setEditarCuentaPctAgresivo(Double editarCuentaPctAgresivo) { this.editarCuentaPctAgresivo = editarCuentaPctAgresivo; }
+    public Double getEditarCuentaPctBlindaje() { return editarCuentaPctBlindaje; }
+    public void setEditarCuentaPctBlindaje(Double editarCuentaPctBlindaje) { this.editarCuentaPctBlindaje = editarCuentaPctBlindaje; }
     public Integer getEditarCuentaUsuarioId() { return editarCuentaUsuarioId; }
     public void setEditarCuentaUsuarioId(Integer editarCuentaUsuarioId) { this.editarCuentaUsuarioId = editarCuentaUsuarioId; }
     public boolean isConcentradoraDisabledForEdit() {
@@ -2498,6 +2550,7 @@ public class DashboardBean implements Serializable {
                 this.editarCuentaPctConservador = root.has("pctConservador") ? root.get("pctConservador").asDouble() : 40.0;
                 this.editarCuentaPctModerado = root.has("pctModerado") ? root.get("pctModerado").asDouble() : 30.0;
                 this.editarCuentaPctAgresivo = root.has("pctAgresivo") ? root.get("pctAgresivo").asDouble() : 30.0;
+                this.editarCuentaPctBlindaje = root.has("pctBlindaje") && !root.get("pctBlindaje").isNull() ? root.get("pctBlindaje").asDouble() : 30.0;
                 this.editarCuentaUsuarioId = root.has("idUsuario") && !root.get("idUsuario").isNull() ? root.get("idUsuario").asInt() : null;
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('editarCuentaDlg').show();");
@@ -2555,6 +2608,7 @@ public class DashboardBean implements Serializable {
             payload.put("pctConservador", c);
             payload.put("pctModerado", m);
             payload.put("pctAgresivo", a);
+            payload.put("pctBlindaje", editarCuentaPctBlindaje != null ? editarCuentaPctBlindaje : 30.0);
             if (this.editarCuentaUsuarioId != null && securityBean != null && securityBean.isAdmin()) {
                 payload.put("idUsuario", this.editarCuentaUsuarioId);
             }
@@ -4350,6 +4404,30 @@ public class DashboardBean implements Serializable {
                 this.accountRealMarginIndicator = n.path("marginIndicator").asDouble(0.0);
                 this.accountRealMinMargin = n.path("minMarginRequired").asDouble(200.0);
                 this.accountRealCanOperate = n.path("canOperate").asBoolean(true);
+                this.accountPctBlindaje = n.path("pctBlindaje").asDouble(30.0);
+                JsonNode bNode = n.path("buckets");
+                if (bNode.isObject()) {
+                    JsonNode bc = bNode.path("CONSERVADOR");
+                    this.bucketConsPct = bc.path("pct").asDouble(40.0);
+                    this.bucketConsUsed = bc.path("used").asDouble(0.0);
+                    this.bucketConsMax = bc.path("max").asDouble(0.0);
+                    this.bucketConsAvail = bc.path("available").asDouble(0.0);
+                    this.bucketConsCanOperate = bc.path("canOperate").asBoolean(false);
+
+                    JsonNode bm = bNode.path("MODERADO");
+                    this.bucketModPct = bm.path("pct").asDouble(30.0);
+                    this.bucketModUsed = bm.path("used").asDouble(0.0);
+                    this.bucketModMax = bm.path("max").asDouble(0.0);
+                    this.bucketModAvail = bm.path("available").asDouble(0.0);
+                    this.bucketModCanOperate = bm.path("canOperate").asBoolean(false);
+
+                    JsonNode ba = bNode.path("AGRESIVO");
+                    this.bucketAgrPct = ba.path("pct").asDouble(30.0);
+                    this.bucketAgrUsed = ba.path("used").asDouble(0.0);
+                    this.bucketAgrMax = ba.path("max").asDouble(0.0);
+                    this.bucketAgrAvail = ba.path("available").asDouble(0.0);
+                    this.bucketAgrCanOperate = ba.path("canOperate").asBoolean(false);
+                }
             }
         } catch (Exception ex) {
             log.error("Error al cargar margin-health de cuenta {}: {}", idCuenta, ex.getMessage());

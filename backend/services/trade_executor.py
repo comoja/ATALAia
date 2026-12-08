@@ -157,6 +157,96 @@ def check_projected_margin(
     return isAllowed, projectedIndicator
 
 
+def get_strategy_risk_bucket(strategy: str) -> str:
+    """
+    Mapea cualquier estrategia oficial de ATALA.ia a su rubro de perfil de riesgo:
+      - CONSERVADOR (C): RATIO, COBERTURA, COBERTURA INICIAL
+      - MODERADO    (M): RIDER, CART, SILVERBULLET, QTREND, ICHIMOKU
+      - AGRESIVO    (A): SNIPER, BREAKOUT
+    """
+    s = str(strategy or "").strip().upper()
+    if "RATIO" in s or "COBERTURA" in s:
+        return "CONSERVADOR"
+    if "SNIPER" in s or "BREAKOUT" in s:
+        return "AGRESIVO"
+    return "MODERADO"
+
+
+def check_bucket_margin_budget(
+    dbSession,
+    idCuenta: int,
+    strategy: str,
+    newMargin: float,
+    equity: float,
+    minMarginRequired: float
+) -> Tuple[bool, Dict[str, Any]]:
+    """
+    Valida el Presupuesto de Margen por Rubro (Conservador / Moderado / Agresivo)
+    descontando primero el % de Blindaje configurado en la cuenta (default 30%).
+      - operableEquity = equity * (1 - pctBlindaje / 100)
+      - maxOperableMargin = operableEquity / (minMarginRequired / 100)
+      - bucketMaxMargin = maxOperableMargin * (pctRubro / 100)
+      - Permitido si (bucketUsedMargin + newMargin) <= bucketMaxMargin
+    """
+    bucket = get_strategy_risk_bucket(strategy)
+    row = dbSession.execute(text("""
+        SELECT COALESCE(pctConservador, 40.0) AS pctC,
+               COALESCE(pctModerado, 30.0) AS pctM,
+               COALESCE(pctAgresivo, 30.0) AS pctA,
+               COALESCE(pctBlindaje, 30.0) AS pctB,
+               COALESCE(indicadorMargen, 200.0) AS indM
+        FROM cuenta
+        WHERE idCuenta = :idc
+    """), {"idc": idCuenta}).mappings().fetchone()
+
+    pctC = float(row["pctC"]) if row else 40.0
+    pctM = float(row["pctM"]) if row else 30.0
+    pctA = float(row["pctA"]) if row else 30.0
+    pctBlindaje = max(0.0, min(95.0, float(row["pctB"]) if row else 30.0))
+    indMin = float(minMarginRequired or (row["indM"] if row else 200.0) or 200.0)
+    if indMin <= 0:
+        indMin = 200.0
+
+    bucketPct = pctC if bucket == "CONSERVADOR" else (pctA if bucket == "AGRESIVO" else pctM)
+    operableEquity = max(0.0, float(equity or 0.0) * (1.0 - pctBlindaje / 100.0))
+    maxOperableMargin = operableEquity / (indMin / 100.0)
+    bucketMaxMargin = round(maxOperableMargin * (bucketPct / 100.0), 2)
+
+    openRows = dbSession.execute(text("""
+        SELECT strategy, COALESCE(margin_used, 0.0) AS mgn
+        FROM trades
+        WHERE idCuenta = :idc AND status = 'OPEN'
+    """), {"idc": idCuenta}).fetchall()
+
+    bucketUsedMargin = 0.0
+    for r in openRows:
+        if get_strategy_risk_bucket(r[0]) == bucket:
+            bucketUsedMargin += float(r[1] or 0.0)
+    bucketUsedMargin = round(bucketUsedMargin, 2)
+    projectedBucketMargin = round(bucketUsedMargin + float(newMargin or 0.0), 2)
+
+    isAllowed = bool(bucketPct > 0.0 and projectedBucketMargin <= (bucketMaxMargin + 0.01))
+    reason = None
+    if not isAllowed:
+        reason = (
+            f"Cupo del rubro {bucket} ({bucketPct:.0f}%, Blindaje {pctBlindaje:.0f}%) excedido: "
+            f"usado ${bucketUsedMargin:,.2f} + nuevo ${float(newMargin or 0.0):,.2f} = ${projectedBucketMargin:,.2f} "
+            f"> límite ${bucketMaxMargin:,.2f} USD."
+        )
+
+    return isAllowed, {
+        "bucket": bucket,
+        "bucketPct": bucketPct,
+        "pctBlindaje": pctBlindaje,
+        "operableEquity": round(operableEquity, 2),
+        "maxOperableMargin": round(maxOperableMargin, 2),
+        "bucketMaxMargin": bucketMaxMargin,
+        "bucketUsedMargin": bucketUsedMargin,
+        "projectedBucketMargin": projectedBucketMargin,
+        "reason": reason
+    }
+
+
 # ============================================================================
 # 2. RESOLUCIÓN DE BRÓKER Y CANALES CIFRADOS (FOREX.com / MT5)
 # ============================================================================
@@ -417,6 +507,14 @@ def execute_single_asset_entry(
     isAllowed, projInd = check_projected_margin(equity, totalMargin, plannedMargin, minMarginReq)
     if not isAllowed:
         msg = f"⛔ [{strategy}] Apertura SUSPENDIDA para {symbol}: Margen proyectado ({projInd:.1f}%) caería debajo de {minMarginReq:.0f}% (Margen req: ${plannedMargin:.2f})."
+        logger.warning(msg)
+        return {"success": False, "error": msg}
+
+    bucketOk, bucketInfo = check_bucket_margin_budget(
+        dbSession, idCuenta, strategy, plannedMargin, equity, minMarginReq
+    )
+    if not bucketOk:
+        msg = f"⛔ [{strategy}] Apertura SUSPENDIDA para {symbol}: {bucketInfo['reason']}"
         logger.warning(msg)
         return {"success": False, "error": msg}
 
