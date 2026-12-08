@@ -2022,9 +2022,7 @@ public class DashboardBean implements Serializable {
     private boolean bucketAgrCanOperate = false;
 
     public String getBucketBadgeText(String bucket) {
-        String b = bucket != null ? bucket.toUpperCase() : "MODERADO";
-        String code = "CONSERVADOR".equals(b) ? "C" : ("AGRESIVO".equals(b) ? "A" : "M");
-        return code + " $" + getFormattedSelectedAccountCapital();
+        return "$" + getFormattedSelectedAccountCapital();
     }
 
     public String getBucketBadgeStyle(String bucket) {
@@ -7404,6 +7402,7 @@ public class DashboardBean implements Serializable {
                         "La cobertura " + (symbol != null ? symbol : "") + " de " + cycle.getSetup() + " fue liquidada exitosamente."
                     )
                 );
+                loadUserRatiosList();
                 loadAllActiveCycles();
                 fetchUserRatioDetails();
                 org.primefaces.PrimeFaces.current().ajax().update("aetherForm:mainTabView:leftAccordion", "aetherForm:growl", "aetherForm:chartPanel");
@@ -10805,6 +10804,7 @@ public class DashboardBean implements Serializable {
                                 "Se han enviado y confirmado las órdenes de " + this.entradaManualRatioSetup + " en FOREX.com."));
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('entradaManualRatioDlg').hide();");
+                loadUserRatiosList();
                 loadAllActiveCycles();
                 analyzePair();
             } else {
@@ -11023,6 +11023,7 @@ public class DashboardBean implements Serializable {
                                 "Se abrió la cobertura " + this.coberturaDirection + " de " + this.coberturaSelectedSymbol
                                         + " (" + String.format(java.util.Locale.US, "%,.0f", this.coberturaUnits) + " uds)."));
                 org.primefaces.PrimeFaces.current().executeScript("PF('entradaCoberturaRatioDlg').hide();");
+                loadUserRatiosList();
                 loadAllActiveCycles();
                 fetchUserRatioDetails();
                 analyzePair();
@@ -11304,6 +11305,8 @@ public class DashboardBean implements Serializable {
                                 "Se ha enviado y confirmado la orden de " + this.entradaManualRiderSymbol + " (" + this.entradaManualRiderDirection + ") en FOREX.com."));
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('entradaManualRiderDlg').hide();");
+                loadUserCartList();
+                loadCartActiveCycles();
                 loadAllActiveCycles();
                 analyzeCartPair();
             } else {

@@ -30,7 +30,7 @@
 
     <p:remoteCommand name="rcCloseSilverBulletTrade" actionListener="#{dashboardBean.cerrarPosicionSilverBulletPorParam}"
         process="@this"
-        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
         oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();" />
 
     <!-- ========================================================================= -->
@@ -93,7 +93,7 @@
                                         style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;"
                                         title="Actualizar datos y pares SILVER BULLET" />
                                 </div>
-                                <span style="margin-left: auto; font-size: 0.98rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; line-height: 1.2; #{dashboardBean.getBucketBadgeStyle('MODERADO')}"
+                                <span style="margin-left: auto; font-size: 1.22rem; font-weight: 800; padding: 3px 12px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; line-height: 1.15; #{dashboardBean.getBucketBadgeStyle('MODERADO')}"
                                     title="#{dashboardBean.getBucketBadgeTooltip('MODERADO')}">#{dashboardBean.getBucketBadgeText('MODERADO')}</span>
                             </div>
                         </f:facet>
@@ -399,7 +399,7 @@
                                     <p:commandButton value="Cerrar Todo (Emergencia)" icon="pi pi-power-off"
                                         actionListener="#{dashboardBean.cerrarPosicionSilverBullet('')}"
                                         disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+                                        update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
                                         oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();"
                                         styleClass="ui-button-danger"
                                         style="font-size: 0.78rem; padding: 4px 9px; font-weight: 800;"
@@ -487,7 +487,7 @@
                                     title="Cerrar posición activa de #{dashboardBean.selectedSilverBulletPair}"
                                     actionListener="#{dashboardBean.cerrarPosicionSilverBullet(dashboardBean.selectedSilverBulletPair)}"
                                     disabled="#{dashboardBean.readOnly}" process="@this"
-                                    update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:growl"
+                                    update=":aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletRealTradesJsonData :aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
                                     oncomplete="if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); rcRefreshSilverBulletChart();"
                                     styleClass="ui-button-danger"
                                     style="width: 28px !important; height: 28px !important; min-width: 28px !important; padding: 0 !important; border-radius: 50% !important; background: #dc2626 !important; border: 1px solid #b91c1c !important; color: #ffffff !important; font-size: 0.95rem !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important;" />

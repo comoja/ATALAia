@@ -14,7 +14,7 @@
         <!-- Font estilo ticker de puntos LED (Doto Black 900 - BMV/Matrix) fácil de revertir -->
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&amp;display=swap" />
         <!-- Estilos centralizados de Calibración en Móvil y Desktop (todas las estrategias) -->
-        <link rel="stylesheet" href="#{request.contextPath}/resources/css/atalaia-mobile-calibration.css?v=20261205b" />
+        <link rel="stylesheet" href="#{request.contextPath}/resources/css/atalaia-mobile-calibration.css?v=20261208a" />
         <script type="text/javascript">
             // <![CDATA[
             window.formatAtalaiaAxis2Lines = function (val, index, ticks) {
@@ -2120,8 +2120,8 @@
                 justify-content: center !important;
                 border-radius: 4px !important;
                 font-weight: 700 !important;
-                font-size: 0.90em !important;
-                padding: 1px 2px !important;
+                font-size: 0.85rem !important;
+                padding: 2px 4px !important;
                 white-space: nowrap !important;
                 overflow: hidden !important;
                 text-overflow: ellipsis !important;
@@ -2130,15 +2130,16 @@
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
                 min-height: 0 !important;
                 height: auto !important;
-                line-height: 1.21 !important;
+                line-height: 1.15 !important;
                 display: inline-flex !important;
                 align-items: center !important;
+                box-sizing: border-box !important;
             }
 
             .aether-panel .ui-accordion-content .aether-btn-par-trigger .ui-button-text,
             .aether-btn-par-trigger .ui-button-text {
-                padding: 1px 2px !important;
-                font-size: 0.90em !important;
+                padding: 0 !important;
+                font-size: 0.85rem !important;
                 font-weight: 700 !important;
                 text-align: center !important;
                 display: block !important;
@@ -2147,7 +2148,7 @@
                 white-space: nowrap !important;
                 width: 100% !important;
                 min-height: 0 !important;
-                line-height: 1.21 !important;
+                line-height: 1.15 !important;
             }
 
             .aether-ratio-trigger {
@@ -3390,22 +3391,22 @@
 
                 <!-- Riel Deslizable de Estrategias con Swipe Táctil Horizontal Fluido -->
                 <div id="strategiesScrollTrack" class="strategies-swipe-container">
-                    <!-- Botón Estrategia 1: RATIOS (Solo Icono Flotante Circular) -->
+                    <!-- RUBRO C: RATIOS -->
                     <p:commandLink id="btnStratRatios" action="#{dashboardBean.selectStrategy('RATIOS')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelRatios"
                         onclick="switchStrategyView('RATIOS');" oncomplete="switchStrategyView('RATIOS');"
-                        title="RATIOS: Ratio · BackTest · Hechos (2 Pares Normalizados)"
+                        title="🟢 RATIOS: Ratio · BackTest · Hechos (2 Pares Normalizados)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'RATIOS' ? 'background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45), 0 2px 4px rgba(2, 132, 199, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0284c7; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0284c7; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
                         <span class="ratio-icon-btn"
                             style="display: inline-block; width: 33px; height: 33px; -webkit-mask: url('#{request.contextPath}/resources/images/ratio.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/ratio.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle; flex-shrink: 0; pointer-events: none;"></span>
                     </p:commandLink>
 
-                    <!-- Botón Estrategia 2: RIDER (Solo Icono Flotante Circular) -->
+                    <!-- RUBRO M: RIDER -->
                     <p:commandLink id="btnStratCart" action="#{dashboardBean.selectStrategy('CART')}" process="@this"
                         update=":aetherForm:strategyBarWrap :aetherForm:stratPanelCart"
                         onclick="switchStrategyView('CART');" oncomplete="switchStrategyView('CART');"
-                        title="RIDER: Rastreador de Impulso por Desviación, Expansión y Reingreso (1 Par · Precios Reales · CAR)"
+                        title="🟡 RIDER: Rastreador de Impulso por Desviación, Expansión y Reingreso (1 Par · Precios Reales · CAR)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'CART' ? 'background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(13, 148, 136, 0.45), 0 2px 4px rgba(13, 148, 136, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0d9488; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0d9488; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="33" height="33" viewBox="130 200 720 580"
@@ -3416,11 +3417,48 @@
                         </svg>
                     </p:commandLink>
 
-                    <!-- Botón Estrategia 3: SNIPER (Solo Icono Flotante Circular - Mira de Francotirador) -->
+                    <!-- RUBRO M: SILVER BULLET -->
+                    <p:commandLink id="btnStratSilverBullet" action="#{dashboardBean.selectStrategy('SILVERBULLET')}"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelSilverBullet"
+                        onclick="switchStrategyView('SILVERBULLET');" oncomplete="switchStrategyView('SILVERBULLET');"
+                        title="🟡 SILVER BULLET (Sentinel ICT): Liquidity Sweep + MSS + Fair Value Gap (5min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'background: linear-gradient(135deg, #64748b 0%, #334155 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(71, 85, 105, 0.48), 0 2px 4px rgba(30, 41, 59, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65); border: 1px solid #475569; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #475569; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <img src="#{request.contextPath}/resources/images/silverbullet.png" alt="Silver Bullet"
+                            style="width: 34px; height: 34px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
+                    </p:commandLink>
+
+                    <!-- RUBRO M: QTREND -->
+                    <p:commandLink id="btnStratQTrend" action="#{dashboardBean.selectStrategy('QTREND')}"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelQTrend"
+                        onclick="switchStrategyView('QTREND');" oncomplete="switchStrategyView('QTREND');"
+                        title="🟡 QTREND (Sentinel): Confluencia SuperTrend ATR Stop + EMAs Q-Trend (15min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'QTREND' ? 'background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.45), 0 2px 4px rgba(109, 40, 217, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #7c3aed; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #7c3aed; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <img src="#{request.contextPath}/resources/images/qtrend.png" alt="QTrend"
+                            style="width: 35px; height: 35px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
+                    </p:commandLink>
+
+                    <!-- RUBRO M: ICHIMOKU -->
+                    <p:commandLink id="btnStratIchimoku" action="#{dashboardBean.selectStrategy('ICHIMOKU')}"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelIchimoku"
+                        onclick="switchStrategyView('ICHIMOKU');" oncomplete="switchStrategyView('ICHIMOKU');"
+                        title="🟡 ICHIMOKU (Sentinel): Nube Kumo + Tenkan/Kijun + Doble Kumo HTF (15min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(8, 145, 178, 0.45), 0 2px 4px rgba(14, 116, 144, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0891b2; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0891b2; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+                            style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
+                            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="currentColor" fill-opacity="0.15" />
+                            <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke-width="1.7" />
+                        </svg>
+                    </p:commandLink>
+
+                    <!-- RUBRO A: SNIPER -->
                     <p:commandLink id="btnStratSniper" action="#{dashboardBean.selectStrategy('SNIPER')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelSniper"
                         onclick="switchStrategyView('SNIPER');" oncomplete="switchStrategyView('SNIPER');"
-                        title="SNIPER: Smart Order Block, Momentum &amp; Machine Learning Precision (Camel Militar · 15min)"
+                        title="🔴 SNIPER: Smart Order Block, Momentum &amp; Machine Learning Precision (15min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'SNIPER' ? 'background: linear-gradient(135deg, #b47b2b 0%, #8c5d1e 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(180, 123, 43, 0.45), 0 2px 4px rgba(180, 123, 43, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #b47b2b; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #b47b2b; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="33" height="33" viewBox="0 0 24 24" fill="none"
@@ -3437,54 +3475,17 @@
                         </svg>
                     </p:commandLink>
 
-                    <!-- Botón Estrategia 4: BREAKOUT (Solo Icono Flotante Circular - Ruptura / Rayo de Apertura) -->
+                    <!-- RUBRO A: BREAKOUT -->
                     <p:commandLink id="btnStratBreakout" action="#{dashboardBean.selectStrategy('BREAKOUT')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelBreakout"
                         onclick="switchStrategyView('BREAKOUT');" oncomplete="switchStrategyView('BREAKOUT');"
-                        title="BREAKOUT: Ruptura de Rango Apertura NY / Londres (Ember Flame · 5min)"
+                        title="🔴 BREAKOUT: Ruptura de Rango Apertura NY / Londres (5min)"
                         styleClass="strategy-btn-circle"
                         style="#{dashboardBean.activeStrategy eq 'BREAKOUT' ? 'background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45), 0 2px 4px rgba(234, 88, 12, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #ea580c; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #ea580c; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
                             style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
                             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                        </svg>
-                    </p:commandLink>
-
-                    <!-- Botón Estrategia 5: SILVER BULLET (ICT Liquidity Sweep + MSS + FVG · Icono silverbullet.png) -->
-                    <p:commandLink id="btnStratSilverBullet" action="#{dashboardBean.selectStrategy('SILVERBULLET')}"
-                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelSilverBullet"
-                        onclick="switchStrategyView('SILVERBULLET');" oncomplete="switchStrategyView('SILVERBULLET');"
-                        title="SILVER BULLET (Sentinel ICT): Liquidity Sweep + MSS + Fair Value Gap (5min)"
-                        styleClass="strategy-btn-circle"
-                        style="#{dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'background: linear-gradient(135deg, #64748b 0%, #334155 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(71, 85, 105, 0.48), 0 2px 4px rgba(30, 41, 59, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65); border: 1px solid #475569; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #475569; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
-                        <img src="#{request.contextPath}/resources/images/silverbullet.png" alt="Silver Bullet"
-                            style="width: 34px; height: 34px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
-                    </p:commandLink>
-
-                    <!-- Botón Estrategia 6: QTREND (Sentinel SuperTrend + Q-Trend EMAs · Icono qtrend.png) -->
-                    <p:commandLink id="btnStratQTrend" action="#{dashboardBean.selectStrategy('QTREND')}"
-                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelQTrend"
-                        onclick="switchStrategyView('QTREND');" oncomplete="switchStrategyView('QTREND');"
-                        title="QTREND (Sentinel): Confluencia SuperTrend ATR Stop + EMAs Q-Trend (15min)"
-                        styleClass="strategy-btn-circle"
-                        style="#{dashboardBean.activeStrategy eq 'QTREND' ? 'background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.45), 0 2px 4px rgba(109, 40, 217, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #7c3aed; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #7c3aed; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
-                        <img src="#{request.contextPath}/resources/images/qtrend.png" alt="QTrend"
-                            style="width: 35px; height: 35px; object-fit: contain; display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.28));" />
-                    </p:commandLink>
-
-                    <!-- Botón Estrategia 7: ICHIMOKU (Sentinel Kinko Hyo Cloud · Icono Nube Kumo) -->
-                    <p:commandLink id="btnStratIchimoku" action="#{dashboardBean.selectStrategy('ICHIMOKU')}"
-                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:stratPanelIchimoku"
-                        onclick="switchStrategyView('ICHIMOKU');" oncomplete="switchStrategyView('ICHIMOKU');"
-                        title="ICHIMOKU (Sentinel): Nube Kumo + Tenkan/Kijun + Doble Kumo HTF (15min)"
-                        styleClass="strategy-btn-circle"
-                        style="#{dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(8, 145, 178, 0.45), 0 2px 4px rgba(14, 116, 144, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #0891b2; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #0891b2; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
-                            style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
-                            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="currentColor" fill-opacity="0.15" />
-                            <path d="M5 14.5c2.5-2.5 5 1 8-1.5s4-1 6-2.5" stroke-width="1.7" />
                         </svg>
                     </p:commandLink>
                 </div>

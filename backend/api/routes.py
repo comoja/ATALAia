@@ -58,7 +58,11 @@ def get_live_price_from_mt5(symbol: str, direction: Optional[str] = None):
             'COFFEEC': 'Coffee C',
             'XAGUSD01': 'XAGUSD',
             'XAGUSD': 'XAGUSD',
-            'XAUUSD': 'XAUUSD'
+            'XAUUSD': 'XAUUSD',
+            'XBRUSD': 'UK Oil',
+            'BRNUSD': 'UK Oil',
+            'XTIUSD': 'US Oil',
+            'WTIUSD': 'US Oil'
         }
         mt5_sym = sym_map.get(clean_sym, clean_sym)
 
@@ -107,10 +111,14 @@ def get_db():
     finally:
         db.close()
 
-# Cache en memoria para posiciones y tokens de Excent Capital + análisis de gráficas
+# Cache en memoria para posiciones y tokens de Excent Capital + precios en vivo de FOREX.com CIAPI + análisis de gráficas
 _excent_positions_cache: Dict[int, Tuple[float, Dict[str, Any]]] = {}
 _excent_token_cache: Dict[str, Tuple[float, str]] = {}
 _excent_sync_http_client = None
+_forex_session_cache: Dict[str, Tuple[float, str]] = {}
+_forex_price_cache: Dict[int, Tuple[float, float]] = {}
+_forex_market_id_cache: Dict[str, Tuple[float, Optional[int]]] = {}
+_account_broker_cache: Dict[int, Tuple[float, Optional[Dict[str, Any]]]] = {}
 
 # Caché en memoria (TTL corto) para backtests/análisis pesados de CART, SNIPER y BREAKOUT
 # Evita recalcular 90-180 días de velas en cada p:poll de 10s; en cache hit solo inyecta tick vivo y trades activos.
@@ -293,6 +301,145 @@ def get_excent_positions_map(idCuenta: int, db: Session) -> Dict[str, Dict[str, 
 
     _excent_positions_cache[idCuenta] = (now, {})
     return {}
+
+
+def _get_account_forex_config(idCuenta: int, db: Session) -> Optional[Dict[str, Any]]:
+    """Obtiene (con caché 5 min) la configuración CIAPI de una cuenta FOREX.com activa."""
+    now = time.time()
+    cached = _account_broker_cache.get(idCuenta)
+    if cached and (now - cached[0] < 300.0):
+        return cached[1]
+    try:
+        row = db.execute(text("""
+            SELECT bc.loginUsuario, bc.tokenAcceso, bc.Apikey, bc.Servidor, b.nombre AS nombreBroker, bc.idBroker
+            FROM brokercuenta bc
+            JOIN broker b ON bc.idBroker = b.idBroker
+            WHERE bc.idCuenta = :idc AND bc.activo = 1
+            LIMIT 1
+        """), {"idc": idCuenta}).fetchone()
+        if row and (row.idBroker == 2 or "forex" in str(row.nombreBroker or "").lower()):
+            from middleware.utils.cryptoUtils import decryptValue
+            raw_pwd = str(row.tokenAcceso or "").strip()
+            raw_key = str(row.Apikey or "").strip()
+            cfg = {
+                "username": str(row.loginUsuario or "").strip(),
+                "password": decryptValue(raw_pwd) if raw_pwd else "",
+                "app_key": decryptValue(raw_key) if raw_key else "",
+                "api_url": str(row.Servidor or "https://ciapi.cityindex.com/TradingApi").strip().rstrip("/")
+            }
+            _account_broker_cache[idCuenta] = (now, cfg)
+            return cfg
+    except Exception as e:
+        logger.warning(f"⚠️ [FOREX.com] Error leyendo brokercuenta para cuenta {idCuenta}: {e}")
+    _account_broker_cache[idCuenta] = (now, None)
+    return None
+
+
+def _get_forex_market_id(symbol: str, db: Session) -> Optional[int]:
+    """Obtiene (con caché 1 h) el MarketId oficial de FOREX.com desde symbols.idForex."""
+    clean = (symbol or "").replace("/", "").replace("_", "").upper().strip()
+    if not clean:
+        return None
+    now = time.time()
+    cached = _forex_market_id_cache.get(clean)
+    if cached and (now - cached[0] < 3600.0):
+        return cached[1]
+    try:
+        row = db.execute(
+            text("SELECT idForex FROM symbols WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :s LIMIT 1"),
+            {"s": clean}
+        ).fetchone()
+        mid = int(row[0]) if (row and row[0] is not None and int(row[0]) > 0) else None
+        _forex_market_id_cache[clean] = (now, mid)
+        return mid
+    except Exception:
+        return None
+
+
+def get_forex_live_price(symbol: str, idCuenta: Optional[int], db: Optional[Session]) -> Optional[float]:
+    """
+    Obtiene el precio en vivo real de FOREX.com CIAPI (/market/{idForex}/tickhistory?priceTicks=1)
+    con caché de 4 segundos por marketId, garantizando coincidencia exacta entre ATALAia y FOREX.com
+    en todos los instrumentos (especialmente petróleo XBR/USD, XTI/USD, índices y commodities).
+    """
+    if not idCuenta or db is None:
+        return None
+    cfg = _get_account_forex_config(int(idCuenta), db)
+    if not cfg or not cfg.get("username") or not cfg.get("password"):
+        return None
+
+    market_id = _get_forex_market_id(symbol, db)
+    if not market_id:
+        return None
+
+    now = time.time()
+    cached_px = _forex_price_cache.get(market_id)
+    if cached_px and (now - cached_px[0] < 4.0):
+        return cached_px[1]
+
+    try:
+        http_cli = _get_excent_sync_client()
+        api_url = cfg["api_url"]
+        username = cfg["username"]
+        sess_entry = _forex_session_cache.get(username)
+        session_token = sess_entry[1] if (sess_entry and now < sess_entry[0]) else None
+
+        def _login_ciapi():
+            res = http_cli.post(
+                f"{api_url}/session",
+                json={"UserName": username, "Password": cfg["password"], "AppKey": cfg["app_key"] or "1"},
+                headers={"Content-Type": "application/json"},
+                timeout=3.0
+            )
+            if res.status_code == 200:
+                tok = res.json().get("Session")
+                if tok:
+                    _forex_session_cache[username] = (time.time() + 1200.0, tok)
+                    return tok
+            return None
+
+        if not session_token:
+            session_token = _login_ciapi()
+        if not session_token:
+            return None
+
+        headers = {"UserName": username, "Session": session_token, "Content-Type": "application/json"}
+        res = http_cli.get(f"{api_url}/market/{market_id}/tickhistory?priceTicks=1", headers=headers, timeout=2.5)
+        if res.status_code == 401:
+            _forex_session_cache.pop(username, None)
+            session_token = _login_ciapi()
+            if session_token:
+                headers["Session"] = session_token
+                res = http_cli.get(f"{api_url}/market/{market_id}/tickhistory?priceTicks=1", headers=headers, timeout=2.5)
+
+        if res.status_code == 200:
+            ticks = res.json().get("PriceTicks") or []
+            if ticks:
+                px = float(ticks[-1].get("Price") or 0.0)
+                if px > 0:
+                    _forex_price_cache[market_id] = (time.time(), px)
+                    return px
+    except Exception as e:
+        logger.debug(f"⚠️ [FOREX.com] Fallback a MT5 para {symbol} (marketId={market_id}): {e}")
+    return None
+
+
+def get_broker_live_price(
+    symbol: str,
+    idCuenta: Optional[int] = None,
+    db: Optional[Session] = None,
+    direction: Optional[str] = None
+) -> Optional[float]:
+    """
+    Obtiene el precio en vivo priorizando el feed oficial del bróker de la cuenta (FOREX.com CIAPI)
+    para que el PnL no realizado en ATALAia coincida con el bróker en todos los instrumentos,
+    haciendo fallback transparente a MT5 si la cuenta no es FOREX.com o el bróker no responde.
+    """
+    if idCuenta and db is not None:
+        fx_px = get_forex_live_price(symbol, idCuenta, db)
+        if fx_px is not None and fx_px > 0:
+            return fx_px
+    return get_live_price_from_mt5(symbol, direction=direction)
 
 @router.get("/correlation/{pair_name:path}")
 async def get_pair_correlation(
@@ -827,7 +974,7 @@ def getActiveTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
     def get_symbol_market_data(sym, direction=None):
         clean = sym.replace("/", "").upper()
         
-        live_price = get_live_price_from_mt5(sym, direction=direction)
+        live_price = get_broker_live_price(sym, idCuenta=idCuenta, db=db, direction=direction)
         row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
         if not row_s:
             row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
@@ -1263,8 +1410,10 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
     sym_cache = {}
     for t in open_trades:
         sym = t.symbol
-        if sym not in sym_cache:
-            px = get_live_price_from_mt5(sym)
+        t_idc_key = getattr(t, "idCuenta", None)
+        cache_key = (sym, t_idc_key)
+        if cache_key not in sym_cache:
+            px = get_broker_live_price(sym, idCuenta=t_idc_key, db=db)
             clean = sym.replace("/", "").upper()
             row_s = db.execute(text("SELECT quote_currency, pip, margen FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             if not row_s:
@@ -1281,7 +1430,7 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
                     row_c = db.execute(text("SELECT closePrice FROM stockprices WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY priceDate DESC LIMIT 1"), {"s": clean}).fetchone()
                 px = float(row_c[0]) if row_c and row_c[0] else None
 
-            sym_cache[sym] = {"px": px, "qc": qc, "pip": pip, "mf": mf}
+            sym_cache[cache_key] = {"px": px, "qc": qc, "pip": pip, "mf": mf}
 
     # 5. Calcular PnL y Margen por posición y agrupar por (PAR, Dirección)
     groups = {}
@@ -1294,7 +1443,7 @@ def getBalanceGeneralGlobal(idUsuario: Optional[int] = None, db: Session = Depen
         sz = float(t.size or 0.0)
         entry = float(t.entryPrice or 0.0)
         
-        s_info = sym_cache[sym]
+        s_info = sym_cache[(sym, getattr(t, "idCuenta", None))]
         cur_px = s_info["px"] if s_info["px"] is not None else entry
         pip_sz = s_info["pip"]
         qc = s_info["qc"]
@@ -1480,9 +1629,11 @@ def getRatioHechos(idCuenta: int, setup: str = Query(...), db: Session = Depends
     symbols_present.add(pairA)
     symbols_present.add(pairB)
 
+    excent_positions_hechos = get_excent_positions_map(idCuenta, db) if idCuenta else {}
+
     def get_sym_data(sym):
         clean = sym.replace("/", "").upper()
-        live_price = get_live_price_from_mt5(sym)
+        live_price = get_broker_live_price(sym, idCuenta=idCuenta, db=db)
         row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
         if not row_s:
             row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
@@ -1528,16 +1679,25 @@ def getRatioHechos(idCuenta: int, setup: str = Query(...), db: Session = Depends
 
         if is_open:
             open_count += 1
+            t_ticket = str(getattr(r, "ticketId", "") or "").strip()
+            ep_ex = excent_positions_hechos.get(t_ticket) if (excent_positions_hechos and t_ticket) else None
+            if ep_ex:
+                if ep_ex.get("currentPrice"):
+                    cur_px = float(ep_ex["currentPrice"])
+                calc_pnl = round(float(ep_ex.get("netProfit", 0.0)), 2)
+                if ep_ex.get("marginRequired") is not None and ep_ex["marginRequired"] > 0:
+                    margin = float(ep_ex["marginRequired"])
+            else:
+                # Cálculo centralizado de PnL no realizado (Hechos del Ratio)
+                calc_pnl, pips, pip_val_usd, _mov = calculate_unrealized_pnl(
+                    symbol=sym,
+                    direction=r.direction,
+                    entry_price=entry,
+                    current_price=cur_px,
+                    size=size,
+                    pip_size=pip_sz
+                )
             tot_margin += margin
-            # Cálculo centralizado de PnL no realizado (Hechos del Ratio)
-            calc_pnl, pips, pip_val_usd, _mov = calculate_unrealized_pnl(
-                symbol=sym,
-                direction=r.direction,
-                entry_price=entry,
-                current_price=cur_px,
-                size=size,
-                pip_size=pip_sz
-            )
             pnl_open += calc_pnl
             exit_px = None
         else:
@@ -5830,6 +5990,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         now_dt = datetime.now()
 
         # Cache de cotizaciones actuales y metadata para cálculo de PnL no realizado en trades en curso
+        excent_positions_mov = get_excent_positions_map(idCuenta, db_session) if idCuenta else {}
         sym_cache = {}
         symbols_present = set(r.symbol for r in rows)
         symbols_present.add(pairA)
@@ -5837,7 +5998,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
 
         def get_sym_data(sym):
             clean = sym.replace("/", "").upper()
-            live_price = get_live_price_from_mt5(sym)
+            live_price = get_broker_live_price(sym, idCuenta=idCuenta, db=db_session)
             row_s = db_session.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
             if not row_s:
                 row_s = db_session.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
@@ -5866,16 +6027,26 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             if status_val == "OPEN":
                 cur_px, qc, pip_sz = sym_cache.get(r.symbol, (float(r.entryPrice or 1.0), "USD", 0.0001))
                 entry_val = float(r.entryPrice or cur_px)
-                calc_pnl, pips, pip_val_usd, _mov = calculate_unrealized_pnl(
-                    symbol=r.symbol,
-                    direction=r.direction,
-                    entry_price=entry_val,
-                    current_price=cur_px,
-                    size=float(r.size or 0.0),
-                    pip_size=pip_sz
-                )
-                pnl_val = calc_pnl
-                net_trade_pnl = pnl_val - comm_val
+                t_ticket_mov = str(getattr(r, "ticketId", "") or "").strip()
+                ep_mov = excent_positions_mov.get(t_ticket_mov) if (excent_positions_mov and t_ticket_mov) else None
+                if ep_mov:
+                    if ep_mov.get("currentPrice"):
+                        cur_px = float(ep_mov["currentPrice"])
+                    pnl_val = round(float(ep_mov.get("netProfit", 0.0)), 2)
+                    net_trade_pnl = pnl_val
+                    if ep_mov.get("marginRequired") is not None and ep_mov["marginRequired"] > 0:
+                        margin_val = float(ep_mov["marginRequired"])
+                else:
+                    calc_pnl, pips, pip_val_usd, _mov = calculate_unrealized_pnl(
+                        symbol=r.symbol,
+                        direction=r.direction,
+                        entry_price=entry_val,
+                        current_price=cur_px,
+                        size=float(r.size or 0.0),
+                        pip_size=pip_sz
+                    )
+                    pnl_val = calc_pnl
+                    net_trade_pnl = pnl_val - comm_val
                 exit_price_val = round(cur_px, 5)
             else:
                 pnl_val = float(r.pnl or 0.0)
@@ -8353,7 +8524,7 @@ def getActiveCartTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
     results = []
     for sym, t_list in by_symbol.items():
         clean = sym.replace("/", "").upper()
-        live_price = get_live_price_from_mt5(sym)
+        live_price = get_broker_live_price(sym, idCuenta=idCuenta, db=db)
         row_s = db.execute(text("SELECT quote_currency, pip FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean}).fetchone()
         pip_size = float(row_s[1]) if row_s and row_s[1] is not None and float(row_s[1]) > 0 else (0.01 if "JPY" in sym else 0.0001)
         if live_price is None:
@@ -8386,7 +8557,7 @@ def getActiveCartTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
                 if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
                     mg = float(ex_pos["marginRequired"])
             else:
-                live_px_dir = get_live_price_from_mt5(sym, direction=d_str)
+                live_px_dir = get_broker_live_price(sym, idCuenta=idCuenta, db=db, direction=d_str)
                 if live_px_dir is not None:
                     cur_px = float(live_px_dir)
                 else:
@@ -9235,14 +9406,18 @@ def getActiveSniperTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
                 if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
                     mg = float(ex_pos["marginRequired"])
             else:
-                live_px = get_live_price_from_mt5(sym, direction=d_str)
-                if live_px is not None:
-                    cur_px = float(live_px)
+                fx_px = get_forex_live_price(sym, idCuenta=idCuenta, db=db)
+                if fx_px is not None and float(fx_px) > 0:
+                    cur_px = float(fx_px)
                 else:
-                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
-                    cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
-                if p_offset != 0.0:
-                    cur_px = cur_px + p_offset
+                    live_px = get_live_price_from_mt5(sym, direction=d_str)
+                    if live_px is not None:
+                        cur_px = float(live_px)
+                    else:
+                        row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                        cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
+                    if p_offset != 0.0:
+                        cur_px = cur_px + p_offset
 
                 item_pnl, _, _, _ = calculate_unrealized_pnl(
                     symbol=sym,
@@ -9677,11 +9852,13 @@ async def getSniperAnalysis(
                     mov = round(currentPx - rEntryPx, 6) if rIsLong else round(rEntryPx - currentPx, 6)
                     rPips = round(mov / pipSz, 1) if pipSz > 0 else 0.0
                 else:
+                    fx_px_bo = get_forex_live_price(symbol, idCuenta=idCuenta, db=db)
+                    eval_px_bo = float(fx_px_bo) if (fx_px_bo is not None and float(fx_px_bo) > 0) else currentPx
                     rPnl, rPips, _, _ = calculate_unrealized_pnl(
                         symbol=symbol,
                         direction=rDir,
                         entry_price=rEntryPx,
-                        current_price=currentPx,
+                        current_price=eval_px_bo,
                         size=rSize,
                         pip_size=pipSz
                     )
@@ -11161,14 +11338,18 @@ def _enrich_single_strategy_open_trades(db: Session, idCuenta: int, rows, fallba
             if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
                 mg = float(ex_pos["marginRequired"])
         else:
-            mt5_px = get_live_price_from_mt5(sym, direction=d_str)
-            if mt5_px is not None and float(mt5_px) > 0:
-                cur_px = float(mt5_px) + p_offset
-            elif fallback_px is not None and float(fallback_px) > 0:
-                cur_px = float(fallback_px)
+            fx_px = get_forex_live_price(sym, idCuenta=idCuenta, db=db)
+            if fx_px is not None and float(fx_px) > 0:
+                cur_px = float(fx_px)
             else:
-                row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
-                cur_px = (float(row_c[0]) + p_offset) if (row_c and row_c[0]) else float(ep or 1.0)
+                mt5_px = get_live_price_from_mt5(sym, direction=d_str)
+                if mt5_px is not None and float(mt5_px) > 0:
+                    cur_px = float(mt5_px) + p_offset
+                elif fallback_px is not None and float(fallback_px) > 0:
+                    cur_px = float(fallback_px)
+                else:
+                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                    cur_px = (float(row_c[0]) + p_offset) if (row_c and row_c[0]) else float(ep or 1.0)
             live_pnl, live_pips, _, _ = calculate_unrealized_pnl(
                 symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size
             )
@@ -12502,14 +12683,18 @@ def getActiveQTrendTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
             if ex_pos.get("marginRequired") is not None and ex_pos["marginRequired"] > 0:
                 mg = float(ex_pos["marginRequired"])
         else:
-            live_px = get_live_price_from_mt5(sym, direction=d_str)
-            if live_px is not None and float(live_px) > 0:
-                cur_px = float(live_px)
+            fx_px = get_forex_live_price(sym, idCuenta=idCuenta, db=db)
+            if fx_px is not None and float(fx_px) > 0:
+                cur_px = float(fx_px)
             else:
-                row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
-                cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
-            if p_offset != 0.0:
-                cur_px = cur_px + p_offset
+                live_px = get_live_price_from_mt5(sym, direction=d_str)
+                if live_px is not None and float(live_px) > 0:
+                    cur_px = float(live_px)
+                else:
+                    row_c = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s ORDER BY timestamp DESC LIMIT 1"), {"s": clean}).fetchone()
+                    cur_px = float(row_c[0]) if row_c and row_c[0] else float(ep or 1.0)
+                if p_offset != 0.0:
+                    cur_px = cur_px + p_offset
             item_pnl, pips_val, _, _ = calculate_unrealized_pnl(
                 symbol=sym, direction=d_str, entry_price=ep, current_price=cur_px, size=sz, pip_size=pip_size
             )
@@ -12812,8 +12997,12 @@ async def getQTrendAnalysis(
                         live_pnl = round(float(ex_pos.get("netProfit", 0.0)), 2)
                         live_pips = round(((live_px - ep) if is_long else (ep - live_px)) / pip_size, 1) if pip_size > 0 else 0.0
                     else:
-                        mt5_px = get_live_price_from_mt5(symbol, direction=rDir)
-                        live_px = (float(mt5_px) + p_offset) if (mt5_px is not None and float(mt5_px) > 0) else currentPx
+                        fx_px = get_forex_live_price(symbol, idCuenta=idCuenta, db=db)
+                        if fx_px is not None and float(fx_px) > 0:
+                            live_px = float(fx_px)
+                        else:
+                            mt5_px = get_live_price_from_mt5(symbol, direction=rDir)
+                            live_px = (float(mt5_px) + p_offset) if (mt5_px is not None and float(mt5_px) > 0) else currentPx
                         live_pnl, live_pips, _, _ = calculate_unrealized_pnl(
                             symbol=symbol, direction=rDir, entry_price=ep, current_price=live_px, size=sz, pip_size=pip_size
                         )

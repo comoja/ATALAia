@@ -1775,6 +1775,29 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         isLong = "LARG" in firstDir or "BUY" in firstDir or "COMPRA" in firstDir
         avgEntryPx = sum(float(tr["entryPrice"] or px) for tr in openTrades) / len(openTrades)
 
+        # Alinear avgEntryPx al feed de velas (MT5) si existe desfase de contrato/escala entre bróker y MT5
+        # (ej. FOREX.com UK/US Crude Oil CFD vs MT5 UK/US Oil ~45-85 pts, o Excent 100x en petróleo)
+        earliestOpenTime = min((tr["openTime"] for tr in openTrades if tr["openTime"]), default=None)
+        if earliestOpenTime and not df.empty and avgEntryPx > 0 and px > 0:
+            ratioScale = px / avgEntryPx
+            isScaleMismatch = (ratioScale > 1.5 or ratioScale < 0.65)
+            isBasisMismatch = (abs(px - avgEntryPx) / px) > 0.0035
+            if isScaleMismatch or isBasisMismatch:
+                priorDf = df.loc[df.index <= earliestOpenTime]
+                refCandlePx = None
+                if not priorDf.empty and pd.notna(priorDf.iloc[-1].get("closePrice")):
+                    refCandlePx = float(priorDf.iloc[-1]["closePrice"])
+                else:
+                    subTmp = df.loc[df.index >= earliestOpenTime]
+                    if not subTmp.empty and pd.notna(subTmp.iloc[0].get("openPrice")):
+                        refCandlePx = float(subTmp.iloc[0]["openPrice"])
+                if refCandlePx is not None and refCandlePx > 0:
+                    logger.info(
+                        f"⚖️ [RIDER FEED-ALIGN] {symbol} cta={idCuenta}: entryBroker={avgEntryPx:.5f} -> "
+                        f"refVelaMT5={refCandlePx:.5f} (px={px:.5f}) para evaluación consistente de BE/TSL."
+                    )
+                    avgEntryPx = refCandlePx
+
         # Trailing Stop Loss Dinámico por NATR + BreakEven Independiente basado en ATR(14) real de la emisora
         stopLossRatio = tslPct / 100.0
         latestAtr = latestSig.get("atr14")
@@ -1782,7 +1805,6 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
         runningExtreme = avgEntryPx
         currentSl = avgEntryPx * (1.0 - stopLossRatio) if isLong else avgEntryPx * (1.0 + stopLossRatio)
 
-        earliestOpenTime = min((tr["openTime"] for tr in openTrades if tr["openTime"]), default=None)
         if earliestOpenTime and not df.empty:
             subDf = df.loc[df.index >= earliestOpenTime]
             if not subDf.empty:
@@ -2236,9 +2258,18 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
 
         units = round(multA * minLots, 4)
 
+        # Stop Loss protector en el bróker al nivel del límite del CAR (solo en modo normal sin esperarCierreVela)
+        # para cortar al milisegundo en disparos bruscos sin depender del ciclo de escaneo (~40s).
+        brokerCarSl = None
+        if not esperarCierreVela:
+            if directionStr == "LARGO" and cMax is not None and float(cMax) < float(px):
+                brokerCarSl = round(float(cMax), 5)
+            elif directionStr == "CORTO" and cMin is not None and float(cMin) > float(px):
+                brokerCarSl = round(float(cMin), 5)
+
         logger.info(
             f"🚀 [CART] Entrada {directionStr} por ruptura de CAR en {symbol} "
-            f"(Px={px}, Units={units:g}, RVOL={currentRvol:.2f} >= 0.8, Margen=${marginUsed:,.2f}, Ind.Margen={projectedIndicator:.1f}% >= {minMarginRequired:.0f}%) para Cuenta #{idCuenta}"
+            f"(Px={px}, SL_CAR={brokerCarSl}, Units={units:g}, RVOL={currentRvol:.2f} >= 0.8, Margen=${marginUsed:,.2f}, Ind.Margen={projectedIndicator:.1f}% >= {minMarginRequired:.0f}%) para Cuenta #{idCuenta}"
         )
         resEntry = execute_single_asset_entry(
             dbSession=dbSession,
@@ -2250,7 +2281,7 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
             timeframe=timeframe,
             size=units,
             price=px,
-            sl=None,
+            sl=brokerCarSl,
             tp=None,
             margenPct=margenPct,
             comment=f"Entrada RIDER ({directionStr} RVOL={currentRvol:.2f})",
