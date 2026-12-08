@@ -13731,6 +13731,342 @@ def syncAnunciosEndpoint():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _has_open_trades_for_strategy(db: Session, idCuenta: Optional[int], strategy: str, symbol: str = "", pairA: str = "", pairB: str = "") -> bool:
+    if not idCuenta:
+        return False
+    s = (strategy or "").strip().upper().replace(" ", "").replace("_", "")
+    if s in ("RATIO", "RATIOS"):
+        setup_ab = f"{pairA} - {pairB}"
+        setup_ba = f"{pairB} - {pairA}"
+        cnt = db.execute(text("""
+            SELECT COUNT(*) FROM trades
+            WHERE idCuenta = :idc AND status = 'OPEN'
+              AND TRIM(REPLACE(COALESCE(setup, ''), ' Cobertura', '')) IN (:ab, :ba)
+        """), {"idc": idCuenta, "ab": setup_ab, "ba": setup_ba}).scalar() or 0
+        return int(cnt) > 0
+    clean = (symbol or "").replace("/", "").replace("_", "").upper().strip()
+    strat_like = "%RIDER%" if s in ("RIDER", "CART") else f"%{s}%"
+    extra_cond = "OR strategy LIKE '%CART%'" if s in ("RIDER", "CART") else ""
+    cnt = db.execute(text(f"""
+        SELECT COUNT(*) FROM trades
+        WHERE idCuenta = :idc AND status = 'OPEN'
+          AND (UPPER(strategy) LIKE :st {extra_cond})
+          AND (symbol = :sym OR setup = :sym OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :csym)
+    """), {"idc": idCuenta, "st": strat_like, "sym": symbol, "csym": clean}).scalar() or 0
+    return int(cnt) > 0
+
+
+@router.post("/calibrate/{strategy}")
+def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Session = Depends(get_db)):
+    """
+    Calibración automática independiente para la configuración analizada en Sección 2.
+    Reutiliza exactamente el mismo motor `strategyCalibrator` que usa el proceso sabatino.
+    Si autoSave=True y no hay posición abierta, persiste automáticamente en BD.
+    """
+    from backend.services.strategyCalibrator import calibrate_strategy
+
+    s = (strategy or "").strip().upper().replace(" ", "").replace("_", "")
+    idCuenta = payload.get("idCuenta")
+    recordId = payload.get("recordId")
+    symbol = str(payload.get("symbol") or "").strip()
+    pairA = str(payload.get("pairA") or "").strip()
+    pairB = str(payload.get("pairB") or "").strip()
+    days = int(payload.get("days") or (180 if s in ("RATIO", "RATIOS", "RIDER", "CART") else 60))
+    autoSave = bool(payload.get("autoSave", True))
+
+    kwargs: Dict[str, Any] = {"days": days, "idCuenta": idCuenta}
+    if s in ("RATIO", "RATIOS"):
+        kwargs["pairA"] = pairA
+        kwargs["pairB"] = pairB
+        kwargs["emaRapida"] = int(payload.get("emaRapida") or 2)
+        kwargs["emaLenta"] = int(payload.get("emaLenta") or 20)
+    else:
+        kwargs["symbol"] = symbol
+        if s in ("RIDER", "CART", "SNIPER"):
+            if payload.get("horaInicio"):
+                kwargs["horaInicio"] = str(payload["horaInicio"])
+            if payload.get("horaFin"):
+                kwargs["horaFin"] = str(payload["horaFin"])
+
+    res = calibrate_strategy(s, **kwargs)
+    if res.get("status") != "success":
+        return res
+
+    best = res.get("bestParams") or {}
+    saved_to_db = False
+    blocked_open = False
+
+    if autoSave and idCuenta:
+        blocked_open = _has_open_trades_for_strategy(db, idCuenta, s, symbol=symbol, pairA=pairA, pairB=pairB)
+        if not blocked_open:
+            try:
+                if s in ("RATIO", "RATIOS"):
+                    if recordId:
+                        db.execute(text("""
+                            UPDATE user_ratios
+                            SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
+                                salirBreakeven = :be, usarTSL = :tsl
+                            WHERE id = :rid AND idCuenta = :idc
+                        """), {
+                            "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
+                            "te": best["tipoEntrada"], "tc": best["tipoCierre"],
+                            "cd": 1 if best["tipoCierre"] == "Reactivo" else 0,
+                            "ud": float(best.get("umbralDiferencia", 0.20)),
+                            "be": 1 if best.get("salirBreakeven") else 0,
+                            "tsl": 1 if best.get("usarTSL") else 0,
+                            "rid": int(recordId), "idc": int(idCuenta)
+                        })
+                    else:
+                        db.execute(text("""
+                            UPDATE user_ratios
+                            SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
+                                salirBreakeven = :be, usarTSL = :tsl
+                            WHERE idCuenta = :idc AND numerador = :pA AND denominador = :pB AND (borrado = 0 OR borrado IS NULL)
+                        """), {
+                            "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
+                            "te": best["tipoEntrada"], "tc": best["tipoCierre"],
+                            "cd": 1 if best["tipoCierre"] == "Reactivo" else 0,
+                            "ud": float(best.get("umbralDiferencia", 0.20)),
+                            "be": 1 if best.get("salirBreakeven") else 0,
+                            "tsl": 1 if best.get("usarTSL") else 0,
+                            "idc": int(idCuenta), "pA": pairA, "pB": pairB
+                        })
+                    saved_to_db = True
+                elif s in ("RIDER", "CART"):
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "el": int(best.get("emaLenta", best.get("carWindow", 20))),
+                        "cw": int(best.get("carWindow", 20)), "es": int(best.get("emaSugerida", best.get("carWindow", 20))),
+                        "cm": float(best.get("carMultiplier", 1.0)),
+                        "be": 1 if best.get("salirBreakeven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0,
+                        "fh": 1 if best.get("filtroHorario") else 0,
+                        "ecv": 1 if best.get("esperarCierreVela") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userCART
+                        SET Temporalidad = :tf, periodo = :per, EMALenta = :el, carWindow = :cw,
+                            emaSugerida = :es, carMultiplier = :cm, salirBreakeven = :be,
+                            usarTSL = :tsl, filtroHorario = :fh, esperarCierreVela = :ecv
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                elif s == "SNIPER":
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "mc": float(best.get("minConfidence", 65.0)),
+                        "rr": float(best.get("minRr", 1.5)), "mrr": float(best.get("maxRr", 2.5)),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0,
+                        "fh": 1 if best.get("filtroHorario") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userSNIPER
+                        SET Temporalidad = :tf, periodo = :per, minConfidence = :mc, minRr = :rr,
+                            maxRr = :mrr, usarBreakEven = :be, usarTSL = :tsl, filtroHorario = :fh
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                elif s == "BREAKOUT":
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "ses": best.get("sesion", "NY"), "hi": best.get("horaInicio", "09:30"),
+                        "dur": int(best.get("duracionRangoMin", 15)), "hf": best.get("horaFin", "12:00"),
+                        "rr": float(best.get("minRr", 1.5)),
+                        "ema": 1 if best.get("usarEma200") else 0,
+                        "imp": 1 if best.get("usarImpulseMacd") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userBREAKOUT
+                        SET Temporalidad = :tf, periodo = :per, sesion = :ses, horaInicio = :hi,
+                            duracionRangoMin = :dur, horaFin = :hf, minRr = :rr,
+                            usarEma200 = :ema, usarImpulseMacd = :imp
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                elif s in ("SILVERBULLET", "SB"):
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "vent": best.get("ventana", "ALL"), "fvg": float(best.get("fvgMinPct", 0.0001)),
+                        "adx": float(best.get("minAdx", 15.0)), "rr": float(best.get("minRr", 1.5)),
+                        "mrr": float(best.get("maxRr", 3.0)),
+                        "htf": 1 if best.get("usarFiltroHtf") else 0,
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userSILVERBULLET
+                        SET Temporalidad = :tf, periodo = :per, ventana = :vent, fvgMinPct = :fvg,
+                            minAdx = :adx, minRr = :rr, maxRr = :mrr, usarFiltroHtf = :htf, usarBreakEven = :be
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                elif s in ("QTREND", "QT"):
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "stp": int(best.get("supertrendPeriod", 10)), "stm": float(best.get("supertrendMultiplier", 3.0)),
+                        "qf": int(best.get("qtrendFast", 11)), "qs": int(best.get("qtrendSlow", 26)),
+                        "rr": float(best.get("minRr", 1.5)),
+                        "fatr": 1 if best.get("usarFiltroAtr") else 0,
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userQTREND
+                        SET Temporalidad = :tf, periodo = :per, supertrendPeriod = :stp, supertrendMultiplier = :stm,
+                            qtrendFast = :qf, qtrendSlow = :qs, minRr = :rr, usarFiltroAtr = :fatr, usarBreakEven = :be
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                elif s in ("ICHIMOKU", "ICHI"):
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "tp": int(best.get("tenkanPeriod", 9)), "kp": int(best.get("kijunPeriod", 26)),
+                        "sp": int(best.get("senkouPeriod", 52)), "rr": float(best.get("minRr", 1.5)),
+                        "htf": 1 if best.get("usarFiltroHtf") else 0,
+                        "bb": 1 if best.get("usarFiltroBb") else 0,
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userICHIMOKU
+                        SET Temporalidad = :tf, periodo = :per, tenkanPeriod = :tp, kijunPeriod = :kp,
+                            senkouPeriod = :sp, minRr = :rr, usarFiltroHtf = :htf, usarFiltroBb = :bb,
+                            usarBreakEven = :be, usarTSL = :tsl
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
+                db.commit()
+            except Exception as eSave:
+                db.rollback()
+                logger.error(f"Error guardando calibración automática {s}: {eSave}")
+                saved_to_db = False
+
+    res["savedToDb"] = saved_to_db
+    res["blockedByOpenTrade"] = blocked_open
+    return res
+
+
+@router.post("/user-strategy/quick-add")
+def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    """
+    Botón '+' unificado de Sección 1 para todas las 7 estrategias:
+    - Si ya existe el registro para (idCuenta, par) con borrado=1, solo quita borrado=0 (reactiva).
+    - Si ya existe activo (borrado=0), informa alreadyExists=True sin duplicar.
+    - Si no existe, crea uno nuevo con defaults y operar=0.
+    """
+    s = str(payload.get("strategy") or "").strip().upper().replace(" ", "").replace("_", "")
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    pairA = str(payload.get("pairA") or symbol).strip()
+    pairB = str(payload.get("pairB") or "").strip()
+
+    if not idCuenta:
+        raise HTTPException(status_code=400, detail="idCuenta es obligatorio.")
+
+    try:
+        if s in ("RATIO", "RATIOS"):
+            if not pairA or not pairB or pairA == pairB:
+                raise HTTPException(status_code=400, detail="Selecciona dos emisoras distintas para crear el Ratio.")
+            existing = db.execute(text("""
+                SELECT id, borrado FROM user_ratios
+                WHERE idCuenta = :idc
+                  AND ((numerador = :a AND denominador = :b) OR (numerador = :b AND denominador = :a))
+                ORDER BY id DESC LIMIT 1
+            """), {"idc": idCuenta, "a": pairA, "b": pairB}).fetchone()
+            if existing:
+                if existing[1]:
+                    db.execute(text("UPDATE user_ratios SET borrado = 0, operar = 0 WHERE id = :id"), {"id": existing[0]})
+                    db.commit()
+                    return {"status": "success", "action": "reactivated", "id": existing[0], "message": f"Ratio {pairA} - {pairB} reactivado (ID #{existing[0]})."}
+                return {"status": "success", "action": "exists", "id": existing[0], "message": f"El Ratio {pairA} - {pairB} ya existe activo (ID #{existing[0]})."}
+            res = db.execute(text("""
+                INSERT INTO user_ratios (idUsuario, idCuenta, numerador, denominador, Temporalidad, periodo, EMARapida, EMALenta, operar, borrado, tipoEntrada, accionCierre, tipoCierre, umbralDiferencia, salirBreakeven, usarTSL, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :a, :b, '1h', 180, 2, 20, 0, 0, 'Selectiva', 'Continua', 'Tolerante', 0.20, 1, 1, 'MANUAL', 'MANUAL', NOW())
+            """), {"uid": idUsuario, "idc": idCuenta, "a": pairA, "b": pairB})
+            db.commit()
+            return {"status": "success", "action": "created", "id": res.lastrowid, "message": f"Ratio {pairA} - {pairB} creado (ID #{res.lastrowid})."}
+
+        if not symbol:
+            raise HTTPException(status_code=400, detail="Selecciona una emisora.")
+
+        table_map = {
+            "RIDER": ("userCART", """
+                INSERT INTO userCART (idUsuario, idCuenta, symbol, Temporalidad, periodo, EMARapida, EMALenta, carWindow, emaSugerida, carMultiplier, operar, borrado, tipoEntrada, accionCierre, tipoCierre, umbralDiferencia, salirBreakeven, filtroHorario, horaInicio, horaFin, usarTSL, esperarCierreVela, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '1h', 180, 2, 20, 20, 20, 1.0, 0, 0, 'Selectiva', 'Continua', 'Tolerante', 0.20, 1, 1, '07:00', '16:00', 1, 0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "CART": ("userCART", """
+                INSERT INTO userCART (idUsuario, idCuenta, symbol, Temporalidad, periodo, EMARapida, EMALenta, carWindow, emaSugerida, carMultiplier, operar, borrado, tipoEntrada, accionCierre, tipoCierre, umbralDiferencia, salirBreakeven, filtroHorario, horaInicio, horaFin, usarTSL, esperarCierreVela, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '1h', 180, 2, 20, 20, 20, 1.0, 0, 0, 'Selectiva', 'Continua', 'Tolerante', 0.20, 1, 1, '07:00', '16:00', 1, 0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "SNIPER": ("userSNIPER", """
+                INSERT INTO userSNIPER (idUsuario, idCuenta, symbol, Temporalidad, periodo, minConfidence, minRr, maxRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, filtroHorario, horaInicio, horaFin, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 65.0, 1.5, 2.5, 0, 0, 'Continua', 'Tolerante', 1, 1, 0, '07:00', '16:00', 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "BREAKOUT": ("userBREAKOUT", """
+                INSERT INTO userBREAKOUT (idUsuario, idCuenta, symbol, Temporalidad, periodo, sesion, horaInicio, duracionRangoMin, horaFin, minRr, maxRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, usarEma200, usarImpulseMacd, cuerpoVelaMin, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '5min', 60, 'NY', '09:30', 15, '12:00', 1.5, 3.0, 0, 0, 'Continua', 'Tolerante', 1, 1, 1, 1, 0.60, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "SILVERBULLET": ("userSILVERBULLET", """
+                INSERT INTO userSILVERBULLET (idUsuario, idCuenta, symbol, Temporalidad, periodo, ventana, fvgMinPct, minAdx, minRr, maxRr, usarFiltroHtf, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '5min', 60, 'ALL', 0.0001, 15.0, 1.5, 3.0, 0, 0, 0, 'Continua', 'Tolerante', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "QTREND": ("userQTREND", """
+                INSERT INTO userQTREND (idUsuario, idCuenta, symbol, Temporalidad, periodo, supertrendPeriod, supertrendMultiplier, qtrendFast, qtrendSlow, minRr, maxCrossAge, usarFiltroAtr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 10, 3.0, 11, 26, 1.5, 3, 1, 0, 0, 'Continua', 'Tolerante', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "ICHIMOKU": ("userICHIMOKU", """
+                INSERT INTO userICHIMOKU (idUsuario, idCuenta, symbol, Temporalidad, periodo, tenkanPeriod, kijunPeriod, senkouPeriod, displacement, minRr, usarFiltroHtf, usarFiltroBb, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 9, 26, 52, 26, 1.5, 1, 0, 0, 0, 'Continua', 'Tolerante', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+        }
+        if s not in table_map:
+            raise HTTPException(status_code=400, detail=f"Estrategia no soportada: {s}")
+        tbl, ins_sql = table_map[s]
+        existing = db.execute(text(f"SELECT id, borrado FROM {tbl} WHERE idCuenta = :idc AND symbol = :sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+        if existing:
+            if existing[1]:
+                db.execute(text(f"UPDATE {tbl} SET borrado = 0, operar = 0 WHERE id = :id"), {"id": existing[0]})
+                db.commit()
+                return {"status": "success", "action": "reactivated", "id": existing[0], "message": f"{symbol} reactivado en {s} (ID #{existing[0]})."}
+            return {"status": "success", "action": "exists", "id": existing[0], "message": f"{symbol} ya existe activo en {s} (ID #{existing[0]})."}
+        res = db.execute(text(ins_sql), {"uid": idUsuario, "idc": idCuenta, "sym": symbol})
+        db.commit()
+        return {"status": "success", "action": "created", "id": res.lastrowid, "message": f"{symbol} añadido a {s} (ID #{res.lastrowid})."}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error en quickAddUserStrategyPair ({s}): {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
 
 
 

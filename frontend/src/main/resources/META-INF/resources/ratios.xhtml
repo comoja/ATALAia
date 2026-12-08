@@ -123,14 +123,25 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #0284c7; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('RATIOS')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(2, 132, 199, 0.1); color: #0284c7; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(2, 132, 199, 0.25);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('RATIO')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo Ratio"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('RATIOS')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(2, 132, 199, 0.1); color: #0284c7; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(2, 132, 199, 0.25);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
 
@@ -239,12 +250,12 @@
                                         #{securityBean.selectedUserName})</span>
                                 </h:panelGroup>
 
-                                <!-- Control Operar (Generar Órdenes) - Arriba de Numerador y Denominador, solo visible si existe en BD -->
-                                <h:panelGroup id="operarContainerTop" layout="block" styleClass="calib-ratios-operar-top"
-                                    rendered="#{dashboardBean.ratioExistsInDb}" style="margin-bottom: 6px;">
-                                    <div class="calib-operar-col"
-                                        style="background: rgba(241, 245, 249, 0.6); border: 1px solid #e2e8f0;">
-                                        <span class="calib-operar-label">Operar</span>
+                                <!-- Fila Superior Sección 2: Operar (título arriba) + WR + Rendimiento a la derecha -->
+                                <div class="atalaia-ratios-top-row">
+                                    <h:panelGroup id="operarContainerTop" layout="block"
+                                        rendered="#{dashboardBean.ratioExistsInDb}" styleClass="calib-operar-col"
+                                        style="background: rgba(240, 249, 255, 0.85); border-color: #bae6fd;">
+                                        <span class="calib-operar-label" style="color: #0284c7;">Operar</span>
                                         <p:inputSwitch id="operarSwitch" value="#{dashboardBean.operar}"
                                             disabled="#{dashboardBean.readOnly}"
                                             title="Habilita órdenes automáticas (desactivarlo no impide cerrar posiciones en curso)">
@@ -253,8 +264,16 @@
                                                 listener="#{dashboardBean.onOperarToggle}"
                                                 oncomplete="renderAetherChart(); renderSignalComparisonChart();" />
                                         </p:inputSwitch>
+                                    </h:panelGroup>
+                                    <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                        <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                        <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('RATIO')}</span>
                                     </div>
-                                </h:panelGroup>
+                                    <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                        <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                        <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">#{dashboardBean.getSec2Return('RATIO')}</span>
+                                    </div>
+                                </div>
 
                                 <!-- Contenedor Flex para Pares A y B lado a lado (Ajustado para evitar desbordamiento) -->
                                 <div class="calib-ratios-pair-row"
@@ -553,9 +572,12 @@
                                             title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.ratioEditBlocked ? 'Bloqueado: El ratio tiene posiciones abiertas' : 'Guardar ratio')}" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            action="#{dashboardBean.analyzePair}" update=":aetherForm"
-                                            oncomplete="renderAetherChart()" styleClass="calib-btn-calib"
-                                            style="background: #0ea5e9; border-color: #0284c7; color: #fff;" />
+                                            action="#{dashboardBean.calibrarAutoRatio}" process="@this"
+                                            update=":aetherForm :aetherForm:growl"
+                                            oncomplete="renderAetherChart(); renderSignalComparisonChart();"
+                                            styleClass="calib-btn-calib"
+                                            style="background: #0ea5e9; border-color: #0284c7; color: #fff;"
+                                            title="Calibra automáticamente todas las temporalidades y parámetros para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton id="btnBorrarRatio" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarRatio}" process="@form"

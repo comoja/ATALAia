@@ -112,32 +112,28 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #7c3aed; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink
-                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('QTREND')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(124, 58, 237, 0.10); color: #7c3aed; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(124, 58, 237, 0.28);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('QTREND')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par QTREND"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink
+                                                action="#{dashboardBean.abrirDialogoCopiarEstrategia('QTREND')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(124, 58, 237, 0.10); color: #7c3aed; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(124, 58, 237, 0.28);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
-
-                                <div style="display: flex; gap: 8px; margin-bottom: 8px; justify-content: space-between; align-items: center;">
-                                    <p:commandButton value="⚡ Optimizar Universo" icon="pi pi-bolt"
-                                        actionListener="#{dashboardBean.optimizarTodosQTrend}"
-                                        disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:qtrendTabView:qtOptTable :aetherForm:growl"
-                                        oncomplete="PF('qtrendTabViewWidget').select(2);"
-                                        style="font-size: 0.82rem; padding: 4px 10px; background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700;"
-                                        title="Evalúa combinaciones de SuperTrend y EMAs Q-Trend en todo el universo" />
-
-                                    <p:commandButton value="Nuevo Par" icon="pi pi-plus"
-                                        disabled="#{dashboardBean.readOnly}"
-                                        onclick="PF('dlgAgregarParQTrend').show();" styleClass="ui-button-outlined"
-                                        style="font-size: 0.82rem; padding: 4px 10px; color: #7c3aed; border-color: #7c3aed; font-weight: 700;" />
-                                </div>
 
                                 <p:dataTable id="userQTrendTable" value="#{dashboardBean.userQTrendList}" var="uqt"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserQTrend}"
@@ -207,7 +203,7 @@
                             <p:tab id="tabCalibQTrend" title="#{dashboardBean.qtrendCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <!-- Emisora + Operar + WR + Rend lado a lado -->
                                     <div class="calib-pair-operar-row">
                                         <div class="calib-pair-col">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
@@ -235,6 +231,14 @@
                                                 <p:ajax listener="#{dashboardBean.onQTrendOperarToggle}"
                                                     update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('QTREND')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('QTREND')};">#{dashboardBean.getSec2Return('QTREND')}</span>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -396,11 +400,12 @@
                                             style="flex: 1; background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            actionListener="#{dashboardBean.optimizarQTrendPair}"
+                                            action="#{dashboardBean.calibrarAutoQTrend}"
                                             disabled="#{dashboardBean.readOnly}" process="@this"
-                                            update=":aetherForm:qtrendTabView:qtrendLeftAccordion :aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendTabView:qtLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderQTrendChart(false);"
-                                            style="background: #8b5cf6; border-color: #7c3aed; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                            style="background: #8b5cf6; border-color: #7c3aed; color: #fff; font-weight: 700; font-size: 0.85rem;"
+                                            title="Calibra automáticamente todas las temporalidades y parámetros QTREND para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarQTrend}"

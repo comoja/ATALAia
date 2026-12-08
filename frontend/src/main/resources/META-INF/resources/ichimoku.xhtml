@@ -115,32 +115,28 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #0891b2; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink
-                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('ICHIMOKU')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(8, 145, 178, 0.10); color: #0891b2; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(8, 145, 178, 0.28);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('ICHIMOKU')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par ICHIMOKU"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink
+                                                action="#{dashboardBean.abrirDialogoCopiarEstrategia('ICHIMOKU')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(8, 145, 178, 0.10); color: #0891b2; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(8, 145, 178, 0.28);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
-
-                                <div style="display: flex; gap: 8px; margin-bottom: 8px; justify-content: space-between; align-items: center;">
-                                    <p:commandButton value="⚡ Optimizar Universo" icon="pi pi-bolt"
-                                        actionListener="#{dashboardBean.optimizarTodosIchimoku}"
-                                        disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:ichimokuTabView:icOptTable :aetherForm:growl"
-                                        oncomplete="PF('ichimokuTabViewWidget').select(2);"
-                                        style="font-size: 0.82rem; padding: 4px 10px; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700;"
-                                        title="Evalúa combinaciones de Tenkan, Kijun, Senkou y R:R en todo el universo" />
-
-                                    <p:commandButton value="Nuevo Par" icon="pi pi-plus"
-                                        disabled="#{dashboardBean.readOnly}"
-                                        onclick="PF('dlgAgregarParIchimoku').show();" styleClass="ui-button-outlined"
-                                        style="font-size: 0.82rem; padding: 4px 10px; color: #0891b2; border-color: #0891b2; font-weight: 700;" />
-                                </div>
 
                                 <p:dataTable id="userIchimokuTable" value="#{dashboardBean.userIchimokuList}" var="uic"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserIchimoku}"
@@ -210,7 +206,7 @@
                             <p:tab id="tabCalibIchimoku" title="#{dashboardBean.ichimokuCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <!-- Emisora + Operar + WR + Rend lado a lado -->
                                     <div class="calib-pair-operar-row">
                                         <div class="calib-pair-col">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
@@ -238,6 +234,14 @@
                                                 <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle}"
                                                     update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('ICHIMOKU')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('ICHIMOKU')};">#{dashboardBean.getSec2Return('ICHIMOKU')}</span>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -372,11 +376,12 @@
                                             style="flex: 1; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            actionListener="#{dashboardBean.optimizarIchimokuPair}"
+                                            action="#{dashboardBean.calibrarAutoIchimoku}"
                                             disabled="#{dashboardBean.readOnly}" process="@this"
-                                            update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderIchimokuChart(false);"
-                                            style="background: #06b6d4; border-color: #0891b2; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                            style="background: #06b6d4; border-color: #0891b2; color: #fff; font-weight: 700; font-size: 0.85rem;"
+                                            title="Calibra automáticamente todas las temporalidades y parámetros ICHIMOKU para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarIchimoku}"

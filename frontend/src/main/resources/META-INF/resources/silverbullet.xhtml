@@ -113,32 +113,28 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #334155; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink
-                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('SILVERBULLET')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(71, 85, 105, 0.12); color: #334155; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(71, 85, 105, 0.28);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('SILVERBULLET')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par SILVER BULLET"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink
+                                                action="#{dashboardBean.abrirDialogoCopiarEstrategia('SILVERBULLET')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(71, 85, 105, 0.12); color: #334155; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(71, 85, 105, 0.28);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
-
-                                <div style="display: flex; gap: 8px; margin-bottom: 8px; justify-content: space-between; align-items: center;">
-                                    <p:commandButton value="⚡ Optimizar Universo" icon="pi pi-bolt"
-                                        actionListener="#{dashboardBean.optimizarTodosSilverBullet}"
-                                        disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:silverBulletTabView:sbOptTable :aetherForm:growl"
-                                        oncomplete="PF('silverBulletTabViewWidget').select(2);"
-                                        style="font-size: 0.82rem; padding: 4px 10px; background: #475569; border-color: #334155; color: #fff; font-weight: 700;"
-                                        title="Evalúa el universo líquido ICT y recomienda mejores parámetros Silver Bullet" />
-
-                                    <p:commandButton value="Nuevo Par" icon="pi pi-plus"
-                                        disabled="#{dashboardBean.readOnly}"
-                                        onclick="PF('dlgAgregarParSilverBullet').show();" styleClass="ui-button-outlined"
-                                        style="font-size: 0.82rem; padding: 4px 10px; color: #334155; border-color: #475569; font-weight: 700;" />
-                                </div>
 
                                 <p:dataTable id="userSilverBulletTable" value="#{dashboardBean.userSilverBulletList}" var="usb"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSilverBullet}"
@@ -208,7 +204,7 @@
                             <p:tab id="tabCalibSilverBullet" title="#{dashboardBean.silverBulletCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <!-- Emisora + Operar + WR + Rend lado a lado -->
                                     <div class="calib-pair-operar-row">
                                         <div class="calib-pair-col">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
@@ -237,6 +233,14 @@
                                                 <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle}"
                                                     update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('SILVERBULLET')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SILVERBULLET')};">#{dashboardBean.getSec2Return('SILVERBULLET')}</span>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -366,12 +370,12 @@
                                             style="flex: 1; background: #334155; border-color: #1e293b; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            actionListener="#{dashboardBean.optimizarSilverBulletPair}"
+                                            action="#{dashboardBean.calibrarAutoSilverBullet}"
                                             disabled="#{dashboardBean.readOnly}" process="@this"
-                                            update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion :aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderSilverBulletChart();"
                                             style="background: #64748b; border-color: #475569; color: #fff; font-weight: 700; font-size: 0.85rem;"
-                                            title="Auto-calibrar ventana ICT, ADX, FVG y R:R óptimos" />
+                                            title="Calibra automáticamente todas las temporalidades y parámetros SILVER BULLET para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarSilverBullet}"

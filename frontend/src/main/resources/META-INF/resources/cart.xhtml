@@ -120,14 +120,25 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #0f766e; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('CART')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(15, 118, 110, 0.1); color: #0f766e; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(15, 118, 110, 0.25);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('RIDER')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par RIDER"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('CART')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(15, 118, 110, 0.1); color: #0f766e; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(15, 118, 110, 0.25);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
 
@@ -224,7 +235,7 @@
                                     <span>Modo Solo Lectura (Inspeccionando: #{securityBean.selectedUserName})</span>
                                 </h:panelGroup>
 
-                                <!-- Par Único + Operar lado a lado (Estilo centralizado .calib-pair-operar-row) -->
+                                <!-- Par Único + Operar + WR + Rend lado a lado -->
                                 <div class="calib-pair-operar-row">
                                     <div class="calib-pair-col"
                                         style="background-color: rgba(13, 148, 136, 0.08); padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(13, 148, 136, 0.3);">
@@ -260,6 +271,14 @@
                                                 oncomplete="renderCartChart();" />
                                         </p:inputSwitch>
                                     </h:panelGroup>
+                                    <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                        <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                        <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('RIDER')}</span>
+                                    </div>
+                                    <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                        <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                        <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">#{dashboardBean.getSec2Return('RIDER')}</span>
+                                    </div>
                                 </div>
 
                                 <!-- Parámetros del Canal Adaptativo de Ruido (CAR: RIDE 20 ± 1.5σ) y Acción al Cerrar -->
@@ -357,33 +376,6 @@
                                                 oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();" />
                                         </p:selectBooleanCheckbox>
                                     </div>
-
-                                    <!-- Tarjeta de Recomendación Estadística Óptima -->
-                                    <h:panelGroup id="cartOptimalHoursPanel" layout="block"
-                                        rendered="#{dashboardBean.cartFiltroHorario}"
-                                        style="margin-bottom: 8px; padding: 6px 10px; background: #f0fdf4; border: 1px dashed #86efac; border-radius: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                                        <div style="display: flex; flex-direction: column;">
-                                            <div
-                                                style="font-size: 0.74rem; font-weight: 800; color: #15803d; text-transform: uppercase;">
-                                                ⭐ Horario Recomendado por el Sistema
-                                            </div>
-                                            <div style="font-size: 0.84rem; font-weight: 700; color: #166534;">
-                                                #{dashboardBean.cartOptimalHoursLabel}
-                                            </div>
-                                            <h:panelGroup rendered="#{dashboardBean.cartOptimalWinRate != null}"
-                                                style="font-size: 0.73rem; color: #047857;">
-                                                Win Rate: <b>#{dashboardBean.cartOptimalWinRate}%</b>
-                                                <h:outputText value=" | Rend: +#{dashboardBean.cartOptimalReturnPct}%"
-                                                    rendered="#{dashboardBean.cartOptimalReturnPct != null}" />
-                                            </h:panelGroup>
-                                        </div>
-                                        <p:commandButton value="Aplicar" icon="pi pi-check"
-                                            action="#{dashboardBean.applyOptimalCartHours}" process="@this"
-                                            update=":aetherForm" disabled="#{dashboardBean.cartEditBlocked}"
-                                            oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
-                                            styleClass="p-button-sm p-button-success p-button-outlined"
-                                            style="font-size: 0.75rem; padding: 2px 8px; white-space: nowrap;" />
-                                    </h:panelGroup>
 
                                     <!-- Selectores Hora Inicio y Hora Fin -->
                                     <h:panelGroup id="cartHoursSelectorsRow" layout="block"
@@ -531,10 +523,12 @@
                                             style="background: #0d9488; border-color: #0f766e; color: #fff;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            action="#{dashboardBean.analyzeCartPair}" update=":aetherForm"
+                                            action="#{dashboardBean.calibrarAutoCart}" process="@this"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
                                             styleClass="calib-btn-calib"
-                                            style="background: #14b8a6; border-color: #0d9488; color: #fff;" />
+                                            style="background: #14b8a6; border-color: #0d9488; color: #fff;"
+                                            title="Calibra automáticamente todas las temporalidades y parámetros RIDER para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton id="btnBorrarCart" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarCart}" process="@form"

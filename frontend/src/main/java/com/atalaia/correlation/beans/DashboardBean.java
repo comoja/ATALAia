@@ -14659,4 +14659,337 @@ public class DashboardBean implements Serializable {
         deleteStrategyRowCommon(dto, "/api/v1/user-ichimoku/borrar", "ICHIMOKU", false, this::loadUserIchimokuList);
     }
 
+    // =========================================================================
+    // --- MÉTRICAS COMPACTAS (WR Y RENDIMIENTO) PARA BARRA SUPERIOR SECCIÓN 2 ---
+    // =========================================================================
+    private SignalBacktestMetricsDto getMetricsDtoForStrategy(String strategy) {
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        switch (s) {
+            case "RATIO":
+            case "RATIOS": return signalBtCombinedMetrics;
+            case "RIDER":
+            case "CART": return cartBtMetrics;
+            case "SNIPER": return sniperBtMetrics;
+            case "BREAKOUT": return breakoutBtMetrics;
+            case "SILVERBULLET": return silverBulletBtMetrics;
+            case "QTREND": return qtrendBtMetrics;
+            case "ICHIMOKU": return ichimokuBtMetrics;
+            default: return null;
+        }
+    }
+
+    public String getSec2WinRate(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
+            return "—";
+        }
+        return String.format(java.util.Locale.US, "%.1f%%", m.getWinRate());
+    }
+
+    public String getSec2Return(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
+            return "—";
+        }
+        double ret = m.getTotalReturnPct() != null ? m.getTotalReturnPct() : 0.0;
+        double pnl = m.getNetProfit() != null ? m.getNetProfit() : 0.0;
+        if (Math.abs(ret) > 0.001) {
+            return String.format(java.util.Locale.US, "%s%.1f%%", ret > 0 ? "+" : "", ret);
+        }
+        return String.format(java.util.Locale.US, "%s$%,.0f", pnl >= 0 ? "+" : "-", Math.abs(pnl));
+    }
+
+    public String getSec2ReturnColor(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
+            return "#475569";
+        }
+        double val = (m.getTotalReturnPct() != null && Math.abs(m.getTotalReturnPct()) > 0.001)
+                ? m.getTotalReturnPct()
+                : (m.getNetProfit() != null ? m.getNetProfit() : 0.0);
+        if (val > 0) return "#059669";
+        if (val < 0) return "#dc2626";
+        return "#475569";
+    }
+
+    // =========================================================================
+    // --- MODAL RÁPIDO '+' DE SECCIÓN 1 (TODAS LAS 7 ESTRATEGIAS) ---
+    // =========================================================================
+    private String quickAddStrategy = "RIDER";
+    private String quickAddPairA = "EUR/USD";
+    private String quickAddPairB = "USD/CHF";
+
+    public String getQuickAddStrategy() { return quickAddStrategy; }
+    public void setQuickAddStrategy(String quickAddStrategy) { this.quickAddStrategy = quickAddStrategy; }
+    public String getQuickAddPairA() { return quickAddPairA; }
+    public void setQuickAddPairA(String quickAddPairA) { this.quickAddPairA = quickAddPairA; }
+    public String getQuickAddPairB() { return quickAddPairB; }
+    public void setQuickAddPairB(String quickAddPairB) { this.quickAddPairB = quickAddPairB; }
+    public boolean isQuickAddRatio() { return "RATIO".equalsIgnoreCase(quickAddStrategy); }
+
+    public String getQuickAddTitle() {
+        if ("RATIO".equalsIgnoreCase(quickAddStrategy)) return "Añadir Nuevo Ratio";
+        return "Añadir Nuevo Par (" + (quickAddStrategy != null ? quickAddStrategy : "") + ")";
+    }
+
+    public void abrirQuickAddPar(String strategy) {
+        this.quickAddStrategy = (strategy != null && !strategy.trim().isEmpty()) ? strategy.trim().toUpperCase() : "RIDER";
+        if (this.availablePairs != null && !this.availablePairs.isEmpty()) {
+            this.quickAddPairA = this.availablePairs.get(0).getPairName();
+            this.quickAddPairB = this.availablePairs.size() > 1 ? this.availablePairs.get(1).getPairName() : this.availablePairs.get(0).getPairName();
+        }
+    }
+
+    public void confirmarQuickAddPar() {
+        if (isReadOnly()) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_WARN,
+                    "Modo Solo Lectura", "No tienes permiso para agregar pares en esta cuenta."));
+            return;
+        }
+        try {
+            Long accId = this.selectedAccountId != null ? this.selectedAccountId : 1L;
+            Integer uid = (securityBean != null && securityBean.getSelectedUserId() != null)
+                ? securityBean.getSelectedUserId()
+                : (securityBean != null && securityBean.getIdUsuario() != null ? securityBean.getIdUsuario() : 1);
+            java.util.Map<String, Object> body = new java.util.HashMap<>();
+            body.put("strategy", this.quickAddStrategy);
+            body.put("idUsuario", uid);
+            body.put("idCuenta", accId);
+            body.put("symbol", this.quickAddPairA);
+            body.put("pairA", this.quickAddPairA);
+            body.put("pairB", this.quickAddPairB);
+
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+                backendUrl + "/api/v1/user-strategy/quick-add",
+                new org.springframework.http.HttpEntity<>(body, headers),
+                String.class
+            );
+            JsonNode node = SHARED_MAPPER.readTree(resp.getBody());
+            String msg = node.path("message").asText("Par procesado correctamente.");
+            String act = node.path("action").asText("");
+            javax.faces.application.FacesMessage.Severity sev = "exists".equalsIgnoreCase(act)
+                ? javax.faces.application.FacesMessage.SEVERITY_WARN
+                : javax.faces.application.FacesMessage.SEVERITY_INFO;
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Nuevo Par", msg));
+
+            switch (this.quickAddStrategy.toUpperCase()) {
+                case "RATIO": loadUserRatiosList(); break;
+                case "RIDER":
+                case "CART": loadUserCartList(); break;
+                case "SNIPER": loadUserSniperList(); break;
+                case "BREAKOUT": loadUserBreakoutList(); break;
+                case "SILVERBULLET": loadUserSilverBulletList(); break;
+                case "QTREND": loadUserQTrendList(); break;
+                case "ICHIMOKU": loadUserIchimokuList(); break;
+                default: break;
+            }
+            org.primefaces.PrimeFaces.current().executeScript("PF('quickAddParDlg').hide();");
+        } catch (org.springframework.web.client.HttpStatusCodeException ex) {
+            String err = ex.getResponseBodyAsString();
+            try {
+                JsonNode n = SHARED_MAPPER.readTree(err);
+                if (n.has("detail")) err = n.path("detail").asText();
+            } catch (Exception ignore) {}
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error", err));
+        } catch (Exception ex) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error", ex.getMessage()));
+        }
+    }
+
+    // =========================================================================
+    // --- CALIBRACIÓN AUTOMÁTICA UNIFICADA (BOTÓN SECCIÓN 2 — 7 ESTRATEGIAS) ---
+    // =========================================================================
+    public void calibrarAutoRatio() { calibrarAutoStrategy("RATIO"); }
+    public void calibrarAutoCart() { calibrarAutoStrategy("RIDER"); }
+    public void calibrarAutoSniper() { calibrarAutoStrategy("SNIPER"); }
+    public void calibrarAutoBreakout() { calibrarAutoStrategy("BREAKOUT"); }
+    public void calibrarAutoSilverBullet() { calibrarAutoStrategy("SILVERBULLET"); }
+    public void calibrarAutoQTrend() { calibrarAutoStrategy("QTREND"); }
+    public void calibrarAutoIchimoku() { calibrarAutoStrategy("ICHIMOKU"); }
+
+    private void calibrarAutoStrategy(String strategy) {
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        try {
+            Long accId = this.selectedAccountId != null ? this.selectedAccountId : 1L;
+            java.util.Map<String, Object> body = new java.util.HashMap<>();
+            body.put("idCuenta", accId);
+            body.put("autoSave", !isReadOnly());
+
+            if ("RATIO".equals(s)) {
+                body.put("pairA", this.selectedPair);
+                body.put("pairB", this.selectedPair2);
+                body.put("days", this.daysBack > 0 ? this.daysBack : 180);
+                if (this.selectedUserRatio != null && this.selectedUserRatio.getId() != null) {
+                    body.put("recordId", this.selectedUserRatio.getId());
+                }
+            } else if ("RIDER".equals(s)) {
+                body.put("symbol", this.selectedCartPair);
+                body.put("days", this.cartDaysBack > 0 ? this.cartDaysBack : 180);
+                body.put("horaInicio", this.cartHoraInicio);
+                body.put("horaFin", this.cartHoraFin);
+                if (this.selectedUserCart != null && this.selectedUserCart.getId() != null) {
+                    body.put("recordId", this.selectedUserCart.getId());
+                }
+            } else if ("SNIPER".equals(s)) {
+                body.put("symbol", this.selectedSniperPair);
+                body.put("days", this.sniperDaysBack > 0 ? this.sniperDaysBack : 60);
+                body.put("horaInicio", this.sniperHoraInicio);
+                body.put("horaFin", this.sniperHoraFin);
+                if (this.selectedUserSniper != null && this.selectedUserSniper.getId() != null) {
+                    body.put("recordId", this.selectedUserSniper.getId());
+                }
+            } else if ("BREAKOUT".equals(s)) {
+                body.put("symbol", this.selectedBreakoutPair);
+                body.put("days", this.breakoutDaysBack > 0 ? this.breakoutDaysBack : 60);
+                if (this.selectedUserBreakout != null && this.selectedUserBreakout.getId() != null) {
+                    body.put("recordId", this.selectedUserBreakout.getId());
+                }
+            } else if ("SILVERBULLET".equals(s)) {
+                body.put("symbol", this.selectedSilverBulletPair);
+                body.put("days", this.silverBulletDaysBack > 0 ? this.silverBulletDaysBack : 60);
+                if (this.selectedUserSilverBullet != null && this.selectedUserSilverBullet.getId() != null) {
+                    body.put("recordId", this.selectedUserSilverBullet.getId());
+                }
+            } else if ("QTREND".equals(s)) {
+                body.put("symbol", this.selectedQTrendPair);
+                body.put("days", this.qtrendDaysBack > 0 ? this.qtrendDaysBack : 60);
+                if (this.selectedUserQTrend != null && this.selectedUserQTrend.getId() != null) {
+                    body.put("recordId", this.selectedUserQTrend.getId());
+                }
+            } else if ("ICHIMOKU".equals(s)) {
+                body.put("symbol", this.selectedIchimokuPair);
+                body.put("days", this.ichimokuDaysBack > 0 ? this.ichimokuDaysBack : 60);
+                if (this.selectedUserIchimoku != null && this.selectedUserIchimoku.getId() != null) {
+                    body.put("recordId", this.selectedUserIchimoku.getId());
+                }
+            }
+
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(
+                backendUrl + "/api/v1/calibrate/" + s,
+                new org.springframework.http.HttpEntity<>(body, headers),
+                String.class
+            );
+            JsonNode root = SHARED_MAPPER.readTree(resp.getBody());
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) {
+                javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_WARN,
+                        "Calibración " + s, root.path("message").asText("No se encontraron combinaciones óptimas.")));
+                return;
+            }
+
+            JsonNode bp = root.path("bestParams");
+            JsonNode mt = root.path("metrics");
+            boolean savedToDb = root.path("savedToDb").asBoolean(false);
+            boolean blockedOpen = root.path("blockedByOpenTrade").asBoolean(false);
+            int testedCount = root.path("testedCount").asInt(0);
+
+            if ("RATIO".equals(s)) {
+                if (bp.has("temporalidad")) this.timeframe = bp.path("temporalidad").asText(this.timeframe);
+                if (bp.has("tipoEntrada")) this.tipoEntrada = bp.path("tipoEntrada").asText(this.tipoEntrada);
+                if (bp.has("tipoCierre")) this.tipoCierre = bp.path("tipoCierre").asText(this.tipoCierre);
+                if (bp.has("umbralDiferencia")) this.umbralDiferencia = bp.path("umbralDiferencia").asDouble(this.umbralDiferencia);
+                if (bp.has("salirBreakeven")) this.salirBreakeven = bp.path("salirBreakeven").asBoolean(this.salirBreakeven);
+                if (bp.has("usarTSL")) this.ratioUsarTSL = bp.path("usarTSL").asBoolean(this.ratioUsarTSL);
+                analyzePair();
+                if (savedToDb) loadUserRatiosList();
+            } else if ("RIDER".equals(s)) {
+                if (bp.has("temporalidad")) this.cartTimeframe = bp.path("temporalidad").asText(this.cartTimeframe);
+                if (bp.has("periodo")) this.cartDaysBack = bp.path("periodo").asInt(this.cartDaysBack);
+                if (bp.has("carWindow")) this.cartCarWindow = bp.path("carWindow").asInt(this.cartCarWindow);
+                if (bp.has("emaSugerida")) this.cartEmaSugerida = bp.path("emaSugerida").asInt(this.cartEmaSugerida);
+                if (bp.has("carMultiplier")) this.cartCarMultiplier = bp.path("carMultiplier").asDouble(this.cartCarMultiplier);
+                if (bp.has("salirBreakeven")) this.cartSalirBreakeven = bp.path("salirBreakeven").asBoolean(this.cartSalirBreakeven);
+                if (bp.has("usarTSL")) this.cartUsarTSL = bp.path("usarTSL").asBoolean(this.cartUsarTSL);
+                if (bp.has("filtroHorario")) this.cartFiltroHorario = bp.path("filtroHorario").asBoolean(this.cartFiltroHorario);
+                if (bp.has("esperarCierreVela")) this.cartEsperarCierreVela = bp.path("esperarCierreVela").asBoolean(this.cartEsperarCierreVela);
+                analyzeCartPair();
+                if (savedToDb) loadUserCartList();
+            } else if ("SNIPER".equals(s)) {
+                if (bp.has("temporalidad")) this.sniperTimeframe = bp.path("temporalidad").asText(this.sniperTimeframe);
+                if (bp.has("periodo")) this.sniperDaysBack = bp.path("periodo").asInt(this.sniperDaysBack);
+                if (bp.has("minConfidence")) this.sniperMinConfidence = bp.path("minConfidence").asDouble(this.sniperMinConfidence);
+                if (bp.has("minRr")) this.sniperMinRr = bp.path("minRr").asDouble(this.sniperMinRr);
+                if (bp.has("maxRr")) this.sniperMaxRr = bp.path("maxRr").asDouble(this.sniperMaxRr);
+                if (bp.has("usarBreakEven")) this.sniperUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.sniperUsarBreakEven);
+                if (bp.has("usarTSL")) this.sniperUsarTSL = bp.path("usarTSL").asBoolean(this.sniperUsarTSL);
+                if (bp.has("filtroHorario")) this.sniperFiltroHorario = bp.path("filtroHorario").asBoolean(this.sniperFiltroHorario);
+                analyzeSniperPair();
+                if (savedToDb) loadUserSniperList();
+            } else if ("BREAKOUT".equals(s)) {
+                if (bp.has("temporalidad")) this.breakoutTimeframe = bp.path("temporalidad").asText(this.breakoutTimeframe);
+                if (bp.has("sesion")) this.breakoutSesion = bp.path("sesion").asText(this.breakoutSesion);
+                if (bp.has("horaInicio")) this.breakoutHoraInicio = bp.path("horaInicio").asText(this.breakoutHoraInicio);
+                if (bp.has("duracionRangoMin")) this.breakoutDuracionRangoMin = bp.path("duracionRangoMin").asInt(this.breakoutDuracionRangoMin);
+                if (bp.has("horaFin")) this.breakoutHoraFin = bp.path("horaFin").asText(this.breakoutHoraFin);
+                if (bp.has("minRr")) this.breakoutMinRr = bp.path("minRr").asDouble(this.breakoutMinRr);
+                if (bp.has("usarEma200")) this.breakoutUsarEma200 = bp.path("usarEma200").asBoolean(this.breakoutUsarEma200);
+                if (bp.has("usarImpulseMacd")) this.breakoutUsarImpulseMacd = bp.path("usarImpulseMacd").asBoolean(this.breakoutUsarImpulseMacd);
+                analyzeBreakoutPair();
+                if (savedToDb) loadUserBreakoutList();
+            } else if ("SILVERBULLET".equals(s)) {
+                if (bp.has("temporalidad")) this.silverBulletTimeframe = bp.path("temporalidad").asText(this.silverBulletTimeframe);
+                if (bp.has("ventana")) this.silverBulletVentana = bp.path("ventana").asText(this.silverBulletVentana);
+                if (bp.has("fvgMinPct")) this.silverBulletFvgMinPct = bp.path("fvgMinPct").asDouble(this.silverBulletFvgMinPct);
+                if (bp.has("minAdx")) this.silverBulletMinAdx = bp.path("minAdx").asDouble(this.silverBulletMinAdx);
+                if (bp.has("minRr")) this.silverBulletMinRr = bp.path("minRr").asDouble(this.silverBulletMinRr);
+                if (bp.has("maxRr")) this.silverBulletMaxRr = bp.path("maxRr").asDouble(this.silverBulletMaxRr);
+                if (bp.has("usarFiltroHtf")) this.silverBulletUsarFiltroHtf = bp.path("usarFiltroHtf").asBoolean(this.silverBulletUsarFiltroHtf);
+                if (bp.has("usarBreakEven")) this.silverBulletUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.silverBulletUsarBreakEven);
+                analyzeSilverBulletPair();
+                if (savedToDb) loadUserSilverBulletList();
+            } else if ("QTREND".equals(s)) {
+                if (bp.has("temporalidad")) this.qtrendTimeframe = bp.path("temporalidad").asText(this.qtrendTimeframe);
+                if (bp.has("supertrendPeriod")) this.qtrendSupertrendPeriod = bp.path("supertrendPeriod").asInt(this.qtrendSupertrendPeriod);
+                if (bp.has("supertrendMultiplier")) this.qtrendSupertrendMultiplier = bp.path("supertrendMultiplier").asDouble(this.qtrendSupertrendMultiplier);
+                if (bp.has("qtrendFast")) this.qtrendFast = bp.path("qtrendFast").asInt(this.qtrendFast);
+                if (bp.has("qtrendSlow")) this.qtrendSlow = bp.path("qtrendSlow").asInt(this.qtrendSlow);
+                if (bp.has("minRr")) this.qtrendMinRr = bp.path("minRr").asDouble(this.qtrendMinRr);
+                if (bp.has("usarFiltroAtr")) this.qtrendUsarFiltroAtr = bp.path("usarFiltroAtr").asBoolean(this.qtrendUsarFiltroAtr);
+                if (bp.has("usarBreakEven")) this.qtrendUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.qtrendUsarBreakEven);
+                analyzeQTrendPair();
+                if (savedToDb) loadUserQTrendList();
+            } else if ("ICHIMOKU".equals(s)) {
+                if (bp.has("temporalidad")) this.ichimokuTimeframe = bp.path("temporalidad").asText(this.ichimokuTimeframe);
+                if (bp.has("tenkanPeriod")) this.ichimokuTenkan = bp.path("tenkanPeriod").asInt(this.ichimokuTenkan);
+                if (bp.has("kijunPeriod")) this.ichimokuKijun = bp.path("kijunPeriod").asInt(this.ichimokuKijun);
+                if (bp.has("senkouPeriod")) this.ichimokuSenkou = bp.path("senkouPeriod").asInt(this.ichimokuSenkou);
+                if (bp.has("minRr")) this.ichimokuMinRr = bp.path("minRr").asDouble(this.ichimokuMinRr);
+                if (bp.has("usarFiltroHtf")) this.ichimokuUsarFiltroHtf = bp.path("usarFiltroHtf").asBoolean(this.ichimokuUsarFiltroHtf);
+                if (bp.has("usarFiltroBb")) this.ichimokuUsarFiltroBb = bp.path("usarFiltroBb").asBoolean(this.ichimokuUsarFiltroBb);
+                if (bp.has("usarBreakEven")) this.ichimokuUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.ichimokuUsarBreakEven);
+                if (bp.has("usarTSL")) this.ichimokuUsarTSL = bp.path("usarTSL").asBoolean(this.ichimokuUsarTSL);
+                analyzeIchimokuPair();
+                if (savedToDb) loadUserIchimokuList();
+            }
+
+            String saveNote = savedToDb ? "Guardado automáticamente en BD."
+                : (blockedOpen ? "Mostrado en pantalla (no guardado en BD porque tiene posición abierta)." : "Aplicado en pantalla.");
+            String detail = String.format(java.util.Locale.US,
+                "TF=%s | PnL=$%,.2f | WR=%.1f%% | Trades=%d (%d combos evaluados). %s",
+                bp.path("temporalidad").asText("-"),
+                mt.path("netProfit").asDouble(0.0),
+                mt.path("winRate").asDouble(0.0),
+                mt.path("totalTrades").asInt(0),
+                testedCount,
+                saveNote
+            );
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                    "Calibración Óptima " + s, detail));
+        } catch (Exception ex) {
+            log.error("Error en calibrarAutoStrategy({}): {}", s, ex.getMessage(), ex);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                    "Error en Calibración", ex.getMessage()));
+        }
+    }
+
 }

@@ -1090,11 +1090,14 @@ def runFullWeekendPipeline(force: bool = False) -> None:
     logger.info(f"🧩 Estrategias detectadas ({len(strategies)}): {[s.key for s in strategies]}")
     logger.info("==========================================================================")
 
-    # Pasos 1..N: Optimización dinámica de cada estrategia registrada en ATALA.ia
+    # Pasos 1..N: Calibración unificada (mismo motor `strategyCalibrator` que el botón de Sección 2)
+    # recorriendo cada estrategia y dentro cada emisora para garantizar resultados idénticos.
+    from backend.services.strategyCalibrator import run_saturday_calibration_for_strategy
     for stepIdx, st in enumerate(strategies, start=1):
-        logger.info(f"\n▶ PASO {stepIdx}/{totalSteps}: Calibración y Optimización de {st.key} ({st.displayName})...")
+        logger.info(f"\n▶ PASO {stepIdx}/{totalSteps}: Calibración Unificada de {st.key} ({st.displayName})...")
         try:
-            runStrategyOptimizer(st)
+            calRes = run_saturday_calibration_for_strategy(st.key)
+            logger.info(f"   ✅ Resultado {st.key}: {calRes}")
         except Exception as e:
             logger.error(f"Error en paso {stepIdx} ({st.key}): {e}")
 

@@ -132,14 +132,25 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #8c5d1e; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('SNIPER')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(140, 93, 30, 0.1); color: #8c5d1e; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(140, 93, 30, 0.25);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('SNIPER')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par SNIPER"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink action="#{dashboardBean.abrirDialogoCopiarEstrategia('SNIPER')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(140, 93, 30, 0.1); color: #8c5d1e; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(140, 93, 30, 0.25);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
 
@@ -239,7 +250,7 @@
                             <!-- SECCIÓN 2: CALIBRACIÓN Y PARÁMETROS ADAPTATIVOS SNIPER -->
                             <p:tab id="tabCalibSniper" title="#{dashboardBean.sniperCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
-                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <!-- Emisora + Operar + WR + Rend lado a lado -->
                                     <div class="calib-pair-operar-row">
                                         <div class="calib-pair-col">
                                             <div
@@ -272,6 +283,14 @@
                                                 <p:ajax listener="#{dashboardBean.onSniperOperarToggle}"
                                                     update=":aetherForm" />
                                             </p:inputSwitch>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('SNIPER')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SNIPER')};">#{dashboardBean.getSec2Return('SNIPER')}</span>
                                         </div>
                                     </div>
                                     <div
@@ -480,12 +499,12 @@
                                             style="background: #b47b2b; border-color: #8c5d1e; color: #fff;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            action="#{dashboardBean.optimizarSniperPair}"
+                                            action="#{dashboardBean.calibrarAutoSniper}"
                                             disabled="#{dashboardBean.sniperEditBlocked}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="handleUserSniperSelected();" styleClass="calib-btn-calib"
                                             style="background: #ca8a04; border-color: #b47b2b; color: #fff;"
-                                            title="Calcula de forma automática la temporalidad, niveles ML, R:R y ventana horaria óptima para #{dashboardBean.selectedSniperPair}" />
+                                            title="Calibra automáticamente todas las temporalidades y parámetros SNIPER para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton id="btnBorrarSniper" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarSniper}"

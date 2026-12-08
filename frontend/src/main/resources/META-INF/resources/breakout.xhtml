@@ -130,33 +130,28 @@
                                             style="font-weight: 700; font-size: 1.15rem; color: #ea580c; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
                                             1. Pares de la Cuenta
                                         </span>
-                                        <p:commandLink
-                                            action="#{dashboardBean.abrirDialogoCopiarEstrategia('BREAKOUT')}"
-                                            process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
-                                            oncomplete="PF('dlgCopiarEstrategia').show();"
-                                            onclick="event.stopPropagation();"
-                                            title="Copiar parametrizaciones de otra cuenta"
-                                            style="padding: 3px 6px; border-radius: 5px; background: rgba(234, 88, 12, 0.1); color: #ea580c; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(234, 88, 12, 0.25);">
-                                            <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
-                                        </p:commandLink>
+                                        <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <p:commandLink action="#{dashboardBean.abrirQuickAddPar('BREAKOUT')}"
+                                                rendered="#{not dashboardBean.readOnly}"
+                                                process="@this" update=":quickAddParForm:quickAddParDlg"
+                                                oncomplete="PF('quickAddParDlg').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Añadir nuevo par BREAKOUT"
+                                                styleClass="atalaia-sec1-add-btn">
+                                                <i class="pi pi-plus" style="font-size: 0.95rem;"></i>
+                                            </p:commandLink>
+                                            <p:commandLink
+                                                action="#{dashboardBean.abrirDialogoCopiarEstrategia('BREAKOUT')}"
+                                                process="@this" update=":copiarEstrategiaForm:dlgCopiarEstrategia"
+                                                oncomplete="PF('dlgCopiarEstrategia').show();"
+                                                onclick="event.stopPropagation();"
+                                                title="Copiar parametrizaciones de otra cuenta"
+                                                style="padding: 3px 6px; border-radius: 5px; background: rgba(234, 88, 12, 0.1); color: #ea580c; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; border: 1px solid rgba(234, 88, 12, 0.25);">
+                                                <i class="pi pi-copy" style="font-size: 1.05rem;"></i>
+                                            </p:commandLink>
+                                        </div>
                                     </div>
                                 </f:facet>
-
-                                <div
-                                    style="display: flex; gap: 8px; margin-bottom: 8px; justify-content: space-between; align-items: center;">
-                                    <p:commandButton value="⚡ Optimizar Universo" icon="pi pi-bolt"
-                                        actionListener="#{dashboardBean.optimizarTodosBreakout}"
-                                        disabled="#{dashboardBean.readOnly}" process="@this"
-                                        update=":aetherForm:breakoutTabView:breakoutOptTable :aetherForm:growl"
-                                        oncomplete="PF('breakoutTabViewWidget').select(2);"
-                                        style="font-size: 0.82rem; padding: 4px 10px; background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700;"
-                                        title="Evalúa el universo de activos y recomienda las mejores emisoras para BREAKOUT" />
-
-                                    <p:commandButton value="Nuevo Par" icon="pi pi-plus"
-                                        disabled="#{dashboardBean.readOnly}"
-                                        onclick="PF('dlgAgregarParBreakout').show();" styleClass="ui-button-outlined"
-                                        style="font-size: 0.82rem; padding: 4px 10px; color: #ea580c; border-color: #ea580c; font-weight: 700;" />
-                                </div>
 
                                 <p:dataTable id="userBreakoutTable" value="#{dashboardBean.userBreakoutList}" var="ub"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserBreakout}"
@@ -237,7 +232,7 @@
                             <p:tab id="tabCalibBreakout" title="#{dashboardBean.breakoutCalibrationTabTitle}">
                                 <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;">
 
-                                    <!-- Emisora + Operar lado a lado (.calib-pair-operar-row) -->
+                                    <!-- Emisora + Operar + WR + Rend lado a lado -->
                                     <div class="calib-pair-operar-row">
                                         <div class="calib-pair-col">
                                             <div
@@ -270,6 +265,14 @@
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle}"
                                                     update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
                                             </p:inputSwitch>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('BREAKOUT')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('BREAKOUT')};">#{dashboardBean.getSec2Return('BREAKOUT')}</span>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -424,12 +427,12 @@
                                             style="flex: 1; background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            actionListener="#{dashboardBean.optimizarBreakoutPair}"
+                                            action="#{dashboardBean.calibrarAutoBreakout}"
                                             disabled="#{dashboardBean.readOnly}" process="@this"
-                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderBreakoutChart();" styleClass="ui-button-warning"
                                             style="background: #f97316; border-color: #f97316; font-weight: 700; font-size: 0.85rem;"
-                                            title="Auto-calibrar este par buscando su sesión y horario óptimos" />
+                                            title="Calibra automáticamente todas las temporalidades y parámetros BREAKOUT para maximizar PnL (mín. 3 trades)" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarBreakout}"
