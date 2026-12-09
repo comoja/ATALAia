@@ -1,15 +1,22 @@
 """
 strategyCalibrator.py
-Motor único y determinístico de calibración automática para las 7 estrategias de ATALAia.
+Motor único, determinístico y paralelo (ProcessPoolExecutor) de calibración automática
+para las 7 estrategias de ATALAia.
 
 Reutilizado de forma idéntica por:
   1. El botón "Calibrar" en la Sección 2 de cada estrategia (POST /api/v1/calibrate/{strategy})
-  2. El proceso sabatino (micro*Optimizer.py y accountPortfolioOptimizer.py), garantizando que
-     la calibración independiente y la calibración sabatina produzcan exactamente el mismo resultado.
+  2. El proceso sabatino (weekendOrchestrator.py -> run_saturday_calibration_for_strategy),
+     garantizando resultados idénticos al botón independiente.
+
+Paralelismo real sin GIL:
+  - Usa un ProcessPoolExecutor persistente con contexto 'spawn' (5 workers sobre 12 núcleos),
+    evaluando todas las temporalidades en paralelo real sin compartir conexiones MySQL ni locks.
+  - La reducción de resultados se hace siempre en el orden fijo de temporalidades para mantener
+    determinismo al 100%.
 
 Criterio de selección acordado:
   - Mayor PnL neto (netProfit) con mínimo 3 trades en el periodo (sin restringir WR).
-  - Fallback determinístico: si ninguna combinación alcanza 3 trades, se elige el mayor netProfit
+  - Fallback determinístico: si ninguna combinación alcanza 3 trades, gana el mayor netProfit
     con >= 1 trade.
 """
 
@@ -17,8 +24,12 @@ import os
 import sys
 import math
 import time
+import json
+import atexit
 import asyncio
 import logging
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
 from typing import Dict, Any, List, Optional, Tuple
 
 from sqlalchemy import text
@@ -32,6 +43,31 @@ from backend.database.models import SessionLocal
 logger = logging.getLogger("strategyCalibrator")
 
 MIN_TRADES_QUALITY = 3
+CALIB_MAX_WORKERS = min(5, max(2, (os.cpu_count() or 4) // 2))
+
+_CALIB_POOL: Optional[ProcessPoolExecutor] = None
+
+
+def _get_calib_pool() -> ProcessPoolExecutor:
+    """Pool persistente de procesos 'spawn' para evitar overhead de arranque entre calibraciones."""
+    global _CALIB_POOL
+    if _CALIB_POOL is None:
+        ctx = multiprocessing.get_context("spawn")
+        _CALIB_POOL = ProcessPoolExecutor(max_workers=CALIB_MAX_WORKERS, mp_context=ctx)
+    return _CALIB_POOL
+
+
+def _shutdown_calib_pool() -> None:
+    global _CALIB_POOL
+    if _CALIB_POOL is not None:
+        try:
+            _CALIB_POOL.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+        _CALIB_POOL = None
+
+
+atexit.register(_shutdown_calib_pool)
 
 
 def _is_better_candidate(
@@ -42,11 +78,6 @@ def _is_better_candidate(
     best_trades: int,
     best_pf: float
 ) -> bool:
-    """
-    Regla determinística de selección:
-      1. Cualquier candidato con >= MIN_TRADES_QUALITY trades supera a uno con < MIN_TRADES_QUALITY.
-      2. Dentro del mismo nivel, gana el mayor netProfit (desempate por profitFactor).
-    """
     if math.isnan(cand_pnl) or math.isinf(cand_pnl):
         return False
     if cand_trades <= 0:
@@ -73,7 +104,7 @@ def _extract_metrics_summary(m: Dict[str, Any], initial_capital: float = 1000.0)
     wr = float(m.get("winRate", 0.0) or 0.0)
     pf = float(m.get("profitFactor", 0.0) or 0.0)
     tr = int(m.get("totalTrades", 0) or 0)
-    dd = float(m.get("maxDrawdownPct", 0.0) or 0.0)
+    dd = float(m.get("maxDrawdownPct", m.get("maxDrawdown", 0.0)) or 0.0)
     ret_pct = m.get("totalReturnPct")
     if ret_pct is None:
         ret_pct = round((net_pnl / initial_capital * 100.0), 2) if initial_capital > 0 else 0.0
@@ -104,9 +135,118 @@ def _get_symbol_trading_specs(dbSession, symbol: str) -> Dict[str, float]:
     return {"minLots": min_lots, "margenPct": margen_pct, "pipSize": pip_sz}
 
 
+def _reduce_tf_results(
+    tf_outputs: List[Tuple[int, Optional[Dict[str, Any]]]]
+) -> Tuple[int, Optional[Dict[str, Any]], Dict[str, Any]]:
+    tested = 0
+    best_pnl: Optional[float] = None
+    best_trades = 0
+    best_pf = 0.0
+    best_cfg: Optional[Dict[str, Any]] = None
+    best_metrics: Dict[str, Any] = {}
+    for t_cnt, best_item in tf_outputs:
+        tested += int(t_cnt or 0)
+        if not best_item:
+            continue
+        if _is_better_candidate(
+            best_item["pnl"], best_item["trades"], best_item["pf"],
+            best_pnl, best_trades, best_pf
+        ):
+            best_pnl = best_item["pnl"]
+            best_trades = best_item["trades"]
+            best_pf = best_item["pf"]
+            best_cfg = best_item["cfg"]
+            best_metrics = best_item["metrics"]
+    return tested, best_cfg, best_metrics
+
+
+def _map_parallel(worker_fn, args_list: List[Tuple]) -> List[Tuple[int, Optional[Dict[str, Any]]]]:
+    if len(args_list) <= 1:
+        return [worker_fn(a) for a in args_list]
+    try:
+        pool = _get_calib_pool()
+        return list(pool.map(worker_fn, args_list))
+    except Exception as e:
+        logger.warning(f"[strategyCalibrator] Fallback secuencial (pool error: {e})")
+        return [worker_fn(a) for a in args_list]
+
+
 # =============================================================================
-# 1. RATIOS
+# 1. RATIOS (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_ratio_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    pairA, pairB, tf, use_days, idCuenta, emaRapida, emaLenta, capital = args
+    from backend.api.routes import get_cruces_ema_pair_analysis
+
+    entradas = ["Selectiva", "Exhaustiva"]
+    cierres = ["Tolerante", "Reactivo", "Sincrono"]
+
+    async def _run_tf() -> Tuple[int, Optional[Dict[str, Any]]]:
+        tested = 0
+        best_item: Optional[Dict[str, Any]] = None
+        tol_best: Optional[Dict[str, Any]] = None
+
+        async def _eval_one(ent: str, cie: str, umb: float) -> Optional[Dict[str, Any]]:
+            nonlocal tested, best_item, tol_best
+            tested += 1
+            try:
+                res = await get_cruces_ema_pair_analysis(
+                    pairA=pairA,
+                    pairB=pairB,
+                    timeframe=tf,
+                    days=use_days,
+                    smaPeriod=emaRapida,
+                    idCuenta=idCuenta,
+                    tipoEntrada=ent,
+                    tipoCierre=cie,
+                    umbralDiferencia=umb,
+                    cierreDivergencia=(cie == "Reactivo"),
+                )
+                if not isinstance(res, dict):
+                    return None
+                sb = res.get("signalBacktest") or {}
+                m = sb.get("combined") or sb.get("metrics") or res.get("metrics") or {}
+                if not isinstance(m, dict):
+                    return None
+                pnl = float(m.get("netProfit", m.get("totalPnl", 0.0)) or 0.0)
+                tr = int(m.get("totalTrades", 0) or 0)
+                pf = float(m.get("profitFactor", 0.0) or 0.0)
+                init_cap = float(m.get("initialCapital") or capital or 10000.0)
+                item = {
+                    "pnl": pnl,
+                    "trades": tr,
+                    "pf": pf,
+                    "metrics": _extract_metrics_summary(m, initial_capital=init_cap),
+                    "cfg": {
+                        "temporalidad": tf,
+                        "periodo": use_days,
+                        "emaRapida": emaRapida,
+                        "emaLenta": emaLenta,
+                        "tipoEntrada": ent,
+                        "tipoCierre": cie,
+                        "umbralDiferencia": umb,
+                    },
+                }
+                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                    best_item = item
+                if cie == "Tolerante":
+                    if tol_best is None or _is_better_candidate(pnl, tr, pf, tol_best["pnl"], tol_best["trades"], tol_best["pf"]):
+                        tol_best = item
+                return item
+            except Exception:
+                return None
+
+        for ent in entradas:
+            for cie in cierres:
+                await _eval_one(ent, cie, 0.20)
+        if tol_best is not None:
+            for umb in (0.15, 0.25):
+                await _eval_one(tol_best["cfg"]["tipoEntrada"], "Tolerante", umb)
+        return tested, best_item
+
+    return asyncio.run(_run_tf())
+
+
 def calibrate_ratio(
     pairA: str,
     pairB: str,
@@ -116,88 +256,12 @@ def calibrate_ratio(
     emaLenta: int = 20,
     capital: float = 10000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra un par de RATIOS evaluando todas las temporalidades y características de calibración:
-    temporalidad (15min, 30min, 1h, 4h, 1d), tipoEntrada (Selectiva/Exhaustiva),
-    tipoCierre (Tolerante/Reactivo/Sincrono), umbralDiferencia (0.15/0.20/0.25),
-    salirBreakeven (True/False) y usarTSL (True/False).
-    """
-    from backend.api.routes import get_cruces_ema_pair_analysis
-
     t0 = time.time()
+    use_days = int(days) if (days is not None and int(days) > 0) else 180
     timeframes = ["15min", "30min", "1h", "4h", "1d"]
-    entradas = ["Selectiva", "Exhaustiva"]
-    cierres = ["Tolerante", "Reactivo", "Sincrono"]
-    umbrales_tol = [0.15, 0.20, 0.25]
-    booleans = [True, False]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
-    def _run_one(tf, ent, cie, umb, be, tsl):
-        nonlocal tested, best_pnl, best_trades, best_pf, best_cfg, best_metrics
-        tested += 1
-        try:
-            coro = get_cruces_ema_pair_analysis(
-                pairA=pairA,
-                pairB=pairB,
-                timeframe=tf,
-                days=days,
-                emaRapida=emaRapida,
-                emaLenta=emaLenta,
-                idCuenta=idCuenta,
-                tipoEntrada=ent,
-                tipoCierre=cie,
-                umbralDiferencia=umb,
-                salirBreakeven=be,
-                usarTSL=tsl,
-                cierreDivergencia=(cie == "Reactivo"),
-            )
-            try:
-                loop = asyncio.get_running_loop()
-                # Si ya estamos dentro de un event loop (ej. endpoint sync en threadpool no tiene running loop),
-                # usamos asyncio.run en un nuevo loop si no hay uno corriendo.
-                res = asyncio.run(coro)
-            except RuntimeError:
-                res = asyncio.run(coro)
-            if not isinstance(res, dict):
-                return
-            bt = res.get("signalBacktest") or res.get("backtest") or {}
-            m = bt.get("metrics") or res.get("metrics") or {}
-            pnl = float(m.get("netProfit", m.get("totalPnl", 0.0)) or 0.0)
-            tr = int(m.get("totalTrades", 0) or 0)
-            pf = float(m.get("profitFactor", 0.0) or 0.0)
-            if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                best_pnl = pnl
-                best_trades = tr
-                best_pf = pf
-                best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                best_cfg = {
-                    "temporalidad": tf,
-                    "periodo": days,
-                    "emaRapida": emaRapida,
-                    "emaLenta": emaLenta,
-                    "tipoEntrada": ent,
-                    "tipoCierre": cie,
-                    "umbralDiferencia": umb,
-                    "salirBreakeven": be,
-                    "usarTSL": tsl,
-                }
-        except Exception as e:
-            logger.debug(f"[calibrate_ratio] {pairA}-{pairB} tf={tf} {ent}/{cie}: {e}")
-
-    for tf in timeframes:
-        for ent in entradas:
-            for cie in cierres:
-                umbs = umbrales_tol if cie == "Tolerante" else [0.20]
-                for umb in umbs:
-                    for be in booleans:
-                        for tsl in booleans:
-                            _run_one(tf, ent, cie, umb, be, tsl)
+    tasks = [(pairA, pairB, tf, use_days, idCuenta, emaRapida, emaLenta, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_ratio_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -221,8 +285,94 @@ def calibrate_ratio(
 
 
 # =============================================================================
-# 2. RIDER (CART)
+# 2. RIDER / CART (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_rider_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, horaInicio, horaFin, capital, specs = args
+    from backend.services.microCart import fetchCartPriceHistory, runCartBacktest
+    from backend.services.microRatio import calculateSymbolNATR
+
+    lookback = 30 if tf == "15min" else (60 if tf == "30min" else (120 if tf == "1h" else 240))
+    df = fetchCartPriceHistory(symbol, timeframe=tf, days=lookback)
+    if df is None or df.empty or len(df) < 40:
+        return 0, None
+
+    natr_pct = None
+    try:
+        with SessionLocal() as db:
+            natr_pct = calculateSymbolNATR(db, symbol, tf)
+    except Exception:
+        natr_pct = None
+
+    windows = [14, 18, 20, 24, 28]
+    multipliers = [0.5, 0.8, 1.0, 1.4]
+    tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+    top_pairs: List[Tuple[float, int, float]] = []
+
+    for win in windows:
+        for mult in multipliers:
+            tested += 1
+            res = runCartBacktest(
+                df=df, symbol=symbol, smaPeriod=2, carWindow=win, carMultiplier=mult,
+                initialCapital=capital, minLots=specs["minLots"], margenPct=specs["margenPct"],
+                pipSize=specs["pipSize"], timeframe=tf, dbSession=None, natrPct=natr_pct,
+                usarTSL=True, salirBreakeven=True, filtroHorario=True,
+                horaInicio=horaInicio, horaFin=horaFin, esperarCierreVela=False,
+            )
+            m = res.get("metrics", {})
+            pnl = float(m.get("netProfit", 0.0) or 0.0)
+            tr = int(m.get("totalTrades", 0) or 0)
+            pf = float(m.get("profitFactor", 0.0) or 0.0)
+            top_pairs.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, win, mult))
+            if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                best_item = {
+                    "pnl": pnl, "trades": tr, "pf": pf,
+                    "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                    "cfg": {
+                        "temporalidad": tf, "periodo": lookback, "emaRapida": 2,
+                        "emaLenta": win, "carWindow": win, "emaSugerida": win,
+                        "carMultiplier": mult, "salirBreakeven": True, "usarTSL": True,
+                        "filtroHorario": True, "horaInicio": horaInicio, "horaFin": horaFin,
+                        "esperarCierreVela": False,
+                    },
+                }
+
+    top_pairs.sort(key=lambda x: x[0], reverse=True)
+    for _, win, mult in top_pairs[:2]:
+        for be in (True, False):
+            for tsl in (True, False):
+                for ecv in (False, True):
+                    for fh in (True, False):
+                        if be and tsl and (not ecv) and fh:
+                            continue
+                        tested += 1
+                        res = runCartBacktest(
+                            df=df, symbol=symbol, smaPeriod=2, carWindow=win, carMultiplier=mult,
+                            initialCapital=capital, minLots=specs["minLots"], margenPct=specs["margenPct"],
+                            pipSize=specs["pipSize"], timeframe=tf, dbSession=None, natrPct=natr_pct,
+                            usarTSL=tsl, salirBreakeven=be, filtroHorario=fh,
+                            horaInicio=horaInicio, horaFin=horaFin, esperarCierreVela=ecv,
+                        )
+                        m = res.get("metrics", {})
+                        pnl = float(m.get("netProfit", 0.0) or 0.0)
+                        tr = int(m.get("totalTrades", 0) or 0)
+                        pf = float(m.get("profitFactor", 0.0) or 0.0)
+                        if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                            best_item = {
+                                "pnl": pnl, "trades": tr, "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf, "periodo": lookback, "emaRapida": 2,
+                                    "emaLenta": win, "carWindow": win, "emaSugerida": win,
+                                    "carMultiplier": mult, "salirBreakeven": be, "usarTSL": tsl,
+                                    "filtroHorario": fh, "horaInicio": horaInicio, "horaFin": horaFin,
+                                    "esperarCierreVela": ecv,
+                                },
+                            }
+    return tested, best_item
+
+
 def calibrate_rider(
     symbol: str,
     days: int = 180,
@@ -231,140 +381,13 @@ def calibrate_rider(
     horaFin: str = "16:00",
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra RIDER evaluando todas las temporalidades (15min, 30min, 1h, 4h) y características:
-    carWindow, carMultiplier, salirBreakeven, usarTSL, esperarCierreVela y filtroHorario.
-    """
-    from backend.services.microCart import fetchCartCandlesHistory, runCartBacktest
-    from backend.services.microRatio import calculateSymbolNATR
-
     t0 = time.time()
     timeframes = ["15min", "30min", "1h", "4h"]
-    windows = [14, 16, 18, 20, 22, 24, 26, 28, 30]
-    multipliers = [0.5, 0.6, 0.8, 1.0, 1.2, 1.5]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
     with SessionLocal() as db:
         specs = _get_symbol_trading_specs(db, symbol)
-        for tf in timeframes:
-            lookback = 45 if tf == "15min" else (90 if tf == "30min" else (180 if tf == "1h" else 360))
-            df = fetchCartCandlesHistory(symbol, timeframe=tf, days=max(lookback, min(days, 360)))
-            if df is None or df.empty or len(df) < 40:
-                continue
-            try:
-                natr_pct = calculateSymbolNATR(db, symbol, tf)
-            except Exception:
-                natr_pct = None
-
-            # Etapa 1: Barrido rápido de (carWindow, carMultiplier) con flags base para ubicar mejores núcleos,
-            # y barrido completo de flags (BE, TSL, esperarCierreVela, filtroHorario) sobre los top núcleos por TF.
-            top_pairs: List[Tuple[float, int, float]] = []
-            for win in windows:
-                for mult in multipliers:
-                    tested += 1
-                    res = runCartBacktest(
-                        df=df,
-                        symbol=symbol,
-                        smaPeriod=2,
-                        carWindow=win,
-                        carMultiplier=mult,
-                        initialCapital=capital,
-                        minLots=specs["minLots"],
-                        margenPct=specs["margenPct"],
-                        pipSize=specs["pipSize"],
-                        timeframe=tf,
-                        dbSession=db,
-                        natrPct=natr_pct,
-                        usarTSL=True,
-                        salirBreakeven=True,
-                        filtroHorario=True,
-                        horaInicio=horaInicio,
-                        horaFin=horaFin,
-                        esperarCierreVela=False,
-                    )
-                    m = res.get("metrics", {})
-                    pnl = float(m.get("netProfit", 0.0) or 0.0)
-                    tr = int(m.get("totalTrades", 0) or 0)
-                    pf = float(m.get("profitFactor", 0.0) or 0.0)
-                    top_pairs.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, win, mult))
-                    if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                        best_pnl, best_trades, best_pf = pnl, tr, pf
-                        best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                        best_cfg = {
-                            "temporalidad": tf,
-                            "periodo": lookback,
-                            "emaRapida": 2,
-                            "emaLenta": win,
-                            "carWindow": win,
-                            "emaSugerida": win,
-                            "carMultiplier": mult,
-                            "salirBreakeven": True,
-                            "usarTSL": True,
-                            "filtroHorario": True,
-                            "horaInicio": horaInicio,
-                            "horaFin": horaFin,
-                            "esperarCierreVela": False,
-                        }
-
-            # Etapa 2: Evaluar todas las combinaciones de (salirBreakeven, usarTSL, esperarCierreVela, filtroHorario)
-            # en los 5 mejores pares (carWindow, carMultiplier) de cada temporalidad.
-            top_pairs.sort(key=lambda x: x[0], reverse=True)
-            for _, win, mult in top_pairs[:5]:
-                for be in (True, False):
-                    for tsl in (True, False):
-                        for ecv in (False, True):
-                            for fh in (True, False):
-                                if be and tsl and (not ecv) and fh:
-                                    continue  # Ya evaluado en Etapa 1
-                                tested += 1
-                                res = runCartBacktest(
-                                    df=df,
-                                    symbol=symbol,
-                                    smaPeriod=2,
-                                    carWindow=win,
-                                    carMultiplier=mult,
-                                    initialCapital=capital,
-                                    minLots=specs["minLots"],
-                                    margenPct=specs["margenPct"],
-                                    pipSize=specs["pipSize"],
-                                    timeframe=tf,
-                                    dbSession=db,
-                                    natrPct=natr_pct,
-                                    usarTSL=tsl,
-                                    salirBreakeven=be,
-                                    filtroHorario=fh,
-                                    horaInicio=horaInicio,
-                                    horaFin=horaFin,
-                                    esperarCierreVela=ecv,
-                                )
-                                m = res.get("metrics", {})
-                                pnl = float(m.get("netProfit", 0.0) or 0.0)
-                                tr = int(m.get("totalTrades", 0) or 0)
-                                pf = float(m.get("profitFactor", 0.0) or 0.0)
-                                if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                                    best_pnl, best_trades, best_pf = pnl, tr, pf
-                                    best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                                    best_cfg = {
-                                        "temporalidad": tf,
-                                        "periodo": lookback,
-                                        "emaRapida": 2,
-                                        "emaLenta": win,
-                                        "carWindow": win,
-                                        "emaSugerida": win,
-                                        "carMultiplier": mult,
-                                        "salirBreakeven": be,
-                                        "usarTSL": tsl,
-                                        "filtroHorario": fh,
-                                        "horaInicio": horaInicio,
-                                        "horaFin": horaFin,
-                                        "esperarCierreVela": ecv,
-                                    }
+    tasks = [(symbol, tf, horaInicio, horaFin, capital, specs) for tf in timeframes]
+    outputs = _map_parallel(_worker_rider_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -388,8 +411,73 @@ def calibrate_rider(
 
 
 # =============================================================================
-# 3. SNIPER
+# 3. SNIPER (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_sniper_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, horaInicio, horaFin, capital, pip_size = args
+    from backend.services.microSniper import fetchSniperCandlesHistory, runSniperBacktest
+    from Sentinel.ml import model as mlModel
+    from Sentinel.analysis import technical
+
+    lookback = 30 if tf == "5min" else (60 if tf == "15min" else (90 if tf == "30min" else 120))
+    df = fetchSniperCandlesHistory(symbol, timeframe=tf, days=lookback)
+    if df is None or df.empty or len(df) < 120:
+        return 0, None
+
+    pre_df = None
+    pre_probas = None
+    try:
+        df_op = df.copy()
+        col_map = {"openPrice": "open", "highPrice": "high", "lowPrice": "low", "closePrice": "close", "volume": "volume"}
+        df_op = df_op.rename(columns={k: v for k, v in col_map.items() if k in df_op.columns})
+        df_op = technical.add_indicators(df_op)
+        model_obj = mlModel.load_model(symbol, tf)
+        if model_obj is not None:
+            feats = getattr(mlModel, "FEATURE_COLS", None)
+            if feats and all(c in df_op.columns for c in feats):
+                X = df_op[feats].fillna(0.0)
+                pre_probas = model_obj.predict_proba(X)
+                pre_df = df_op
+    except Exception:
+        pre_df = None
+        pre_probas = None
+
+    confidences = [55.0, 60.0, 65.0, 70.0]
+    rrs = [1.2, 1.5, 2.0, 2.5]
+    tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+
+    for conf in confidences:
+        for rr in rrs:
+            for be in (True, False):
+                for tsl in (True, False):
+                    for fh in (False, True):
+                        tested += 1
+                        res = runSniperBacktest(
+                            df=df, symbol=symbol, minConfidence=conf, minRr=rr,
+                            maxRr=max(2.5, rr + 1.0), initialCapital=capital,
+                            usarBreakEven=be, usarTSL=tsl, pipSize=pip_size, timeframe=tf,
+                            precomputedProbas=pre_probas, precomputedDfOp=pre_df,
+                            filtroHorario=fh, horaInicio=horaInicio, horaFin=horaFin,
+                        )
+                        m = res.get("metrics", {})
+                        pnl = float(m.get("netProfit", 0.0) or 0.0)
+                        tr = int(m.get("totalTrades", 0) or 0)
+                        pf = float(m.get("profitFactor", 0.0) or 0.0)
+                        if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                            best_item = {
+                                "pnl": pnl, "trades": tr, "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf, "periodo": lookback,
+                                    "minConfidence": conf, "minRr": rr, "maxRr": max(2.5, rr + 1.0),
+                                    "usarBreakEven": be, "usarTSL": tsl,
+                                    "filtroHorario": fh, "horaInicio": horaInicio, "horaFin": horaFin,
+                                },
+                            }
+    return tested, best_item
+
+
 def calibrate_sniper(
     symbol: str,
     days: int = 90,
@@ -398,96 +486,13 @@ def calibrate_sniper(
     horaFin: str = "16:00",
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra SNIPER evaluando todas las temporalidades (5min, 15min, 30min, 1h) y características:
-    minConfidence, minRr, usarBreakEven, usarTSL y filtroHorario.
-    """
-    from backend.services.microSniper import fetchSniperCandlesHistory, runSniperBacktest
-    from Sentinel.ml import model as mlModel
-    from Sentinel.analysis import technical
-
     t0 = time.time()
     timeframes = ["5min", "15min", "30min", "1h"]
-    confidences = [55.0, 60.0, 65.0, 70.0]
-    rrs = [1.2, 1.5, 2.0, 2.5]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
     with SessionLocal() as db:
         specs = _get_symbol_trading_specs(db, symbol)
-
-    for tf in timeframes:
-        lookback = 30 if tf == "5min" else (60 if tf == "15min" else (90 if tf == "30min" else 120))
-        df = fetchSniperCandlesHistory(symbol, timeframe=tf, days=lookback)
-        if df is None or df.empty or len(df) < 120:
-            continue
-
-        # Precomputar indicadores y probabilidades ML una sola vez por temporalidad
-        pre_df = None
-        pre_probas = None
-        try:
-            df_op = df.copy()
-            col_map = {"openPrice": "open", "highPrice": "high", "lowPrice": "low", "closePrice": "close", "volume": "volume"}
-            df_op = df_op.rename(columns={k: v for k, v in col_map.items() if k in df_op.columns})
-            df_op = technical.add_indicators(df_op)
-            model_obj = mlModel.load_model(symbol, tf)
-            if model_obj is not None:
-                feats = getattr(mlModel, "FEATURE_COLS", None)
-                if feats and all(c in df_op.columns for c in feats):
-                    X = df_op[feats].fillna(0.0)
-                    pre_probas = model_obj.predict_proba(X)
-                    pre_df = df_op
-        except Exception:
-            pre_df = None
-            pre_probas = None
-
-        for conf in confidences:
-            for rr in rrs:
-                for be in (True, False):
-                    for tsl in (True, False):
-                        for fh in (False, True):
-                            tested += 1
-                            res = runSniperBacktest(
-                                df=df,
-                                symbol=symbol,
-                                minConfidence=conf,
-                                minRr=rr,
-                                maxRr=max(2.5, rr + 1.0),
-                                initialCapital=capital,
-                                usarBreakEven=be,
-                                usarTSL=tsl,
-                                pipSize=specs["pipSize"],
-                                timeframe=tf,
-                                precomputedProbas=pre_probas,
-                                precomputedDfOp=pre_df,
-                                filtroHorario=fh,
-                                horaInicio=horaInicio,
-                                horaFin=horaFin,
-                            )
-                            m = res.get("metrics", {})
-                            pnl = float(m.get("netProfit", 0.0) or 0.0)
-                            tr = int(m.get("totalTrades", 0) or 0)
-                            pf = float(m.get("profitFactor", 0.0) or 0.0)
-                            if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                                best_pnl, best_trades, best_pf = pnl, tr, pf
-                                best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                                best_cfg = {
-                                    "temporalidad": tf,
-                                    "periodo": lookback,
-                                    "minConfidence": conf,
-                                    "minRr": rr,
-                                    "maxRr": max(2.5, rr + 1.0),
-                                    "usarBreakEven": be,
-                                    "usarTSL": tsl,
-                                    "filtroHorario": fh,
-                                    "horaInicio": horaInicio,
-                                    "horaFin": horaFin,
-                                }
+    tasks = [(symbol, tf, horaInicio, horaFin, capital, specs["pipSize"]) for tf in timeframes]
+    outputs = _map_parallel(_worker_sniper_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -511,23 +516,17 @@ def calibrate_sniper(
 
 
 # =============================================================================
-# 4. BREAKOUT
+# 4. BREAKOUT (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
-def calibrate_breakout(
-    symbol: str,
-    days: int = 60,
-    idCuenta: Optional[int] = None,
-    capital: float = 1000.0,
-) -> Dict[str, Any]:
-    """
-    Calibra BREAKOUT evaluando todas las temporalidades (5min, 15min) y características:
-    sesión/horarios, duracionRangoMin, minRr, usarEma200 y usarImpulseMacd.
-    """
+def _worker_breakout_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = args
     from backend.services.microBreakout import fetchBreakoutCandlesHistory, calculateBreakoutRangeAndSignals
     from backend.services.microBreakoutOptimizer import classifyBreakoutAsset
 
-    t0 = time.time()
-    timeframes = ["5min", "15min"]
+    df = fetchBreakoutCandlesHistory(symbol, timeframe=tf, days=days, limit=3000)
+    if df is None or df.empty or len(df) < 50:
+        return 0, None
+
     asset_class = classifyBreakoutAsset(symbol)
     if asset_class == "US_EQUITY_INDEX":
         schedules = [("NY", "09:30", ["11:30", "12:00", "13:00"])]
@@ -551,94 +550,76 @@ def calibrate_breakout(
 
     durations = [15, 30]
     rrs = [1.0, 1.2, 1.5, 2.0]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
     tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+    top_cores: List[Tuple[float, str, str, str, int, float]] = []
 
-    for tf in timeframes:
-        df = fetchBreakoutCandlesHistory(symbol, timeframe=tf, days=days, limit=3000)
-        if df is None or df.empty or len(df) < 50:
-            continue
-        top_cores: List[Tuple[float, str, str, str, int, float]] = []
-        for ses, h_ini, cutoffs in schedules:
-            for h_fin in cutoffs:
-                for dur in durations:
-                    for rr in rrs:
-                        tested += 1
-                        res = calculateBreakoutRangeAndSignals(
-                            df=df,
-                            symbol=symbol,
-                            sesion=ses,
-                            horaInicio=h_ini,
-                            duracionRangoMin=dur,
-                            horaFin=h_fin,
-                            minRr=rr,
-                            usarEma200=True,
-                            usarImpulseMacd=True,
-                            cuerpoVelaMin=0.60,
-                        )
-                        m = res.get("metrics", {})
-                        pnl = float(m.get("netProfit", 0.0) or 0.0)
-                        tr = int(m.get("totalTrades", 0) or 0)
-                        pf = float(m.get("profitFactor", 0.0) or 0.0)
-                        top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, ses, h_ini, h_fin, dur, rr))
-                        if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                            best_pnl, best_trades, best_pf = pnl, tr, pf
-                            best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                            best_cfg = {
-                                "temporalidad": tf,
-                                "periodo": days,
-                                "sesion": ses,
-                                "horaInicio": h_ini,
-                                "duracionRangoMin": dur,
-                                "horaFin": h_fin,
-                                "minRr": rr,
-                                "usarEma200": True,
-                                "usarImpulseMacd": True,
-                                "cuerpoVelaMin": 0.60,
-                            }
-        top_cores.sort(key=lambda x: x[0], reverse=True)
-        for _, ses, h_ini, h_fin, dur, rr in top_cores[:6]:
-            for ema in (True, False):
-                for imp in (True, False):
-                    if ema and imp:
-                        continue
+    for ses, h_ini, cutoffs in schedules:
+        for h_fin in cutoffs:
+            for dur in durations:
+                for rr in rrs:
                     tested += 1
                     res = calculateBreakoutRangeAndSignals(
-                        df=df,
-                        symbol=symbol,
-                        sesion=ses,
-                        horaInicio=h_ini,
-                        duracionRangoMin=dur,
-                        horaFin=h_fin,
-                        minRr=rr,
-                        usarEma200=ema,
-                        usarImpulseMacd=imp,
-                        cuerpoVelaMin=0.60,
+                        df=df, symbol=symbol, sesion=ses, horaInicio=h_ini,
+                        duracionRangoMin=dur, horaFin=h_fin, minRr=rr,
+                        usarEma200=True, usarImpulseMacd=True, cuerpoVelaMin=0.60,
                     )
                     m = res.get("metrics", {})
                     pnl = float(m.get("netProfit", 0.0) or 0.0)
                     tr = int(m.get("totalTrades", 0) or 0)
                     pf = float(m.get("profitFactor", 0.0) or 0.0)
-                    if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                        best_pnl, best_trades, best_pf = pnl, tr, pf
-                        best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                        best_cfg = {
-                            "temporalidad": tf,
-                            "periodo": days,
-                            "sesion": ses,
-                            "horaInicio": h_ini,
-                            "duracionRangoMin": dur,
-                            "horaFin": h_fin,
-                            "minRr": rr,
-                            "usarEma200": ema,
-                            "usarImpulseMacd": imp,
-                            "cuerpoVelaMin": 0.60,
+                    top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, ses, h_ini, h_fin, dur, rr))
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days, "sesion": ses,
+                                "horaInicio": h_ini, "duracionRangoMin": dur, "horaFin": h_fin,
+                                "minRr": rr, "usarEma200": True, "usarImpulseMacd": True, "cuerpoVelaMin": 0.60,
+                            },
                         }
+
+    top_cores.sort(key=lambda x: x[0], reverse=True)
+    for _, ses, h_ini, h_fin, dur, rr in top_cores[:6]:
+        for ema in (True, False):
+            for imp in (True, False):
+                if ema and imp:
+                    continue
+                tested += 1
+                res = calculateBreakoutRangeAndSignals(
+                    df=df, symbol=symbol, sesion=ses, horaInicio=h_ini,
+                    duracionRangoMin=dur, horaFin=h_fin, minRr=rr,
+                    usarEma200=ema, usarImpulseMacd=imp, cuerpoVelaMin=0.60,
+                )
+                m = res.get("metrics", {})
+                pnl = float(m.get("netProfit", 0.0) or 0.0)
+                tr = int(m.get("totalTrades", 0) or 0)
+                pf = float(m.get("profitFactor", 0.0) or 0.0)
+                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                    best_item = {
+                        "pnl": pnl, "trades": tr, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": days, "sesion": ses,
+                            "horaInicio": h_ini, "duracionRangoMin": dur, "horaFin": h_fin,
+                            "minRr": rr, "usarEma200": ema, "usarImpulseMacd": imp, "cuerpoVelaMin": 0.60,
+                        },
+                    }
+    return tested, best_item
+
+
+def calibrate_breakout(
+    symbol: str,
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    timeframes = ["5min", "15min"]
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_breakout_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -662,110 +643,90 @@ def calibrate_breakout(
 
 
 # =============================================================================
-# 5. SILVER BULLET
+# 5. SILVER BULLET (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_silverbullet_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = args
+    from backend.services.microSilverBullet import fetchSilverBulletCandlesHistory, calculateSilverBulletAnalysis
+
+    df = fetchSilverBulletCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
+    if df is None or df.empty or len(df) < 100:
+        return 0, None
+
+    ventanas = ["ALL", "NY_AM", "NY_PM", "NY_OPENING", "LONDON_OPEN"]
+    fvg_pcts = [0.00005, 0.0001, 0.00015]
+    adx_list = [15.0, 20.0, 25.0]
+    rr_list = [1.2, 1.5, 2.0]
+    tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+    top_cores: List[Tuple[float, str, float, float, float]] = []
+
+    for vent in ventanas:
+        for fvg_p in fvg_pcts:
+            for adx_v in adx_list:
+                for rr_v in rr_list:
+                    tested += 1
+                    res = calculateSilverBulletAnalysis(
+                        df=df, symbol=symbol, ventana=vent, fvgMinPct=fvg_p,
+                        minAdx=adx_v, minRr=rr_v, maxRr=max(3.0, rr_v + 1.0),
+                        usarFiltroHtf=False, usarBreakEven=True,
+                    )
+                    m = res.get("metrics", {})
+                    pnl = float(m.get("netProfit", 0.0) or 0.0)
+                    tr = int(m.get("totalTrades", 0) or 0)
+                    pf = float(m.get("profitFactor", 0.0) or 0.0)
+                    top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, vent, fvg_p, adx_v, rr_v))
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days, "ventana": vent,
+                                "fvgMinPct": fvg_p, "minAdx": adx_v, "minRr": rr_v,
+                                "maxRr": max(3.0, rr_v + 1.0), "usarFiltroHtf": False, "usarBreakEven": True,
+                            },
+                        }
+
+    top_cores.sort(key=lambda x: x[0], reverse=True)
+    for _, vent, fvg_p, adx_v, rr_v in top_cores[:6]:
+        for htf in (False, True):
+            for be in (True, False):
+                if (not htf) and be:
+                    continue
+                tested += 1
+                res = calculateSilverBulletAnalysis(
+                    df=df, symbol=symbol, ventana=vent, fvgMinPct=fvg_p,
+                    minAdx=adx_v, minRr=rr_v, maxRr=max(3.0, rr_v + 1.0),
+                    usarFiltroHtf=htf, usarBreakEven=be,
+                )
+                m = res.get("metrics", {})
+                pnl = float(m.get("netProfit", 0.0) or 0.0)
+                tr = int(m.get("totalTrades", 0) or 0)
+                pf = float(m.get("profitFactor", 0.0) or 0.0)
+                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                    best_item = {
+                        "pnl": pnl, "trades": tr, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": days, "ventana": vent,
+                            "fvgMinPct": fvg_p, "minAdx": adx_v, "minRr": rr_v,
+                            "maxRr": max(3.0, rr_v + 1.0), "usarFiltroHtf": htf, "usarBreakEven": be,
+                        },
+                    }
+    return tested, best_item
+
+
 def calibrate_silverbullet(
     symbol: str,
     days: int = 60,
     idCuenta: Optional[int] = None,
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra SILVER BULLET evaluando todas las temporalidades (5min, 15min) y características:
-    ventana, fvgMinPct, minAdx, minRr, usarFiltroHtf y usarBreakEven.
-    """
-    from backend.services.microSilverBullet import fetchSilverBulletCandlesHistory, calculateSilverBulletAnalysis
-
     t0 = time.time()
     timeframes = ["5min", "15min"]
-    ventanas = ["ALL", "NY_AM", "NY_PM", "NY_OPENING", "LONDON_OPEN"]
-    fvg_pcts = [0.00005, 0.0001, 0.00015]
-    adx_list = [15.0, 20.0, 25.0]
-    rr_list = [1.2, 1.5, 2.0]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
-    for tf in timeframes:
-        df = fetchSilverBulletCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
-        if df is None or df.empty or len(df) < 100:
-            continue
-        top_cores: List[Tuple[float, str, float, float, float]] = []
-        for vent in ventanas:
-            for fvg_p in fvg_pcts:
-                for adx_v in adx_list:
-                    for rr_v in rr_list:
-                        tested += 1
-                        res = calculateSilverBulletAnalysis(
-                            df=df,
-                            symbol=symbol,
-                            ventana=vent,
-                            fvgMinPct=fvg_p,
-                            minAdx=adx_v,
-                            minRr=rr_v,
-                            maxRr=max(3.0, rr_v + 1.0),
-                            usarFiltroHtf=False,
-                            usarBreakEven=True,
-                        )
-                        m = res.get("metrics", {})
-                        pnl = float(m.get("netProfit", 0.0) or 0.0)
-                        tr = int(m.get("totalTrades", 0) or 0)
-                        pf = float(m.get("profitFactor", 0.0) or 0.0)
-                        top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, vent, fvg_p, adx_v, rr_v))
-                        if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                            best_pnl, best_trades, best_pf = pnl, tr, pf
-                            best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                            best_cfg = {
-                                "temporalidad": tf,
-                                "periodo": days,
-                                "ventana": vent,
-                                "fvgMinPct": fvg_p,
-                                "minAdx": adx_v,
-                                "minRr": rr_v,
-                                "maxRr": max(3.0, rr_v + 1.0),
-                                "usarFiltroHtf": False,
-                                "usarBreakEven": True,
-                            }
-        top_cores.sort(key=lambda x: x[0], reverse=True)
-        for _, vent, fvg_p, adx_v, rr_v in top_cores[:6]:
-            for htf in (False, True):
-                for be in (True, False):
-                    if (not htf) and be:
-                        continue
-                    tested += 1
-                    res = calculateSilverBulletAnalysis(
-                        df=df,
-                        symbol=symbol,
-                        ventana=vent,
-                        fvgMinPct=fvg_p,
-                        minAdx=adx_v,
-                        minRr=rr_v,
-                        maxRr=max(3.0, rr_v + 1.0),
-                        usarFiltroHtf=htf,
-                        usarBreakEven=be,
-                    )
-                    m = res.get("metrics", {})
-                    pnl = float(m.get("netProfit", 0.0) or 0.0)
-                    tr = int(m.get("totalTrades", 0) or 0)
-                    pf = float(m.get("profitFactor", 0.0) or 0.0)
-                    if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                        best_pnl, best_trades, best_pf = pnl, tr, pf
-                        best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                        best_cfg = {
-                            "temporalidad": tf,
-                            "periodo": days,
-                            "ventana": vent,
-                            "fvgMinPct": fvg_p,
-                            "minAdx": adx_v,
-                            "minRr": rr_v,
-                            "maxRr": max(3.0, rr_v + 1.0),
-                            "usarFiltroHtf": htf,
-                            "usarBreakEven": be,
-                        }
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_silverbullet_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -789,115 +750,92 @@ def calibrate_silverbullet(
 
 
 # =============================================================================
-# 6. QTREND
+# 6. QTREND (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_qtrend_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = args
+    from backend.services.microQTrend import fetchQTrendCandlesHistory, calculateQTrendAnalysis
+
+    df = fetchQTrendCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
+    if df is None or df.empty or len(df) < 100:
+        return 0, None
+
+    st_periods = [8, 10, 14]
+    st_mults = [2.0, 3.0, 3.5]
+    ema_pairs = [(7, 21), (11, 26), (11, 30), (14, 30)]
+    rr_list = [1.2, 1.5, 2.0, 2.5]
+    tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+    top_cores: List[Tuple[float, int, float, int, int, float]] = []
+
+    for st_p in st_periods:
+        for st_m in st_mults:
+            for q_f, q_s in ema_pairs:
+                for rr_v in rr_list:
+                    tested += 1
+                    res = calculateQTrendAnalysis(
+                        df=df, symbol=symbol, supertrendPeriod=st_p, supertrendMultiplier=st_m,
+                        qtrendFast=q_f, qtrendSlow=q_s, minRr=rr_v, maxCrossAge=3,
+                        usarFiltroAtr=True, usarBreakEven=True,
+                    )
+                    m = res.get("metrics", {})
+                    pnl = float(m.get("netProfit", 0.0) or 0.0)
+                    tr = int(m.get("totalTrades", 0) or 0)
+                    pf = float(m.get("profitFactor", 0.0) or 0.0)
+                    top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, st_p, st_m, q_f, q_s, rr_v))
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days,
+                                "supertrendPeriod": st_p, "supertrendMultiplier": st_m,
+                                "qtrendFast": q_f, "qtrendSlow": q_s, "minRr": rr_v,
+                                "maxCrossAge": 3, "usarFiltroAtr": True, "usarBreakEven": True,
+                            },
+                        }
+
+    top_cores.sort(key=lambda x: x[0], reverse=True)
+    for _, st_p, st_m, q_f, q_s, rr_v in top_cores[:5]:
+        for f_atr in (True, False):
+            for be in (True, False):
+                if f_atr and be:
+                    continue
+                tested += 1
+                res = calculateQTrendAnalysis(
+                    df=df, symbol=symbol, supertrendPeriod=st_p, supertrendMultiplier=st_m,
+                    qtrendFast=q_f, qtrendSlow=q_s, minRr=rr_v, maxCrossAge=3,
+                    usarFiltroAtr=f_atr, usarBreakEven=be,
+                )
+                m = res.get("metrics", {})
+                pnl = float(m.get("netProfit", 0.0) or 0.0)
+                tr = int(m.get("totalTrades", 0) or 0)
+                pf = float(m.get("profitFactor", 0.0) or 0.0)
+                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                    best_item = {
+                        "pnl": pnl, "trades": tr, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": days,
+                            "supertrendPeriod": st_p, "supertrendMultiplier": st_m,
+                            "qtrendFast": q_f, "qtrendSlow": q_s, "minRr": rr_v,
+                            "maxCrossAge": 3, "usarFiltroAtr": f_atr, "usarBreakEven": be,
+                        },
+                    }
+    return tested, best_item
+
+
 def calibrate_qtrend(
     symbol: str,
     days: int = 60,
     idCuenta: Optional[int] = None,
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra QTREND evaluando todas las temporalidades (5min, 15min, 30min, 1h) y características:
-    supertrendPeriod, supertrendMultiplier, qtrendFast/qtrendSlow, minRr, usarFiltroAtr y usarBreakEven.
-    """
-    from backend.services.microQTrend import fetchQTrendCandlesHistory, calculateQTrendAnalysis
-
     t0 = time.time()
     timeframes = ["5min", "15min", "30min", "1h"]
-    st_periods = [8, 10, 14]
-    st_mults = [2.0, 3.0, 3.5]
-    ema_pairs = [(7, 21), (11, 26), (11, 30), (14, 30)]
-    rr_list = [1.2, 1.5, 2.0, 2.5]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
-    for tf in timeframes:
-        df = fetchQTrendCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
-        if df is None or df.empty or len(df) < 100:
-            continue
-        top_cores: List[Tuple[float, int, float, int, int, float]] = []
-        for st_p in st_periods:
-            for st_m in st_mults:
-                for q_f, q_s in ema_pairs:
-                    for rr_v in rr_list:
-                        tested += 1
-                        res = calculateQTrendAnalysis(
-                            df=df,
-                            symbol=symbol,
-                            supertrendPeriod=st_p,
-                            supertrendMultiplier=st_m,
-                            qtrendFast=q_f,
-                            qtrendSlow=q_s,
-                            minRr=rr_v,
-                            maxCrossAge=3,
-                            usarFiltroAtr=True,
-                            usarBreakEven=True,
-                        )
-                        m = res.get("metrics", {})
-                        pnl = float(m.get("netProfit", 0.0) or 0.0)
-                        tr = int(m.get("totalTrades", 0) or 0)
-                        pf = float(m.get("profitFactor", 0.0) or 0.0)
-                        top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, st_p, st_m, q_f, q_s, rr_v))
-                        if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                            best_pnl, best_trades, best_pf = pnl, tr, pf
-                            best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                            best_cfg = {
-                                "temporalidad": tf,
-                                "periodo": days,
-                                "supertrendPeriod": st_p,
-                                "supertrendMultiplier": st_m,
-                                "qtrendFast": q_f,
-                                "qtrendSlow": q_s,
-                                "minRr": rr_v,
-                                "maxCrossAge": 3,
-                                "usarFiltroAtr": True,
-                                "usarBreakEven": True,
-                            }
-
-        top_cores.sort(key=lambda x: x[0], reverse=True)
-        for _, st_p, st_m, q_f, q_s, rr_v in top_cores[:5]:
-            for f_atr in (True, False):
-                for be in (True, False):
-                    if f_atr and be:
-                        continue
-                    tested += 1
-                    res = calculateQTrendAnalysis(
-                        df=df,
-                        symbol=symbol,
-                        supertrendPeriod=st_p,
-                        supertrendMultiplier=st_m,
-                        qtrendFast=q_f,
-                        qtrendSlow=q_s,
-                        minRr=rr_v,
-                        maxCrossAge=3,
-                        usarFiltroAtr=f_atr,
-                        usarBreakEven=be,
-                    )
-                    m = res.get("metrics", {})
-                    pnl = float(m.get("netProfit", 0.0) or 0.0)
-                    tr = int(m.get("totalTrades", 0) or 0)
-                    pf = float(m.get("profitFactor", 0.0) or 0.0)
-                    if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                        best_pnl, best_trades, best_pf = pnl, tr, pf
-                        best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                        best_cfg = {
-                            "temporalidad": tf,
-                            "periodo": days,
-                            "supertrendPeriod": st_p,
-                            "supertrendMultiplier": st_m,
-                            "qtrendFast": q_f,
-                            "qtrendSlow": q_s,
-                            "minRr": rr_v,
-                            "maxCrossAge": 3,
-                            "usarFiltroAtr": f_atr,
-                            "usarBreakEven": be,
-                        }
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_qtrend_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -921,123 +859,96 @@ def calibrate_qtrend(
 
 
 # =============================================================================
-# 7. ICHIMOKU
+# 7. ICHIMOKU (Worker por temporalidad + Orquestador paralelo)
 # =============================================================================
+def _worker_ichimoku_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = args
+    from backend.services.microIchimoku import fetchIchimokuCandlesHistory, calculateIchimokuAnalysis
+
+    df = fetchIchimokuCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
+    if df is None or df.empty or len(df) < 120:
+        return 0, None
+
+    tenkan_list = [7, 9, 12]
+    kijun_list = [22, 26, 30]
+    senkou_list = [44, 52, 60]
+    rr_list = [1.2, 1.5, 1.8, 2.0, 2.5]
+    tested = 0
+    best_item: Optional[Dict[str, Any]] = None
+    top_cores: List[Tuple[float, int, int, int, float]] = []
+
+    for t_p in tenkan_list:
+        for k_p in kijun_list:
+            for s_p in senkou_list:
+                for rr_v in rr_list:
+                    tested += 1
+                    res = calculateIchimokuAnalysis(
+                        df=df, symbol=symbol, timeframe=tf, tenkanPeriod=t_p, kijunPeriod=k_p,
+                        senkouPeriod=s_p, displacement=26, minRr=rr_v,
+                        usarFiltroHtf=True, usarFiltroBb=False, usarBreakEven=True, usarTSL=False,
+                    )
+                    m = res.get("metrics", {})
+                    pnl = float(m.get("netProfit", 0.0) or 0.0)
+                    tr = int(m.get("totalTrades", 0) or 0)
+                    pf = float(m.get("profitFactor", 0.0) or 0.0)
+                    top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, t_p, k_p, s_p, rr_v))
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days,
+                                "tenkanPeriod": t_p, "kijunPeriod": k_p, "senkouPeriod": s_p,
+                                "displacement": 26, "minRr": rr_v,
+                                "usarFiltroHtf": True, "usarFiltroBb": False,
+                                "usarBreakEven": True, "usarTSL": False,
+                            },
+                        }
+
+    top_cores.sort(key=lambda x: x[0], reverse=True)
+    for _, t_p, k_p, s_p, rr_v in top_cores[:4]:
+        for htf in (True, False):
+            for bb in (False, True):
+                for be in (True, False):
+                    for tsl in (False, True):
+                        if htf and (not bb) and be and (not tsl):
+                            continue
+                        tested += 1
+                        res = calculateIchimokuAnalysis(
+                            df=df, symbol=symbol, timeframe=tf, tenkanPeriod=t_p, kijunPeriod=k_p,
+                            senkouPeriod=s_p, displacement=26, minRr=rr_v,
+                            usarFiltroHtf=htf, usarFiltroBb=bb, usarBreakEven=be, usarTSL=tsl,
+                        )
+                        m = res.get("metrics", {})
+                        pnl = float(m.get("netProfit", 0.0) or 0.0)
+                        tr = int(m.get("totalTrades", 0) or 0)
+                        pf = float(m.get("profitFactor", 0.0) or 0.0)
+                        if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                            best_item = {
+                                "pnl": pnl, "trades": tr, "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf, "periodo": days,
+                                    "tenkanPeriod": t_p, "kijunPeriod": k_p, "senkouPeriod": s_p,
+                                    "displacement": 26, "minRr": rr_v,
+                                    "usarFiltroHtf": htf, "usarFiltroBb": bb,
+                                    "usarBreakEven": be, "usarTSL": tsl,
+                                },
+                            }
+    return tested, best_item
+
+
 def calibrate_ichimoku(
     symbol: str,
     days: int = 60,
     idCuenta: Optional[int] = None,
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
-    """
-    Calibra ICHIMOKU evaluando todas las temporalidades (5min, 15min, 30min, 1h, 4h) y características:
-    tenkanPeriod, kijunPeriod, senkouPeriod, minRr, usarFiltroHtf, usarFiltroBb, usarBreakEven y usarTSL.
-    """
-    from backend.services.microIchimoku import fetchIchimokuCandlesHistory, calculateIchimokuAnalysis
-
     t0 = time.time()
     timeframes = ["5min", "15min", "30min", "1h", "4h"]
-    tenkan_list = [7, 9, 12]
-    kijun_list = [22, 26, 30]
-    senkou_list = [44, 52, 60]
-    rr_list = [1.2, 1.5, 1.8, 2.0, 2.5]
-
-    best_pnl: Optional[float] = None
-    best_trades = 0
-    best_pf = 0.0
-    best_cfg: Optional[Dict[str, Any]] = None
-    best_metrics: Dict[str, Any] = {}
-    tested = 0
-
-    for tf in timeframes:
-        df = fetchIchimokuCandlesHistory(symbol, timeframe=tf, days=days, limit=3500)
-        if df is None or df.empty or len(df) < 120:
-            continue
-        top_cores: List[Tuple[float, int, int, int, float]] = []
-        for t_p in tenkan_list:
-            for k_p in kijun_list:
-                for s_p in senkou_list:
-                    for rr_v in rr_list:
-                        tested += 1
-                        res = calculateIchimokuAnalysis(
-                            df=df,
-                            symbol=symbol,
-                            timeframe=tf,
-                            tenkanPeriod=t_p,
-                            kijunPeriod=k_p,
-                            senkouPeriod=s_p,
-                            displacement=26,
-                            minRr=rr_v,
-                            usarFiltroHtf=True,
-                            usarFiltroBb=False,
-                            usarBreakEven=True,
-                            usarTSL=False,
-                        )
-                        m = res.get("metrics", {})
-                        pnl = float(m.get("netProfit", 0.0) or 0.0)
-                        tr = int(m.get("totalTrades", 0) or 0)
-                        pf = float(m.get("profitFactor", 0.0) or 0.0)
-                        top_cores.append((pnl if tr >= MIN_TRADES_QUALITY else pnl - 1e6, t_p, k_p, s_p, rr_v))
-                        if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                            best_pnl, best_trades, best_pf = pnl, tr, pf
-                            best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                            best_cfg = {
-                                "temporalidad": tf,
-                                "periodo": days,
-                                "tenkanPeriod": t_p,
-                                "kijunPeriod": k_p,
-                                "senkouPeriod": s_p,
-                                "displacement": 26,
-                                "minRr": rr_v,
-                                "usarFiltroHtf": True,
-                                "usarFiltroBb": False,
-                                "usarBreakEven": True,
-                                "usarTSL": False,
-                            }
-
-        top_cores.sort(key=lambda x: x[0], reverse=True)
-        for _, t_p, k_p, s_p, rr_v in top_cores[:4]:
-            for htf in (True, False):
-                for bb in (False, True):
-                    for be in (True, False):
-                        for tsl in (False, True):
-                            if htf and (not bb) and be and (not tsl):
-                                continue
-                            tested += 1
-                            res = calculateIchimokuAnalysis(
-                                df=df,
-                                symbol=symbol,
-                                timeframe=tf,
-                                tenkanPeriod=t_p,
-                                kijunPeriod=k_p,
-                                senkouPeriod=s_p,
-                                displacement=26,
-                                minRr=rr_v,
-                                usarFiltroHtf=htf,
-                                usarFiltroBb=bb,
-                                usarBreakEven=be,
-                                usarTSL=tsl,
-                            )
-                            m = res.get("metrics", {})
-                            pnl = float(m.get("netProfit", 0.0) or 0.0)
-                            tr = int(m.get("totalTrades", 0) or 0)
-                            pf = float(m.get("profitFactor", 0.0) or 0.0)
-                            if _is_better_candidate(pnl, tr, pf, best_pnl, best_trades, best_pf):
-                                best_pnl, best_trades, best_pf = pnl, tr, pf
-                                best_metrics = _extract_metrics_summary(m, initial_capital=capital)
-                                best_cfg = {
-                                    "temporalidad": tf,
-                                    "periodo": days,
-                                    "tenkanPeriod": t_p,
-                                    "kijunPeriod": k_p,
-                                    "senkouPeriod": s_p,
-                                    "displacement": 26,
-                                    "minRr": rr_v,
-                                    "usarFiltroHtf": htf,
-                                    "usarFiltroBb": bb,
-                                    "usarBreakEven": be,
-                                    "usarTSL": tsl,
-                                }
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_ichimoku_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
 
     if not best_cfg:
         return {
@@ -1082,13 +993,9 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
 def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
     """
     Proceso sabatino unificado: recorre todas las emisoras/pares de una estrategia
-    y las calibra con exactamente la misma función `calibrate_strategy(...)` que
-    usa el botón independiente de Sección 2.
-    - Actualiza `symbolstrategyconfig` con el óptimo global por emisora.
-    - Actualiza cada configuración en `user_*` que NO tenga posiciones abiertas (`status='OPEN'`).
+    y las calibra con exactamente la misma función paralela `calibrate_strategy(...)`
+    que usa el botón independiente de Sección 2.
     """
-    import json
-
     s_raw = (strategy_key or "").strip().upper().replace("MICRO", "").replace(" ", "").replace("_", "")
     alias_map = {
         "RATIO": "RATIO", "RATIOS": "RATIO",
@@ -1112,7 +1019,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
                 FROM user_ratios
                 WHERE (borrado = 0 OR borrado IS NULL)
             """)).mappings().all()
-            unique_pairs = {}
+            unique_pairs: Dict[Tuple[str, str], List[Any]] = {}
             for r in rows:
                 key = (r["numerador"], r["denominador"])
                 unique_pairs.setdefault(key, []).append(r)
@@ -1135,15 +1042,12 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
                     db.execute(text("""
                         UPDATE user_ratios
                         SET Temporalidad = :tf, tipoEntrada = :te, tipoCierre = :tc,
-                            cierreDivergencia = :cd, umbralDiferencia = :ud,
-                            salirBreakeven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                            cierreDivergencia = :cd, umbralDiferencia = :ud, fechaRecomendacion = NOW()
                         WHERE id = :rid
                     """), {
                         "tf": best["temporalidad"], "te": best["tipoEntrada"], "tc": best["tipoCierre"],
                         "cd": 1 if best["tipoCierre"] == "Reactivo" else 0,
                         "ud": float(best.get("umbralDiferencia", 0.20)),
-                        "be": 1 if best.get("salirBreakeven") else 0,
-                        "tsl": 1 if best.get("usarTSL") else 0,
                         "rid": r["id"],
                     })
                     updated_rows += 1
@@ -1175,7 +1079,6 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
             best = res["bestParams"]
             m = res.get("metrics") or {}
 
-            # Persistir óptimo en symbolstrategyconfig
             try:
                 rec_lbl = "RECOMENDADA" if (m.get("totalTrades", 0) >= MIN_TRADES_QUALITY and m.get("netProfit", 0) > 0) else "NEUTRAL"
                 pj = json.dumps({**best, **m, "recommendation": rec_lbl})
@@ -1189,7 +1092,6 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
             except Exception as eSsc:
                 logger.warning(f"[SaturdayCalib] Error guardando symbolstrategyconfig {strat}/{sym}: {eSsc}")
 
-            # Actualizar cada cuenta que NO tenga trades abiertos en esa emisora/estrategia
             clean = sym.replace("/", "").replace("_", "").upper()
             for r in recs:
                 open_cnt = db.execute(text("""

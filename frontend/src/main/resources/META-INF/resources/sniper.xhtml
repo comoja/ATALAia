@@ -172,7 +172,8 @@
                                 <p:dataTable id="userSniperTable" value="#{dashboardBean.userSniperList}" var="us"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSniper}"
                                     rowKey="#{us.id}" emptyMessage="No hay pares SNIPER registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not us.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSniperRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserSniperSelected();" />
 
@@ -284,13 +285,15 @@
                                                     update=":aetherForm" />
                                             </p:inputSwitch>
                                         </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('SNIPER')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SNIPER')};">#{dashboardBean.getSec2Return('SNIPER')}</span>
+                                        <div class="atalaia-sec2-kpi-stack">
+                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('SNIPER')};">#{dashboardBean.getSec2WinRate('SNIPER')}</span>
+                                            </div>
+                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SNIPER')};">#{dashboardBean.getSec2Return('SNIPER')}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div
@@ -500,11 +503,11 @@
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoSniper}"
-                                            disabled="#{dashboardBean.sniperEditBlocked}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('SNIPER')}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="handleUserSniperSelected();" styleClass="calib-btn-calib"
                                             style="background: #ca8a04; border-color: #b47b2b; color: #fff;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros SNIPER para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('SNIPER') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros SNIPER para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton id="btnBorrarSniper" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarSniper}"

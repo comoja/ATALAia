@@ -3573,6 +3573,14 @@ public class DashboardBean implements Serializable {
         public Double getTotalWeekMargin() { return totalWeekMargin != null ? totalWeekMargin : 0.0; }
         public void setTotalWeekMargin(Double totalWeekMargin) { this.totalWeekMargin = totalWeekMargin; }
 
+        private Boolean compatible = true;
+        private String incompatibleReason = "";
+        public Boolean getCompatible() { return compatible != null ? compatible : true; }
+        public boolean isCompatible() { return compatible == null || compatible; }
+        public void setCompatible(Boolean compatible) { this.compatible = compatible; }
+        public String getIncompatibleReason() { return incompatibleReason != null ? incompatibleReason : ""; }
+        public void setIncompatibleReason(String incompatibleReason) { this.incompatibleReason = incompatibleReason; }
+
         public boolean isHasWeeklyActivity() {
             return getOpenTrades() > 0 || getClosedTrades() > 0 || getTotalWeekMargin() > 0.0;
         }
@@ -5612,6 +5620,7 @@ public class DashboardBean implements Serializable {
                 this.ratioExistsInDb = true;
                 loadUserRatiosList();
                 fetchUserRatioDetails();
+                analyzePair();
                 String operarDesc = Boolean.TRUE.equals(operar) ? "Activado (SI)" : "Desactivado (NO)";
                 javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                         new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
@@ -5941,6 +5950,8 @@ public class DashboardBean implements Serializable {
                         if (item.has("fixedMaxB") && !item.get("fixedMaxB").isNull()) dto.setFixedMaxB(item.get("fixedMaxB").asDouble());
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
                         if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
+                        if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
+                        if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
                         if (item.has("closedTrades") && !item.get("closedTrades").isNull()) dto.setClosedTrades(item.get("closedTrades").asInt());
@@ -8602,6 +8613,8 @@ public class DashboardBean implements Serializable {
                         dto.setCreatedAt(item.path("createdAt").asText(""));
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
                         if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
+                        if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
+                        if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
                         if (item.has("closedTrades") && !item.get("closedTrades").isNull()) dto.setClosedTrades(item.get("closedTrades").asInt());
@@ -9143,7 +9156,6 @@ public class DashboardBean implements Serializable {
             String startParam = (this.cartRealTradesStartDate != null) ? ("&startDate=" + sdf.format(this.cartRealTradesStartDate)) : "";
             String endParam = (this.cartRealTradesEndDate != null) ? ("&endDate=" + sdf.format(this.cartRealTradesEndDate)) : "";
             String accParam = (this.selectedAccountId != null) ? ("&idCuenta=" + this.selectedAccountId) : "";
-
             String url = String.format("%s/api/v1/trades/movimientos/%s?pairB=%s&strategy=%s%s%s%s",
                     backendUrl, encSym, encSym, encStrat, accParam, startParam, endParam);
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
@@ -9701,6 +9713,8 @@ public class DashboardBean implements Serializable {
                         dto.setFechaRecomendacion(item.path("fechaRecomendacion").asText(null));
                         dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
+                        dto.setCompatible(item.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(item.path("closedTrades").asInt(0));
@@ -11663,6 +11677,8 @@ public class DashboardBean implements Serializable {
                         dto.setFechaRecomendacion(item.path("fechaRecomendacion").asText(null));
                         dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
+                        dto.setCompatible(item.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(item.path("closedTrades").asInt(0));
@@ -12661,6 +12677,8 @@ public class DashboardBean implements Serializable {
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
+                        dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
@@ -13354,6 +13372,8 @@ public class DashboardBean implements Serializable {
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
+                        dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
@@ -14047,6 +14067,8 @@ public class DashboardBean implements Serializable {
                         dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
+                        dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
@@ -14686,17 +14708,31 @@ public class DashboardBean implements Serializable {
         return String.format(java.util.Locale.US, "%.1f%%", m.getWinRate());
     }
 
+    public String getSec2WinRateColor(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
+            return "#475569";
+        }
+        return m.getWinRate() >= 50.0 ? "#059669" : "#dc2626";
+    }
+
+    private double computeSec2ReturnPct(SignalBacktestMetricsDto m) {
+        double ret = m.getTotalReturnPct() != null ? m.getTotalReturnPct() : 0.0;
+        if (Math.abs(ret) > 0.001) {
+            return ret;
+        }
+        double pnl = m.getNetProfit() != null ? m.getNetProfit() : 0.0;
+        double cap = (m.getInitialCapital() != null && m.getInitialCapital() > 0.0) ? m.getInitialCapital() : 1000.0;
+        return (pnl / cap) * 100.0;
+    }
+
     public String getSec2Return(String strategy) {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
             return "—";
         }
-        double ret = m.getTotalReturnPct() != null ? m.getTotalReturnPct() : 0.0;
-        double pnl = m.getNetProfit() != null ? m.getNetProfit() : 0.0;
-        if (Math.abs(ret) > 0.001) {
-            return String.format(java.util.Locale.US, "%s%.1f%%", ret > 0 ? "+" : "", ret);
-        }
-        return String.format(java.util.Locale.US, "%s$%,.0f", pnl >= 0 ? "+" : "-", Math.abs(pnl));
+        double ret = computeSec2ReturnPct(m);
+        return String.format(java.util.Locale.US, "%s%.1f%%", ret > 0 ? "+" : "", ret);
     }
 
     public String getSec2ReturnColor(String strategy) {
@@ -14704,9 +14740,7 @@ public class DashboardBean implements Serializable {
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
             return "#475569";
         }
-        double val = (m.getTotalReturnPct() != null && Math.abs(m.getTotalReturnPct()) > 0.001)
-                ? m.getTotalReturnPct()
-                : (m.getNetProfit() != null ? m.getNetProfit() : 0.0);
+        double val = computeSec2ReturnPct(m);
         if (val > 0) return "#059669";
         if (val < 0) return "#dc2626";
         return "#475569";
@@ -14805,6 +14839,45 @@ public class DashboardBean implements Serializable {
     // =========================================================================
     // --- CALIBRACIÓN AUTOMÁTICA UNIFICADA (BOTÓN SECCIÓN 2 — 7 ESTRATEGIAS) ---
     // =========================================================================
+    public boolean isCalibrateDisabled(String strategy) {
+        if (isReadOnly()) return true;
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        switch (s) {
+            case "RATIO":
+            case "RATIOS":
+                return isRatioEditBlocked() || Boolean.TRUE.equals(this.hasActiveTradesInDb);
+            case "RIDER":
+            case "CART":
+                return isCartEditBlocked() || Boolean.TRUE.equals(this.cartHasActiveTradesInDb);
+            case "SNIPER":
+                if (isSniperEditBlocked()) return true;
+                return hasOpenTradeInList(this.userSniperList, this.selectedSniperPair);
+            case "BREAKOUT":
+                return hasOpenTradeInList(this.userBreakoutList, this.selectedBreakoutPair);
+            case "SILVERBULLET":
+                return hasOpenTradeInList(this.userSilverBulletList, this.selectedSilverBulletPair);
+            case "QTREND":
+                return hasOpenTradeInList(this.userQTrendList, this.selectedQTrendPair);
+            case "ICHIMOKU":
+                return hasOpenTradeInList(this.userIchimokuList, this.selectedIchimokuPair);
+            default:
+                return false;
+        }
+    }
+
+    private boolean hasOpenTradeInList(java.util.List<UserRatioDto> list, String pair) {
+        if (list == null || pair == null || pair.trim().isEmpty()) return false;
+        String target = pair.trim().toUpperCase();
+        for (UserRatioDto dto : list) {
+            if (dto != null && dto.getNumerador() != null && target.equals(dto.getNumerador().trim().toUpperCase())) {
+                if (Boolean.TRUE.equals(dto.getHasOpenTrades())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public void calibrarAutoRatio() { calibrarAutoStrategy("RATIO"); }
     public void calibrarAutoCart() { calibrarAutoStrategy("RIDER"); }
     public void calibrarAutoSniper() { calibrarAutoStrategy("SNIPER"); }

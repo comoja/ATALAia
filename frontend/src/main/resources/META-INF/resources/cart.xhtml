@@ -160,7 +160,8 @@
                                 <p:dataTable id="userCartTable" value="#{dashboardBean.userCartList}" var="uc"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserCart}"
                                     rowKey="#{uc.id}" emptyMessage="No hay pares RIDER registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not uc.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onCartRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserCartSelected();" />
                                     <p:column headerText="ID" styleClass="atalaia-col-id">
@@ -271,13 +272,15 @@
                                                 oncomplete="renderCartChart();" />
                                         </p:inputSwitch>
                                     </h:panelGroup>
-                                    <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                        <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                        <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('RIDER')}</span>
-                                    </div>
-                                    <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                        <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                        <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">#{dashboardBean.getSec2Return('RIDER')}</span>
+                                    <div class="atalaia-sec2-kpi-stack">
+                                        <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RIDER')};">#{dashboardBean.getSec2WinRate('RIDER')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">#{dashboardBean.getSec2Return('RIDER')}</span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -524,11 +527,12 @@
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoCart}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('RIDER')}"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
                                             styleClass="calib-btn-calib"
                                             style="background: #14b8a6; border-color: #0d9488; color: #fff;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros RIDER para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('RIDER') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros RIDER para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton id="btnBorrarCart" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarCart}" process="@form"

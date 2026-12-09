@@ -139,7 +139,8 @@
                                 <p:dataTable id="userSilverBulletTable" value="#{dashboardBean.userSilverBulletList}" var="usb"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSilverBullet}"
                                     rowKey="#{usb.id}" emptyMessage="No hay emisoras registradas en SILVER BULLET"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not usb.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSilverBulletRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserSilverBulletSelected();" />
@@ -234,13 +235,15 @@
                                                     update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('SILVERBULLET')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SILVERBULLET')};">#{dashboardBean.getSec2Return('SILVERBULLET')}</span>
+                                        <div class="atalaia-sec2-kpi-stack">
+                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('SILVERBULLET')};">#{dashboardBean.getSec2WinRate('SILVERBULLET')}</span>
+                                            </div>
+                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SILVERBULLET')};">#{dashboardBean.getSec2Return('SILVERBULLET')}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -365,17 +368,17 @@
                                             actionListener="#{dashboardBean.guardarSilverBullet}"
                                             disabled="#{dashboardBean.readOnly}"
                                             process="@this :aetherForm:silverBulletTabView:silverBulletLeftAccordion:tabCalibSilverBullet"
-                                            update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderSilverBulletChart();"
                                             style="flex: 1; background: #334155; border-color: #1e293b; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoSilverBullet}"
-                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderSilverBulletChart();"
                                             style="background: #64748b; border-color: #475569; color: #fff; font-weight: 700; font-size: 0.85rem;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros SILVER BULLET para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('SILVERBULLET') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros SILVER BULLET para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarSilverBullet}"

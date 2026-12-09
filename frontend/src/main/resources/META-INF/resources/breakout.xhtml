@@ -156,7 +156,8 @@
                                 <p:dataTable id="userBreakoutTable" value="#{dashboardBean.userBreakoutList}" var="ub"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserBreakout}"
                                     rowKey="#{ub.id}" emptyMessage="No hay emisoras registradas en BREAKOUT"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not ub.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onBreakoutRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserBreakoutSelected();" />
@@ -266,13 +267,15 @@
                                                     update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('BREAKOUT')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('BREAKOUT')};">#{dashboardBean.getSec2Return('BREAKOUT')}</span>
+                                        <div class="atalaia-sec2-kpi-stack">
+                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('BREAKOUT')};">#{dashboardBean.getSec2WinRate('BREAKOUT')}</span>
+                                            </div>
+                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('BREAKOUT')};">#{dashboardBean.getSec2Return('BREAKOUT')}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -422,17 +425,17 @@
                                             actionListener="#{dashboardBean.guardarBreakout}"
                                             disabled="#{dashboardBean.readOnly}"
                                             process="@this :aetherForm:breakoutTabView:breakoutLeftAccordion:tabCalibBreakout"
-                                            update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderBreakoutChart();"
                                             style="flex: 1; background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoBreakout}"
-                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('BREAKOUT')}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderBreakoutChart();" styleClass="ui-button-warning"
                                             style="background: #f97316; border-color: #f97316; font-weight: 700; font-size: 0.85rem;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros BREAKOUT para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('BREAKOUT') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros BREAKOUT para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarBreakout}"

@@ -119,6 +119,144 @@ _forex_session_cache: Dict[str, Tuple[float, str]] = {}
 _forex_price_cache: Dict[int, Tuple[float, float]] = {}
 _forex_market_id_cache: Dict[str, Tuple[float, Optional[int]]] = {}
 _account_broker_cache: Dict[int, Tuple[float, Optional[Dict[str, Any]]]] = {}
+_compat_meta_cache: Tuple[float, Dict[str, Any]] = (0.0, {})
+
+
+def _load_compatibility_metadata(db: Session) -> Dict[str, Any]:
+    """Carga y cachea (60s) metadata de symbols, symbolstrategyconfig y brokercuenta para validar compatibilidad."""
+    global _compat_meta_cache
+    now = time.time()
+    if _compat_meta_cache[1] and (now - _compat_meta_cache[0] < 60.0):
+        return _compat_meta_cache[1]
+
+    sym_meta: Dict[str, Dict[str, Any]] = {}
+    try:
+        rows = db.execute(text("SELECT symbol, tipo, activoRatio, idForex, Excent FROM symbols")).fetchall()
+        for r in rows:
+            sym = str(r[0] or "").strip()
+            if not sym:
+                continue
+            info = {
+                "symbol": sym,
+                "tipo": str(r[1] or "").upper().strip(),
+                "activoRatio": int(r[2] or 0),
+                "idForex": int(r[3]) if (r[3] is not None and int(r[3]) > 0) else 0,
+                "excent": str(r[4] or "").strip(),
+            }
+            sym_meta[sym.upper()] = info
+            sym_meta[sym.replace("/", "").replace("_", "").upper()] = info
+    except Exception:
+        pass
+
+    ssc_map: Dict[Tuple[str, str], int] = {}
+    try:
+        rows = db.execute(text("SELECT strategy, symbol, enabled FROM symbolstrategyconfig")).fetchall()
+        for r in rows:
+            st = str(r[0] or "").strip().upper()
+            sy = str(r[1] or "").replace("/", "").replace("_", "").upper().strip()
+            ssc_map[(st, sy)] = int(r[2] or 0)
+    except Exception:
+        pass
+
+    acc_broker: Dict[int, Tuple[int, str]] = {}
+    try:
+        rows = db.execute(text("""
+            SELECT bc.idCuenta, bc.idBroker, b.nombre
+            FROM brokercuenta bc
+            JOIN broker b ON bc.idBroker = b.idBroker
+            WHERE bc.activo = 1
+        """)).fetchall()
+        for r in rows:
+            acc_broker[int(r[0])] = (int(r[1] or 0), str(r[2] or "").strip())
+    except Exception:
+        pass
+
+    data = {"sym_meta": sym_meta, "ssc_map": ssc_map, "acc_broker": acc_broker}
+    _compat_meta_cache = (now, data)
+    return data
+
+
+def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Evalúa la compatibilidad de cada fila de Sección 1 con la estrategia y con el bróker de su cuenta,
+    inyectando `compatible` (bool) e `incompatibleReason` (str).
+    """
+    if not items:
+        return items
+
+    from backend.services.microBreakoutOptimizer import isEligibleForBreakoutUniverse
+
+    meta = _load_compatibility_metadata(db)
+    sym_meta = meta["sym_meta"]
+    ssc_map = meta["ssc_map"]
+    acc_broker = meta["acc_broker"]
+    s = (strategy or "").strip().upper()
+
+    def _get_sym(sym: str) -> Optional[Dict[str, Any]]:
+        if not sym:
+            return None
+        u = sym.strip().upper()
+        return sym_meta.get(u) or sym_meta.get(u.replace("/", "").replace("_", ""))
+
+    def _check_broker(sym: str, idCuenta: Optional[int]) -> Optional[str]:
+        info = _get_sym(sym)
+        if not info:
+            return f"{sym} no existe en el catálogo de símbolos"
+        if idCuenta and int(idCuenta) in acc_broker:
+            bid, bname = acc_broker[int(idCuenta)]
+            if bid == 2 and info["idForex"] <= 0:
+                return f"{sym} no tiene MarketId en {bname}"
+            if bid == 4 and not info["excent"]:
+                return f"{sym} no está disponible en {bname}"
+        return None
+
+    for item in items:
+        idc = item.get("idCuenta")
+        reason = ""
+        if s == "RATIO":
+            pA = str(item.get("numerador") or "").strip()
+            pB = str(item.get("denominador") or "").strip()
+            errA = _check_broker(pA, idc)
+            errB = _check_broker(pB, idc)
+            if errA:
+                reason = errA
+            elif errB:
+                reason = errB
+            else:
+                mA = _get_sym(pA) or {}
+                mB = _get_sym(pB) or {}
+                tA = mA.get("tipo", "")
+                tB = mB.get("tipo", "")
+                forex_types = {"MONEDA", "EXOTIC", "METALES"}
+                same_regime = (
+                    (tA == "CRYPTO" and tB == "CRYPTO")
+                    or (tA in forex_types and tB in forex_types)
+                    or (tA == "ACCION" and tB == "ACCION")
+                    or (tA == "INDICE" and tB == "INDICE")
+                )
+                if not same_regime:
+                    reason = f"Régimen/horario incompatible ({pA}: {tA} vs {pB}: {tB})"
+        else:
+            sym = str(item.get("symbol") or item.get("numerador") or "").strip()
+            clean = sym.replace("/", "").replace("_", "").upper()
+            err_b = _check_broker(sym, idc)
+            if err_b:
+                reason = err_b
+            elif s == "SNIPER":
+                en = ssc_map.get(("SNIPER", clean))
+                if en is None or en == 0:
+                    reason = f"{sym} no cuenta con modelo ML habilitado para SNIPER"
+            elif s in ("BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU"):
+                if not isEligibleForBreakoutUniverse(sym):
+                    reason = f"{sym} está fuera del universo líquido compatible con {s}"
+            elif s in ("RIDER", "CART"):
+                # RIDER es compatible con cualquier activo operable en el bróker y presente en symbols
+                pass
+
+        item["compatible"] = (reason == "")
+        item["incompatibleReason"] = reason
+
+    return items
 
 # Caché en memoria (TTL corto) para backtests/análisis pesados de CART, SNIPER y BREAKOUT
 # Evita recalcular 90-180 días de velas en cada p:poll de 10s; en cache hit solo inyecta tick vivo y trades activos.
@@ -2348,7 +2486,7 @@ def getUserRatios(idUsuario: int, idCuenta: Optional[int] = None, db: Session = 
             "estimatedCrossPnl": estimated_cross_pnl,
             "crossProgressPct": cross_progress_pct
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "RATIO", results)
 
 
 @router.post("/user-ratios/disable-user-accounts/{idUsuario}")
@@ -8235,7 +8373,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             "winningTrades": win_cnt,
             "winRate": win_rate
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "RIDER", results)
 
 
 @router.post("/user-cart/guardar")
@@ -9107,7 +9245,7 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "winningTrades": win_cnt,
             "winRate": win_rate
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "SNIPER", results)
 
 
 @router.post("/user-sniper/guardar")
@@ -11092,7 +11230,7 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "winningTrades": win_cnt,
             "winRate": win_rate
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "BREAKOUT", results)
 
 
 @router.post("/user-breakout/guardar")
@@ -11911,7 +12049,7 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
             "plaPct": pnl_pct,
             "totalWeekMargin": total_week_margin
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "SILVERBULLET", results)
 
 
 @router.post("/user-silverbullet/guardar")
@@ -12498,7 +12636,7 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "winningTrades": win_cnt,
             "winRate": win_rate
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "QTREND", results)
 
 
 @router.post("/user-qtrend/guardar")
@@ -13227,7 +13365,7 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "plaPct": pnl_pct,
             "totalWeekMargin": total_week_margin
         })
-    return results
+    return annotate_strategy_list_compatibility(db, "ICHIMOKU", results)
 
 
 @router.post("/user-ichimoku/guardar")
@@ -13805,32 +13943,26 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         db.execute(text("""
                             UPDATE user_ratios
                             SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
-                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
-                                salirBreakeven = :be, usarTSL = :tsl
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud
                             WHERE id = :rid AND idCuenta = :idc
                         """), {
                             "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
                             "te": best["tipoEntrada"], "tc": best["tipoCierre"],
                             "cd": 1 if best["tipoCierre"] == "Reactivo" else 0,
                             "ud": float(best.get("umbralDiferencia", 0.20)),
-                            "be": 1 if best.get("salirBreakeven") else 0,
-                            "tsl": 1 if best.get("usarTSL") else 0,
                             "rid": int(recordId), "idc": int(idCuenta)
                         })
                     else:
                         db.execute(text("""
                             UPDATE user_ratios
                             SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
-                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
-                                salirBreakeven = :be, usarTSL = :tsl
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud
                             WHERE idCuenta = :idc AND numerador = :pA AND denominador = :pB AND (borrado = 0 OR borrado IS NULL)
                         """), {
                             "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
                             "te": best["tipoEntrada"], "tc": best["tipoCierre"],
                             "cd": 1 if best["tipoCierre"] == "Reactivo" else 0,
                             "ud": float(best.get("umbralDiferencia", 0.20)),
-                            "be": 1 if best.get("salirBreakeven") else 0,
-                            "tsl": 1 if best.get("usarTSL") else 0,
                             "idc": int(idCuenta), "pA": pairA, "pB": pairB
                         })
                     saved_to_db = True

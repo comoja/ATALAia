@@ -117,6 +117,7 @@ _ECON_TITLE_ES_MAP = {
     "federal funds rate": "Tasa de Fondos Federales (Fed)",
     "flash manufacturing pmi": "PMI Manufacturero Preliminar",
     "flash services pmi": "PMI de Servicios Preliminar",
+    "fomc economic projections": "Proyecciones Económicas del FOMC",
     "fomc interest rate decision": "Decisión de Tasa de Interés del FOMC",
     "fomc meeting minutes": "Minutas de la Reunión del FOMC",
     "fomc member waller speaks": "Discurso del Miembro del FOMC Waller",
@@ -162,6 +163,7 @@ _ECON_TITLE_ES_MAP = {
     "rba press conference": "Conferencia de Prensa del RBA",
     "rba rate statement": "Comunicado de Tasas del RBA",
     "rbnz gov breman speaks": "Discurso de la Gobernadora del RBNZ Breman",
+    "rbnz monetary policy statement": "Comunicado de Política Monetaria del RBNZ",
     "rbnz official cash rate": "Tasa Oficial de Efectivo del RBNZ",
     "rbnz press conference": "Conferencia de Prensa del RBNZ",
     "rbnz rate statement": "Comunicado de Tasas del RBNZ",
@@ -169,6 +171,10 @@ _ECON_TITLE_ES_MAP = {
     "revised uom consumer sentiment": "Confianza del Consumidor U. de Michigan (Rev.)",
     "revised uom inflation expectations": "Expectativas de Inflación U. de Michigan (Rev.)",
     "snb chairman schlegel speaks": "Discurso del Presidente del SNB Schlegel",
+    "snb monetary policy assessment": "Evaluación de Política Monetaria del SNB",
+    "snb policy rate": "Tasa de Política Monetaria del SNB",
+    "snb press conference": "Conferencia de Prensa del SNB",
+    "spanish parliamentary election": "Elecciones Parlamentarias de España",
     "tokyo core cpi y/y": "IPC Subyacente de Tokio (a/a)",
     "tokyo core cpi yoy": "IPC Subyacente de Tokio (a/a)",
     "trimmed cpi y/y": "IPC Recortado (a/a)",
@@ -212,6 +218,13 @@ def translateEconomicTitleEs(title: str) -> str:
     m = re.match(r"^([A-Za-z]+)\s+(?:Chairman|Chair)\s+(.+?)\s+Speaks$", clean, re.I)
     if m:
         return f"Discurso del Presidente de {m.group(1).upper()} {m.group(2)}"
+    m = re.match(r"^([A-Za-z]+)\s+President-Designate\s+(.+?)\s+Speaks$", clean, re.I)
+    if m:
+        org = "BCE" if m.group(1).upper() == "ECB" else m.group(1).upper()
+        return f"Discurso del Presidente Designado del {org} {m.group(2)}"
+    m = re.match(r"^Treasury\s+Sec(?:retary)?\s+(.+?)\s+Speaks$", clean, re.I)
+    if m:
+        return f"Discurso del Secretario del Tesoro {m.group(1)}"
     m = re.match(r"^([A-Za-z]+)\s+President\s+(.+?)\s+Speaks$", clean, re.I)
     if m:
         return f"Discurso del Presidente de {m.group(1).upper()} {m.group(2)}"
@@ -226,7 +239,11 @@ def translateEconomicTitleEs(title: str) -> str:
     replacements = [
         (r"\bInterest Rate Decision\b", "Decisión de Tasa de Interés"),
         (r"\bMonetary Policy Statement\b", "Comunicado de Política Monetaria"),
+        (r"\bMonetary Policy Assessment\b", "Evaluación de Política Monetaria"),
         (r"\bMonetary Policy Report\b", "Informe de Política Monetaria"),
+        (r"\bEconomic Projections\b", "Proyecciones Económicas"),
+        (r"\bPolicy Rate\b", "Tasa de Política Monetaria"),
+        (r"\bParliamentary Election\b", "Elecciones Parlamentarias"),
         (r"\bPress Conference\b", "Conferencia de Prensa"),
         (r"\bMeeting Minutes\b", "Minutas de Reunión"),
         (r"\bRate Statement\b", "Comunicado de Tasas"),
@@ -478,8 +495,15 @@ def syncEconomicCalendarToAnuncios(dbSession=None) -> int:
                 continue
 
             evDay = evDt.date()
-            fIni = datetime.combine(evDay, dt_time(0, 0, 0))
-            fFin = datetime.combine(evDay, dt_time(23, 59, 59))
+            impColor = normalizeImpactColor(imp)
+            hasScheduledTime = not (evDt.hour == 0 and evDt.minute == 0 and evDt.second == 0)
+            if hasScheduledTime:
+                fIni = evDt - timedelta(hours=2)
+                afterHours = 2 if impColor == IMPACT_COLOR_HIGH else 1
+                fFin = evDt + timedelta(hours=afterHours)
+            else:
+                fIni = datetime.combine(evDay, dt_time(0, 0, 0))
+                fFin = datetime.combine(evDay, dt_time(23, 59, 59))
             hhmm = evDt.strftime("%H:%M")
             currStr = str(curr or "").strip().upper()
             titleStr = translateEconomicTitleEs(str(title or "Evento Económico").strip())
@@ -493,7 +517,6 @@ def syncEconomicCalendarToAnuncios(dbSession=None) -> int:
 
             tagLabel = "GLOBAL" if currStr == "ALL" else currStr
             msg = truncateMensaje(f"[{tagLabel}] {hhmm} CST · {titleStr}{extraStr}")
-            impColor = normalizeImpactColor(imp)
             paisCode = normalizePaisCode(currStr)
             sKey = f"ECON:{evId}"
 

@@ -1,11 +1,24 @@
 from typing import List
 import os
+import sys
 import json
 import logging
 import urllib.request
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 import pymysql
+
+_ATALAIA_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+if _ATALAIA_ROOT not in sys.path:
+    sys.path.insert(0, _ATALAIA_ROOT)
+
+try:
+    from backend.services.anunciosService import translateEconomicTitleEs, normalizePaisCode
+except Exception:
+    def translateEconomicTitleEs(title: str) -> str:
+        return str(title or "").strip()
+    def normalizePaisCode(pais: str):
+        return None
 
 logger = logging.getLogger("newsService")
 
@@ -145,7 +158,8 @@ def sync_forexfactory_calendar() -> int:
                         """,
                         (clean_ts, currency, title)
                     )
-                    if not cursor.fetchone():
+                    existing_econ = cursor.fetchone()
+                    if not existing_econ:
                         cursor.execute(
                             """
                             INSERT INTO economic_calendar 
@@ -155,29 +169,54 @@ def sync_forexfactory_calendar() -> int:
                             (clean_ts, currency, impact_std, title, forecast, previous, summary, "ForexFactory")
                         )
                         econ_id = cursor.lastrowid
-                        # 3. Registrar también en la tabla `anuncios` para la barra deslizante BMV del día
+                    else:
+                        econ_id = existing_econ["id"]
+
+                    # 3. Registrar/actualizar también en la tabla `anuncios` para la barra deslizante BMV del día (traducido al español)
+                    try:
+                        imp_color = "#dc2626" if impact_std == "HIGH" else ("#ea580c" if impact_std == "MEDIUM" else "#16a34a")
+                        day_str = clean_ts[:10]
+                        hhmm = clean_ts[11:16] if len(clean_ts) >= 16 else "00:00"
                         try:
-                            imp_color = "#dc2626" if impact_std == "HIGH" else ("#ea580c" if impact_std == "MEDIUM" else "#16a34a")
-                            day_str = clean_ts[:10]
-                            hhmm = clean_ts[11:16] if len(clean_ts) >= 16 else "00:00"
-                            extras = []
-                            if forecast and str(forecast).strip() not in ("", "None", "N/D"):
-                                extras.append(f"Est: {str(forecast).strip()}")
-                            if previous and str(previous).strip() not in ("", "None", "N/D"):
-                                extras.append(f"Prev: {str(previous).strip()}")
-                            extra_txt = f" ({' | '.join(extras)})" if extras else ""
-                            ann_msg = f"[{currency}] {hhmm} CST · {title}{extra_txt}"
-                            if len(ann_msg) > 200:
-                                ann_msg = ann_msg[:199].rstrip() + "…"
-                            cursor.execute(
-                                """
-                                INSERT IGNORE INTO anuncios (fechaInicio, fechaFin, mensaje, usuario, impacto, sourceKey)
-                                VALUES (%s, %s, %s, 'automatico', %s, %s)
-                                """,
-                                (f"{day_str} 00:00:00", f"{day_str} 23:59:59", ann_msg, imp_color, f"ECON:{econ_id}")
-                            )
+                            ev_dt = datetime.strptime(clean_ts[:19], "%Y-%m-%d %H:%M:%S")
+                            has_time = not (ev_dt.hour == 0 and ev_dt.minute == 0 and ev_dt.second == 0)
+                            if has_time:
+                                after_hours = 2 if impact_std == "HIGH" else 1
+                                fi_str = (ev_dt - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+                                ff_str = (ev_dt + timedelta(hours=after_hours)).strftime("%Y-%m-%d %H:%M:%S")
+                            else:
+                                fi_str = f"{day_str} 00:00:00"
+                                ff_str = f"{day_str} 23:59:59"
                         except Exception:
-                            pass
+                            fi_str = f"{day_str} 00:00:00"
+                            ff_str = f"{day_str} 23:59:59"
+                        title_es = translateEconomicTitleEs(title)
+                        pais_code = normalizePaisCode(currency)
+                        extras = []
+                        if forecast and str(forecast).strip() not in ("", "None", "N/D"):
+                            extras.append(f"Est: {str(forecast).strip()}")
+                        if previous and str(previous).strip() not in ("", "None", "N/D"):
+                            extras.append(f"Ant: {str(previous).strip()}")
+                        extra_txt = f" ({' | '.join(extras)})" if extras else ""
+                        tag_label = "GLOBAL" if currency == "ALL" else currency
+                        ann_msg = f"[{tag_label}] {hhmm} CST · {title_es}{extra_txt}"
+                        if len(ann_msg) > 200:
+                            ann_msg = ann_msg[:199].rstrip() + "…"
+                        cursor.execute(
+                            """
+                            INSERT INTO anuncios (fechaInicio, fechaFin, mensaje, usuario, impacto, pais, sourceKey)
+                            VALUES (%s, %s, %s, 'automatico', %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                fechaInicio = VALUES(fechaInicio),
+                                fechaFin = VALUES(fechaFin),
+                                mensaje = VALUES(mensaje),
+                                impacto = VALUES(impacto),
+                                pais = VALUES(pais)
+                            """,
+                            (fi_str, ff_str, ann_msg, imp_color, pais_code, f"ECON:{econ_id}")
+                        )
+                    except Exception:
+                        pass
                 except Exception:
                     pass
 

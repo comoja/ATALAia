@@ -141,7 +141,8 @@
                                 <p:dataTable id="userIchimokuTable" value="#{dashboardBean.userIchimokuList}" var="uic"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserIchimoku}"
                                     rowKey="#{uic.id}" emptyMessage="No hay emisoras registradas en ICHIMOKU"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not uic.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onIchimokuRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserIchimokuSelected();" />
@@ -235,13 +236,15 @@
                                                     update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('ICHIMOKU')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('ICHIMOKU')};">#{dashboardBean.getSec2Return('ICHIMOKU')}</span>
+                                        <div class="atalaia-sec2-kpi-stack">
+                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('ICHIMOKU')};">#{dashboardBean.getSec2WinRate('ICHIMOKU')}</span>
+                                            </div>
+                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('ICHIMOKU')};">#{dashboardBean.getSec2Return('ICHIMOKU')}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -371,17 +374,17 @@
                                             actionListener="#{dashboardBean.guardarIchimoku}"
                                             disabled="#{dashboardBean.readOnly}"
                                             process="@this :aetherForm:ichimokuTabView:ichimokuLeftAccordion:tabCalibIchimoku"
-                                            update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderIchimokuChart(false);"
                                             style="flex: 1; background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoIchimoku}"
-                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('ICHIMOKU')}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderIchimokuChart(false);"
                                             style="background: #06b6d4; border-color: #0891b2; color: #fff; font-weight: 700; font-size: 0.85rem;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros ICHIMOKU para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('ICHIMOKU') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros ICHIMOKU para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarIchimoku}"

@@ -138,7 +138,8 @@
                                 <p:dataTable id="userQTrendTable" value="#{dashboardBean.userQTrendList}" var="uqt"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserQTrend}"
                                     rowKey="#{uqt.id}" emptyMessage="No hay emisoras registradas en QTREND"
-                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not uqt.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onQTrendRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserQTrendSelected();" />
@@ -232,13 +233,15 @@
                                                     update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('QTREND')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('QTREND')};">#{dashboardBean.getSec2Return('QTREND')}</span>
+                                        <div class="atalaia-sec2-kpi-stack">
+                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('QTREND')};">#{dashboardBean.getSec2WinRate('QTREND')}</span>
+                                            </div>
+                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('QTREND')};">#{dashboardBean.getSec2Return('QTREND')}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
@@ -395,17 +398,17 @@
                                             actionListener="#{dashboardBean.guardarQTrend}"
                                             disabled="#{dashboardBean.readOnly}"
                                             process="@this :aetherForm:qtrendTabView:qtrendLeftAccordion:tabCalibQTrend"
-                                            update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendTabView:qtHeaderTfBadge :aetherForm:qtrendTabView:qtLegendParamsBadge :aetherForm:growl"
+                                            update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderQTrendChart(false);"
                                             style="flex: 1; background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700; font-size: 0.85rem;" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
                                             action="#{dashboardBean.calibrarAutoQTrend}"
-                                            disabled="#{dashboardBean.readOnly}" process="@this"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('QTREND')}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderQTrendChart(false);"
                                             style="background: #8b5cf6; border-color: #7c3aed; color: #fff; font-weight: 700; font-size: 0.85rem;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros QTREND para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('QTREND') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros QTREND para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarQTrend}"

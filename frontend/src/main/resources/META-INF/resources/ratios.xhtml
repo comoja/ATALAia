@@ -163,7 +163,8 @@
                                 <p:dataTable id="userRatiosTable" value="#{dashboardBean.userRatiosList}" var="r"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserRatio}"
                                     rowKey="#{r.id}" emptyMessage="No hay ratios registrados" scrollable="true"
-                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table">
+                                    scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
+                                    rowStyleClass="#{not r.compatible ? 'atalaia-row-incompatible' : ''}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onRowSelect}" process="@this"
                                         update=":aetherForm" oncomplete="handleUserRatioSelected();" />
                                     <p:column headerText="ID" styleClass="atalaia-col-id">
@@ -265,13 +266,15 @@
                                                 oncomplete="renderAetherChart(); renderSignalComparisonChart();" />
                                         </p:inputSwitch>
                                     </h:panelGroup>
-                                    <div class="atalaia-sec2-kpi-card" title="Win Rate del Backtest actual">
-                                        <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                        <span class="atalaia-sec2-kpi-val">#{dashboardBean.getSec2WinRate('RATIO')}</span>
-                                    </div>
-                                    <div class="atalaia-sec2-kpi-card" title="Rendimiento del Backtest actual">
-                                        <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                        <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">#{dashboardBean.getSec2Return('RATIO')}</span>
+                                    <div class="atalaia-sec2-kpi-stack">
+                                        <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RATIO')};">#{dashboardBean.getSec2WinRate('RATIO')}</span>
+                                        </div>
+                                        <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
+                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">#{dashboardBean.getSec2Return('RATIO')}</span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -285,7 +288,7 @@
                                             style="color: #0284c7; font-weight: 800; font-size: 0.95rem; margin-bottom: 2px;">
                                             Numerador</div>
                                         <p:selectOneMenu id="symbolSelect" value="#{dashboardBean.selectedPair}"
-                                            disabled="#{dashboardBean.readOnly}" styleClass="aether-input"
+                                            disabled="#{dashboardBean.ratioEditBlocked}" styleClass="aether-input"
                                             style="width: 100% !important; max-width: 100% !important; box-sizing: border-box;">
                                             <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                 itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
@@ -308,7 +311,7 @@
                                             style="color: #d97706; font-weight: 800; font-size: 0.95rem; margin-bottom: 2px;">
                                             Denominador</div>
                                         <p:selectOneMenu id="symbolSelect2" value="#{dashboardBean.selectedPair2}"
-                                            disabled="#{dashboardBean.readOnly}" var="p" styleClass="aether-input"
+                                            disabled="#{dashboardBean.ratioEditBlocked}" var="p" styleClass="aether-input"
                                             panelStyleClass="denom-select-panel" panelStyle="min-width: 330px;"
                                             style="width: 100% !important; max-width: 100% !important; box-sizing: border-box;">
                                             <f:selectItems value="#{dashboardBean.compatibleDenominators}" var="item"
@@ -572,12 +575,13 @@
                                             title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.ratioEditBlocked ? 'Bloqueado: El ratio tiene posiciones abiertas' : 'Guardar ratio')}" />
 
                                         <p:commandButton value="Calibrar" icon="pi pi-cog"
-                                            action="#{dashboardBean.calibrarAutoRatio}" process="@this"
+                                            action="#{dashboardBean.calibrarAutoRatio}" process="@form"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('RATIO')}"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderAetherChart(); renderSignalComparisonChart();"
                                             styleClass="calib-btn-calib"
                                             style="background: #0ea5e9; border-color: #0284c7; color: #fff;"
-                                            title="Calibra automáticamente todas las temporalidades y parámetros para maximizar PnL (mín. 3 trades)" />
+                                            title="#{dashboardBean.isCalibrateDisabled('RATIO') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros para maximizar PnL (mín. 3 trades)'}" />
 
                                         <p:commandButton id="btnBorrarRatio" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarRatio}" process="@form"

@@ -11,7 +11,12 @@ if service_dir not in sys.path:
     sys.path.insert(0, service_dir)
 
 from core.models import NewsEventItem, RatioNewsResponse
-from core.calendar_scraper import extract_currencies_from_pair, get_db_connection, sync_forexfactory_calendar
+from core.calendar_scraper import (
+    extract_currencies_from_pair,
+    get_db_connection,
+    sync_forexfactory_calendar,
+    translateEconomicTitleEs,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -184,7 +189,7 @@ def query_events_from_db(
                     fechaHora=ts_str,
                     currency=r["divisa"],
                     impact=imp,
-                    title=r["noticia"],
+                    title=translateEconomicTitleEs(r["noticia"]),
                     forecast=r["pronostico"],
                     previous=r["previo"],
                     actual=r["publicado"],
