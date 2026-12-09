@@ -22,7 +22,7 @@
 
     <!-- Polling en vivo ligero para BREAKOUT (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="breakoutLivePoll" widgetVar="breakoutLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" listener="#{dashboardBean.pollBreakoutLive}"
+        autoStart="#{dashboardBean.activeStrategy eq 'BREAKOUT'}" stop="#{dashboardBean.activeStrategy ne 'BREAKOUT'}" listener="#{dashboardBean.pollBreakoutLive}"
         process="@this"
         update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutActiveCycleSummaryJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutRealTradesJsonData"
         oncomplete="renderBreakoutChart(true); if (typeof renderBreakoutActivePositions === 'function') renderBreakoutActivePositions(); if (typeof updateBreakoutLiveTimestamp === 'function') updateBreakoutLiveTimestamp();" />

@@ -17,7 +17,7 @@
 
     <!-- Polling en vivo ligero para ICHIMOKU (10s) -->
     <p:poll id="ichimokuLivePoll" widgetVar="ichimokuLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'ICHIMOKU'}" listener="#{dashboardBean.pollIchimokuLive}"
+        autoStart="#{dashboardBean.activeStrategy eq 'ICHIMOKU'}" stop="#{dashboardBean.activeStrategy ne 'ICHIMOKU'}" listener="#{dashboardBean.pollIchimokuLive}"
         process="@this"
         update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuActiveCycleSummaryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuRealTradesJsonData"
         oncomplete="renderIchimokuChart(true); if (typeof renderIchimokuActivePositions === 'function') renderIchimokuActivePositions(); if (typeof updateIchimokuLiveTimestamp === 'function') updateIchimokuLiveTimestamp();" />

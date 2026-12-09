@@ -25,7 +25,7 @@
 
     <!-- Polling en vivo ligero para SNIPER (10 segundos, live_only sin recalcular backtest) -->
     <p:poll id="sniperLivePoll" widgetVar="sniperLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'SNIPER'}" listener="#{dashboardBean.pollSniperLive}"
+        autoStart="#{dashboardBean.activeStrategy eq 'SNIPER'}" stop="#{dashboardBean.activeStrategy ne 'SNIPER'}" listener="#{dashboardBean.pollSniperLive}"
         process="@this"
         update=":aetherForm:sniperHistoryJsonData :aetherForm:sniperActiveTradesJsonData"
         oncomplete="renderSniperChart(true); if (typeof updateSniperLiveTimestamp === 'function') updateSniperLiveTimestamp();" />

@@ -512,7 +512,7 @@ def get_forex_live_price(symbol: str, idCuenta: Optional[int], db: Optional[Sess
 
     now = time.time()
     cached_px = _forex_price_cache.get(market_id)
-    if cached_px and (now - cached_px[0] < 4.0):
+    if cached_px and (now - cached_px[0] < 15.0):
         return cached_px[1]
 
     try:

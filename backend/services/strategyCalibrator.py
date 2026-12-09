@@ -990,11 +990,11 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
     return {"status": "ERROR", "message": f"Estrategia no soportada: {strategy}"}
 
 
-def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
+def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
     Proceso sabatino unificado: recorre todas las emisoras/pares de una estrategia
-    y las calibra con exactamente la misma función paralela `calibrate_strategy(...)`
-    que usa el botón independiente de Sección 2.
+    (o solo las de `account_ids` si se especifica) y las calibra con exactamente
+    la misma función paralela `calibrate_strategy(...)` que usa el botón independiente de Sección 2.
     """
     s_raw = (strategy_key or "").strip().upper().replace("MICRO", "").replace(" ", "").replace("_", "")
     alias_map = {
@@ -1012,24 +1012,30 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
     updated_rows = 0
     skipped_open = 0
 
+    acc_filter_sql = ""
+    acc_params: Dict[str, Any] = {}
+    if account_ids:
+        clean_ids = [int(x) for x in account_ids]
+        acc_filter_sql = f" AND idCuenta IN ({','.join(str(x) for x in clean_ids)})"
+
     with SessionLocal() as db:
         if strat == "RATIO":
-            rows = db.execute(text("""
+            rows = db.execute(text(f"""
                 SELECT id, idCuenta, numerador, denominador, periodo, EMARapida, EMALenta
                 FROM user_ratios
-                WHERE (borrado = 0 OR borrado IS NULL)
+                WHERE (borrado = 0 OR borrado IS NULL){acc_filter_sql}
             """)).mappings().all()
-            unique_pairs: Dict[Tuple[str, str], List[Any]] = {}
+            unique_pairs: Dict[Tuple[str, str, int], List[Any]] = {}
             for r in rows:
-                key = (r["numerador"], r["denominador"])
+                per = int(r["periodo"] or 180)
+                if per <= 0:
+                    per = 180
+                key = (r["numerador"], r["denominador"], per)
                 unique_pairs.setdefault(key, []).append(r)
 
-            for (pA, pB), recs in unique_pairs.items():
-                res = calibrate_ratio(pairA=pA, pairB=pB, days=180)
-                if res.get("status") != "success":
-                    continue
-                calibrated_count += 1
-                best = res["bestParams"]
+            for (pA, pB, per), recs in unique_pairs.items():
+                # Omitir si TODOS los registros de este par ya tienen posición abierta
+                eligible_recs = []
                 for r in recs:
                     open_cnt = db.execute(text("""
                         SELECT COUNT(*) FROM trades
@@ -1038,7 +1044,16 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
                     """), {"idc": r["idCuenta"], "ab": f"{pA} - {pB}", "ba": f"{pB} - {pA}"}).scalar() or 0
                     if int(open_cnt) > 0:
                         skipped_open += 1
-                        continue
+                    else:
+                        eligible_recs.append(r)
+                if not eligible_recs:
+                    continue
+                res = calibrate_ratio(pairA=pA, pairB=pB, days=per)
+                if res.get("status") != "success":
+                    continue
+                calibrated_count += 1
+                best = res["bestParams"]
+                for r in eligible_recs:
                     db.execute(text("""
                         UPDATE user_ratios
                         SET Temporalidad = :tf, tipoEntrada = :te, tipoCierre = :tc,
@@ -1066,12 +1081,28 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
             return {"strategy": strat, "calibrated": 0, "updated": 0, "skippedOpen": 0}
 
         tbl, ssc_strat, trade_like = tbl_info
-        rows = db.execute(text(f"SELECT * FROM {tbl} WHERE (borrado = 0 OR borrado IS NULL)")).mappings().all()
+        rows = db.execute(text(f"SELECT * FROM {tbl} WHERE (borrado = 0 OR borrado IS NULL){acc_filter_sql}")).mappings().all()
         by_sym: Dict[str, List[Dict[str, Any]]] = {}
         for r in rows:
             by_sym.setdefault(r["symbol"], []).append(dict(r))
 
         for sym, recs in by_sym.items():
+            clean = sym.replace("/", "").replace("_", "").upper()
+            eligible_recs = []
+            for r in recs:
+                open_cnt = db.execute(text("""
+                    SELECT COUNT(*) FROM trades
+                    WHERE idCuenta = :idc AND status = 'OPEN'
+                      AND (UPPER(strategy) LIKE :tl OR UPPER(strategy) LIKE :st_like)
+                      AND (symbol = :sym OR setup = :sym OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :cs)
+                """), {"idc": r["idCuenta"], "tl": trade_like, "st_like": f"%{strat}%", "sym": sym, "cs": clean}).scalar() or 0
+                if int(open_cnt) > 0:
+                    skipped_open += 1
+                else:
+                    eligible_recs.append(r)
+            if not eligible_recs:
+                continue
+
             res = calibrate_strategy(strat, symbol=sym)
             if res.get("status") != "success":
                 continue
@@ -1092,17 +1123,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str) -> Dict[str, Any]:
             except Exception as eSsc:
                 logger.warning(f"[SaturdayCalib] Error guardando symbolstrategyconfig {strat}/{sym}: {eSsc}")
 
-            clean = sym.replace("/", "").replace("_", "").upper()
-            for r in recs:
-                open_cnt = db.execute(text("""
-                    SELECT COUNT(*) FROM trades
-                    WHERE idCuenta = :idc AND status = 'OPEN'
-                      AND (UPPER(strategy) LIKE :tl OR UPPER(strategy) = :st)
-                      AND (symbol = :sym OR setup = :sym OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :cs)
-                """), {"idc": r["idCuenta"], "tl": trade_like, "st": strat, "sym": sym, "cs": clean}).scalar() or 0
-                if int(open_cnt) > 0:
-                    skipped_open += 1
-                    continue
+            for r in eligible_recs:
 
                 if strat == "RIDER":
                     db.execute(text("""

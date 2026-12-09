@@ -2488,7 +2488,15 @@ public class DashboardBean implements Serializable {
         return hasConcentradoraAccount(null);
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> cachedHasConcentradora = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> cachedHasConcentradoraTs = new java.util.concurrent.ConcurrentHashMap<>();
+
     public boolean hasConcentradoraAccount(Integer excludeAccountId) {
+        String key = excludeAccountId != null ? String.valueOf(excludeAccountId) : "ALL";
+        Long ts = cachedHasConcentradoraTs.get(key);
+        if (ts != null && (System.currentTimeMillis() - ts) < 30_000L && cachedHasConcentradora.containsKey(key)) {
+            return Boolean.TRUE.equals(cachedHasConcentradora.get(key));
+        }
         try {
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             String url = backendUrl + "/api/v1/cuentas/has-concentradora" + (excludeAccountId != null ? "?excludeId=" + excludeAccountId : "");
@@ -2496,7 +2504,10 @@ public class DashboardBean implements Serializable {
             if (resp != null) {
                 ObjectMapper mapper = SHARED_MAPPER;
                 JsonNode root = mapper.readTree(resp);
-                return root.has("hasConcentradora") && root.get("hasConcentradora").asBoolean();
+                boolean val = root.has("hasConcentradora") && root.get("hasConcentradora").asBoolean();
+                cachedHasConcentradora.put(key, val);
+                cachedHasConcentradoraTs.put(key, System.currentTimeMillis());
+                return val;
             }
         } catch (Exception e) {
             log.error("Error al consultar si existe cuenta concentradora: {}", e.getMessage());
@@ -4334,8 +4345,7 @@ public class DashboardBean implements Serializable {
             loadDenominatorsReturns();
             analyzePair();
         }
-        initCartState();
-        initSniperState();
+        // Lazy-load: las demás estrategias se cargan bajo demanda en selectStrategy()
     }
 
     public void refreshDashboard() {
@@ -4390,12 +4400,34 @@ public class DashboardBean implements Serializable {
             loadDenominatorsReturns();
             analyzePair();
         }
-        initCartState();
-        initSniperState();
+        strategyLoadedAt.clear();
+        marginHealthLastFetchTs.clear();
+        if ("CART".equals(this.activeStrategy)) {
+            initCartState();
+        } else if ("SNIPER".equals(this.activeStrategy)) {
+            initSniperState();
+        } else if ("BREAKOUT".equals(this.activeStrategy)) {
+            initBreakoutState();
+        } else if ("SILVERBULLET".equals(this.activeStrategy)) {
+            initSilverBulletState();
+        } else if ("QTREND".equals(this.activeStrategy)) {
+            initQTrendState();
+        } else if ("ICHIMOKU".equals(this.activeStrategy)) {
+            initIchimokuState();
+        }
     }
+
+    private final java.util.Map<Integer, Long> marginHealthLastFetchTs = new java.util.concurrent.ConcurrentHashMap<>();
+    private Integer lastMarginHealthAccountId = null;
 
     public void loadAccountMarginHealth(Integer idCuenta) {
         if (idCuenta == null || idCuenta <= 0) return;
+        Long prevTs = marginHealthLastFetchTs.get(idCuenta);
+        if (prevTs != null && (System.currentTimeMillis() - prevTs) < 5_000L && idCuenta.equals(this.lastMarginHealthAccountId)) {
+            return;
+        }
+        this.lastMarginHealthAccountId = idCuenta;
+        marginHealthLastFetchTs.put(idCuenta, System.currentTimeMillis());
         try {
             RestTemplate restTemplate = SHARED_REST_TEMPLATE;
             ObjectMapper mapper = SHARED_MAPPER;
@@ -5760,14 +5792,13 @@ public class DashboardBean implements Serializable {
                             "Cuenta Seleccionada", "No hay ratios registrados para esta cuenta."));
         }
 
-        try {
-            if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
-                org.primefaces.PrimeFaces.current().ajax().update("aetherForm:mainTabView:leftAccordion:userRatiosTable", "aetherForm:mainTabView:leftAccordion");
-            }
-        } catch (Exception ignored) {}
-        initCartState();
-        initSniperState();
-        if ("BREAKOUT".equals(this.activeStrategy)) {
+        strategyLoadedAt.clear();
+        marginHealthLastFetchTs.clear();
+        if ("CART".equals(this.activeStrategy)) {
+            initCartState();
+        } else if ("SNIPER".equals(this.activeStrategy)) {
+            initSniperState();
+        } else if ("BREAKOUT".equals(this.activeStrategy)) {
             initBreakoutState();
         } else if ("SILVERBULLET".equals(this.activeStrategy)) {
             initSilverBulletState();
@@ -5776,6 +5807,11 @@ public class DashboardBean implements Serializable {
         } else if ("ICHIMOKU".equals(this.activeStrategy)) {
             initIchimokuState();
         }
+        try {
+            if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
+                org.primefaces.PrimeFaces.current().ajax().update("aetherForm:activeStrategyContainer");
+            }
+        } catch (Exception ignored) {}
     }
 
     public void onUsuarioChange() {
@@ -5807,13 +5843,26 @@ public class DashboardBean implements Serializable {
                             "Usuario Seleccionado", "El usuario seleccionado no tiene ratios guardados."));
         }
 
+        strategyLoadedAt.clear();
+        marginHealthLastFetchTs.clear();
+        if ("CART".equals(this.activeStrategy)) {
+            initCartState();
+        } else if ("SNIPER".equals(this.activeStrategy)) {
+            initSniperState();
+        } else if ("BREAKOUT".equals(this.activeStrategy)) {
+            initBreakoutState();
+        } else if ("SILVERBULLET".equals(this.activeStrategy)) {
+            initSilverBulletState();
+        } else if ("QTREND".equals(this.activeStrategy)) {
+            initQTrendState();
+        } else if ("ICHIMOKU".equals(this.activeStrategy)) {
+            initIchimokuState();
+        }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
-                org.primefaces.PrimeFaces.current().ajax().update("aetherForm:mainTabView:leftAccordion:userRatiosTable", "aetherForm:mainTabView:leftAccordion");
+                org.primefaces.PrimeFaces.current().ajax().update("aetherForm:activeStrategyContainer");
             }
         } catch (Exception ignored) {}
-        initCartState();
-        initSniperState();
     }
 
     public void onOperarToggle() {
@@ -7315,7 +7364,7 @@ public class DashboardBean implements Serializable {
             String encodedSetup = java.net.URLEncoder.encode(cycle.getSetup(), java.nio.charset.StandardCharsets.UTF_8);
             String url = backendUrl + "/api/v1/trades/close-ratio/" + accId + "?setup=" + encodedSetup + "&operar=" + targetOperar;
             
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             
@@ -8492,7 +8541,7 @@ public class DashboardBean implements Serializable {
         }
         try {
             Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
@@ -8738,6 +8787,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollCartLive() {
+        if (!"CART".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             if (this.selectedCartPair == null || this.selectedCartPair.trim().isEmpty()) {
                 this.selectedCartPair = "EUR/USD";
@@ -9126,13 +9176,14 @@ public class DashboardBean implements Serializable {
         if (this.cartActiveCycles != null && this.selectedCartPair != null) {
             String selClean = this.selectedCartPair.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
             for (ActiveCycleSummaryDto c : this.cartActiveCycles) {
-                String pairClean = c.getPairA() != null ? c.getPairA().replaceAll("[^A-Za-z0-9]", "").toUpperCase() : "";
-                String setupClean = c.getSetup() != null ? c.getSetup().replaceAll("[^A-Za-z0-9]", "").toUpperCase() : "";
-                if ((selClean.equals(pairClean) || selClean.equals(setupClean)
-                        || this.selectedCartPair.equalsIgnoreCase(c.getPairA())
-                        || this.selectedCartPair.equalsIgnoreCase(c.getSetup()))
-                        && c.isHasActiveCycle() && c.getTotalOpenTrades() > 0) {
-                    return true;
+                if (c != null && c.getTotalOpenTrades() > 0) {
+                    String pairClean = c.getPairA() != null ? c.getPairA().replaceAll("[^A-Za-z0-9]", "").toUpperCase() : "";
+                    String setupClean = c.getSetup() != null ? c.getSetup().replaceAll("[^A-Za-z0-9]", "").toUpperCase() : "";
+                    if (selClean.equals(pairClean) || selClean.equals(setupClean)
+                            || this.selectedCartPair.equalsIgnoreCase(c.getPairA())
+                            || this.selectedCartPair.equalsIgnoreCase(c.getSetup())) {
+                        return true;
+                    }
                 }
             }
         }
@@ -9837,6 +9888,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollSniperLive() {
+        if (!"SNIPER".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             if (this.selectedSniperPair == null || this.selectedSniperPair.trim().isEmpty()) {
                 this.selectedSniperPair = "EUR/USD";
@@ -10317,7 +10369,7 @@ public class DashboardBean implements Serializable {
         }
         try {
             Integer accId = this.selectedAccountId != null ? this.selectedAccountId : 2;
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
@@ -10403,7 +10455,7 @@ public class DashboardBean implements Serializable {
             if (symbol == null || symbol.trim().isEmpty()) return;
             if (this.selectedAccountId == null) return;
 
-            RestTemplate restTemplate = SHARED_REST_TEMPLATE;
+            RestTemplate restTemplate = OPTIMIZER_REST_TEMPLATE;
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
             headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
 
@@ -11799,6 +11851,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollBreakoutLive() {
+        if (!"BREAKOUT".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             if (this.selectedBreakoutPair == null || this.selectedBreakoutPair.trim().isEmpty()) {
                 this.selectedBreakoutPair = "EUR/USD";
@@ -12317,7 +12370,7 @@ public class DashboardBean implements Serializable {
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
             if (idTrade != null && idTrade > 0) payload.put("idTrade", idTrade);
             if (symbol != null && !symbol.trim().isEmpty()) payload.put("symbol", symbol.trim());
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(
                     backendUrl + endpointPath + this.selectedAccountId,
                     new org.springframework.http.HttpEntity<>(payload, headers), String.class);
             String msg = "Cierre " + strategyLabel + " ejecutado";
@@ -12784,6 +12837,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollSilverBulletLive() {
+        if (!"SILVERBULLET".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             String resp = SHARED_REST_TEMPLATE.getForObject(buildSilverBulletAnalysisUrl(true), String.class);
             if (resp != null && !resp.isEmpty()) {
@@ -13468,6 +13522,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollQTrendLive() {
+        if (!"QTREND".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             String resp = SHARED_REST_TEMPLATE.getForObject(buildQTrendAnalysisUrl(true), String.class);
             if (resp != null && !resp.isEmpty()) {
@@ -13751,7 +13806,7 @@ public class DashboardBean implements Serializable {
             if (symbol != null && !symbol.trim().isEmpty()) {
                 payload.put("symbol", symbol.trim());
             }
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(
                     backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
                     new org.springframework.http.HttpEntity<>(payload, headers), String.class);
             String msg = "Cierre QTREND ejecutado";
@@ -13793,7 +13848,7 @@ public class DashboardBean implements Serializable {
             if (symParam != null && !symParam.trim().isEmpty()) {
                 payload.put("symbol", symParam.trim());
             }
-            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(
                     backendUrl + "/api/v1/trades/close-qtrend/" + this.selectedAccountId,
                     new org.springframework.http.HttpEntity<>(payload, headers), String.class);
             String msg = "Cierre QTREND ejecutado";
@@ -14163,6 +14218,7 @@ public class DashboardBean implements Serializable {
     }
 
     public void pollIchimokuLive() {
+        if (!"ICHIMOKU".equalsIgnoreCase(this.activeStrategy)) return;
         try {
             String resp = SHARED_REST_TEMPLATE.getForObject(buildIchimokuAnalysisUrl(true), String.class);
             if (resp != null && !resp.isEmpty()) {

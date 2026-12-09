@@ -18,7 +18,7 @@
 
     <!-- Polling en vivo ligero para SILVER BULLET (10s) -->
     <p:poll id="silverBulletLivePoll" widgetVar="silverBulletLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'SILVERBULLET'}" listener="#{dashboardBean.pollSilverBulletLive}"
+        autoStart="#{dashboardBean.activeStrategy eq 'SILVERBULLET'}" stop="#{dashboardBean.activeStrategy ne 'SILVERBULLET'}" listener="#{dashboardBean.pollSilverBulletLive}"
         process="@this"
         update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletActiveTradesJsonData :aetherForm:silverBulletActiveCycleSummaryJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletRealTradesJsonData"
         oncomplete="renderSilverBulletChart(true); if (typeof renderSilverBulletActivePositions === 'function') renderSilverBulletActivePositions(); if (typeof updateSilverBulletLiveTimestamp === 'function') updateSilverBulletLiveTimestamp();" />

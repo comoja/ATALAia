@@ -17,7 +17,7 @@
 
     <!-- Polling en vivo ligero para QTREND (10s) -->
     <p:poll id="qtrendLivePoll" widgetVar="qtrendLivePollWidget" interval="10" global="false"
-        enabled="#{dashboardBean.activeStrategy eq 'QTREND'}" listener="#{dashboardBean.pollQTrendLive}"
+        autoStart="#{dashboardBean.activeStrategy eq 'QTREND'}" stop="#{dashboardBean.activeStrategy ne 'QTREND'}" listener="#{dashboardBean.pollQTrendLive}"
         process="@this"
         update=":aetherForm:qtrendHistoryJsonData :aetherForm:qtrendStateJsonData :aetherForm:qtrendActiveTradesJsonData :aetherForm:qtrendActiveCycleSummaryJsonData :aetherForm:qtrendSignalsJsonData :aetherForm:qtrendRealTradesJsonData"
         oncomplete="renderQTrendChart(true); if (typeof renderQTrendActivePositions === 'function') renderQTrendActivePositions(); if (typeof updateQTrendLiveTimestamp === 'function') updateQTrendLiveTimestamp();" />

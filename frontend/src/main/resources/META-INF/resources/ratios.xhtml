@@ -3211,6 +3211,7 @@ line-height: 1.2;">
                         ]
                     },
                     options: {
+                        animation: false,
                         responsive: true,
                         maintainAspectRatio: false,
                         interaction: {
@@ -4720,6 +4721,7 @@ line-height: 1.2;">
                     data: { datasets: datasets },
                     plugins: [hechosTradesLinesPlugin],
                     options: {
+                        animation: false,
                         responsive: true,
                         maintainAspectRatio: false,
                         interaction: {
@@ -4919,12 +4921,26 @@ line-height: 1.2;">
             try {
                 syncChartPlacement();
                 // Obtenemos los datos históricos directamente del DOM de forma síncrona
-                const historyStr = document.querySelector("[id$='historyJsonData']").value;
+                const histEl = document.querySelector("[id$='historyJsonData']");
+                const historyStr = histEl ? histEl.value : '';
 
                 if (!historyStr || historyStr === '[]') {
                     console.warn("No hay datos históricos para graficar.");
                     return;
                 }
+
+                // Deduplicación: evitar 3 renders consecutivos idénticos al cargar/cambiar estrategia
+                const inputAChk = document.querySelector("[id$='activePairA']");
+                const inputBChk = document.querySelector("[id$='activePairB']");
+                const curCanvas = document.getElementById('aetherChartCanvas');
+                const renderKey = historyStr.length + '|' + historyStr.slice(0, 64) + '|' + historyStr.slice(-64) + '|' + (inputAChk ? inputAChk.value : '') + '|' + (inputBChk ? inputBChk.value : '');
+                const nowMs = Date.now();
+                if (window.aetherChart && curCanvas && window.aetherChart.canvas === curCanvas && curCanvas.width > 0
+                        && window._lastAetherRenderKey === renderKey && (nowMs - (window._lastAetherRenderTs || 0)) < 1200) {
+                    return;
+                }
+                window._lastAetherRenderKey = renderKey;
+                window._lastAetherRenderTs = nowMs;
 
                 const rawData = JSON.parse(historyStr);
                 console.log("ATALAia Chart Data Loaded (Chart.js):", rawData[0]);
@@ -6660,6 +6676,7 @@ line-height: 1.2;">
                         ]
                     },
                     options: {
+                        animation: false,
                         responsive: true,
                         maintainAspectRatio: false,
                         interaction: {
@@ -7288,22 +7305,25 @@ line-height: 1.2;">
             }
         }
 
-        document.addEventListener("DOMContentLoaded", function () { setTimeout(renderAetherChart, 100); });
-        window.addEventListener("load", function () {
-            syncChartPlacement();
-            setTimeout(renderAetherChart, 100);
-        });
-        window.addEventListener("resize", function () {
-            syncChartPlacement();
-        });
-        window.addEventListener("orientationchange", function () {
-            setTimeout(function () {
+        if (!window._atalaiaRatioGlobalListenersBound) {
+            window._atalaiaRatioGlobalListenersBound = true;
+            document.addEventListener("DOMContentLoaded", function () { setTimeout(renderAetherChart, 100); });
+            window.addEventListener("load", function () {
                 syncChartPlacement();
-                renderAetherChart();
-            }, 150);
-        });
-        if (window.jQuery) {
-            jQuery(function () { setTimeout(renderAetherChart, 100); });
+                setTimeout(renderAetherChart, 100);
+            });
+            window.addEventListener("resize", function () {
+                if (typeof syncChartPlacement === 'function') syncChartPlacement();
+            });
+            window.addEventListener("orientationchange", function () {
+                setTimeout(function () {
+                    if (typeof syncChartPlacement === 'function') syncChartPlacement();
+                    if (typeof renderAetherChart === 'function') renderAetherChart();
+                }, 150);
+            });
+            if (window.jQuery) {
+                jQuery(function () { setTimeout(renderAetherChart, 100); });
+            }
         }
         // ]]>
     </script>
