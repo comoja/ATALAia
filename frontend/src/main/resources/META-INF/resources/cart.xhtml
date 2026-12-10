@@ -2073,7 +2073,8 @@
                             hasActivePosition = true;
                         }
 
-                        // Priorizar el precio real ejecutado (entryPx/exitPx), alineando escala si difiere por broker (ej. Excent 83.35 vs FOREX.com 8335.0 en XTI/USD)
+                        // Priorizar el precio real ejecutado (entryPx/exitPx), alineando escala y desfase de base (basis)
+                        // si difiere entre bróker y velas MT5 (ej. Excent 83.35 vs MT5 8335.0, o FOREX.com UK/US Crude Oil CFD ~45-115 pts debajo de MT5)
                         function alignPriceToChartScale(pxVal, refCandle) {
                             if (pxVal === null || isNaN(pxVal) || pxVal <= 0) {
                                 return (refCandle && refCandle.y !== null && refCandle.y !== undefined) ? Number(refCandle.y) : null;
@@ -2086,8 +2087,14 @@
                                     var pow10 = Math.pow(10, Math.round(Math.log10(ratio)));
                                     var scaled = p * pow10;
                                     if (scaled > 0 && (refY / scaled) >= 0.5 && (refY / scaled) <= 2.0) {
-                                        return scaled;
+                                        p = scaled;
+                                    } else {
+                                        return refY;
                                     }
+                                }
+                                // Si existe desfase de base > 0.35% entre el precio del bróker y la vela MT5 (ej. XBR/USD, XTI/USD),
+                                // anclar visualmente el marcador a la vela MT5 donde ocurrió la ruptura del CAR para no dibujarlo del lado contrario.
+                                if (Math.abs(refY - p) / refY > 0.0035) {
                                     return refY;
                                 }
                             }
@@ -2292,7 +2299,7 @@
                                         borderDash: [6, 4],
                                         label: {
                                             display: true,
-                                            content: (isBuy ? 'Entrada LARGO ▲ (Vigente) @ ' : 'Entrada CORTO ▼ (Vigente) @ ') + chartEntryPx.toFixed(pairDec),
+                                            content: (isBuy ? 'Entrada LARGO ▲ (Vigente) @ ' : 'Entrada CORTO ▼ (Vigente) @ ') + ((entryPx !== null && !isNaN(entryPx) && entryPx > 0) ? Number(entryPx).toFixed(pairDec) : chartEntryPx.toFixed(pairDec)) + (tr.pnl !== undefined && tr.pnl !== null ? ('  |  ' + (Number(tr.pnl) >= 0 ? '+$' : '-$') + Math.abs(Number(tr.pnl)).toFixed(2) + ' USD') : ''),
                                             position: 'start',
                                             backgroundColor: isBuy ? 'rgba(22, 163, 74, 0.92)' : 'rgba(220, 38, 38, 0.92)',
                                             color: '#ffffff',

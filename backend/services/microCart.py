@@ -1606,6 +1606,137 @@ def parseCandleDateTime(dtVal: Any) -> datetime:
     return datetime.now()
 
 
+_FOREX_OPEN_TICKETS_CACHE: Dict[int, Tuple[float, set, Optional[Dict[str, Any]]]] = {}
+_RIDER_TRADE_EXTREME_CACHE: Dict[int, float] = {}
+
+
+def _reconcileBrokerClosedRiderTrades(dbSession, idCuenta: int, symbol: str, openTrades: list) -> list:
+    """
+    Detecta cierres ejecutados automáticamente del lado del bróker (ej. Stop Loss en FOREX.com)
+    para posiciones RIDER con stopLoss registrado, evitando que queden huérfanas como OPEN en ATALAia.
+    Solo cierra en BD cuando FOREX.com confirma la ejecución de cierre en /order/tradehistory.
+    """
+    if not openTrades:
+        return openTrades
+    now_dt = datetime.now()
+    candidates = []
+    for tr in openTrades:
+        tk = str(tr.get("ticketId") or "").strip()
+        if not tk or not tk.isdigit():
+            continue
+        if tr.get("stopLoss") is None:
+            continue
+        ot = tr.get("openTime")
+        if ot and isinstance(ot, datetime) and (now_dt - ot).total_seconds() < 45:
+            continue
+        candidates.append((tr, tk))
+    if not candidates:
+        return openTrades
+
+    try:
+        import time as _t
+        import httpx as _httpx
+        from backend.api.routes import _get_account_forex_config
+
+        now_ts = _t.time()
+        cached = _FOREX_OPEN_TICKETS_CACHE.get(int(idCuenta))
+        open_set = None
+        sess_info = None
+        if cached and (now_ts - cached[0]) < 45.0:
+            open_set = cached[1]
+            sess_info = cached[2]
+        else:
+            cfg = _get_account_forex_config(int(idCuenta), dbSession)
+            if not cfg or not cfg.get("username") or not cfg.get("password"):
+                return openTrades
+            with _httpx.Client(timeout=8.0) as cli:
+                sr = cli.post(
+                    f"{cfg['api_url']}/session",
+                    json={"UserName": cfg["username"], "Password": cfg["password"], "AppKey": cfg["app_key"] or "1"},
+                    headers={"Content-Type": "application/json"},
+                )
+                if sr.status_code != 200 or not sr.json().get("Session"):
+                    return openTrades
+                tok = sr.json()["Session"]
+                hdr = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+                acc = cli.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=hdr).json()
+                tas = acc.get("TradingAccounts") or []
+                if not tas:
+                    return openTrades
+                ta_id = tas[0]["TradingAccountId"]
+                op_res = cli.get(f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}", headers=hdr)
+                if op_res.status_code != 200:
+                    return openTrades
+                open_set = {str(p.get("OrderId")) for p in (op_res.json().get("OpenPositions") or []) if p.get("OrderId")}
+                sess_info = {"api_url": cfg["api_url"], "hdr": hdr, "ta_id": ta_id}
+                _FOREX_OPEN_TICKETS_CACHE[int(idCuenta)] = (now_ts, open_set, sess_info)
+
+        missing = [(tr, tk) for (tr, tk) in candidates if tk not in open_set]
+        if not missing or not sess_info:
+            return openTrades
+
+        with _httpx.Client(timeout=8.0) as cli:
+            th_res = cli.get(
+                f"{sess_info['api_url']}/order/tradehistory?TradingAccountId={sess_info['ta_id']}&MaxResults=80",
+                headers=sess_info["hdr"],
+            )
+            if th_res.status_code != 200:
+                return openTrades
+            history = th_res.json().get("TradeHistory") or []
+
+        closed_ids = set()
+        for tr, tk in missing:
+            tk_int = int(tk)
+            close_row = None
+            for h in history:
+                oids = h.get("OpeningOrderIds") or []
+                if tk_int in oids and int(h.get("OrderId") or 0) != tk_int:
+                    close_row = h
+                    break
+            if not close_row:
+                continue
+
+            exit_px = float(close_row.get("Price") or 0.0)
+            realised_pnl = float(close_row.get("RealisedPnl") or 0.0)
+            close_dt = now_dt
+            raw_exec = str(close_row.get("ExecutedDateTimeUtc") or "")
+            m_ms = re.search(r"/Date\((\d+)\)/", raw_exec)
+            if m_ms:
+                try:
+                    import pytz as _pytz
+                    utc_dt = datetime.fromtimestamp(int(m_ms.group(1)) / 1000.0, tz=_pytz.UTC)
+                    close_dt = utc_dt.astimezone(_pytz.timezone("America/Mexico_City")).replace(tzinfo=None)
+                except Exception:
+                    close_dt = now_dt
+
+            margin_rel = float(tr.get("margin_used") or 0.0)
+            dbSession.execute(text("""
+                UPDATE trades
+                SET status = 'CLOSED',
+                    exitPrice = :epx,
+                    pnl = :pnl,
+                    closeTime = :ct
+                WHERE idTrade = :idt AND status = 'OPEN'
+            """), {"epx": exit_px, "pnl": round(realised_pnl, 2), "ct": close_dt, "idt": tr["idTrade"]})
+            dbSession.execute(text("""
+                UPDATE cuenta
+                SET Capital = COALESCE(Capital, 0) + :delta
+                WHERE idCuenta = :idc
+            """), {"delta": round(margin_rel + realised_pnl, 2), "idc": idCuenta})
+            dbSession.commit()
+            closed_ids.add(tr["idTrade"])
+            logger.info(
+                f"🔄 [RIDER SL-SYNC] Trade #{tr['idTrade']} ({symbol}, ticket={tk}) cerrado por SL en FOREX.com "
+                f"@ {exit_px} | PnL={realised_pnl:+.2f} USD | Margen liberado=${margin_rel:.2f} | Cuenta #{idCuenta}"
+            )
+
+        if closed_ids:
+            return [tr for tr in openTrades if tr["idTrade"] not in closed_ids]
+    except Exception as ex:
+        logger.debug(f"⚠️ [RIDER SL-SYNC] Error sincronizando cierres broker para Cuenta #{idCuenta} {symbol}: {ex}")
+    return openTrades
+
+
 def checkCartTradeExistsForCandle(dbSession, idCuenta: int, symbol: str, candleDt: datetime = None, timeframe: str = "1h") -> bool:
     """
     Verifica si ya existe un trade CART (RIDER) abierto para este par y cuenta,
@@ -1761,7 +1892,7 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
     hasSell = latestSig.get("hasSellSignal", False)
 
     openTrades = dbSession.execute(text("""
-        SELECT idTrade, symbol, direction, size, entryPrice, margin_used, ticketId, openTime
+        SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, margin_used, ticketId, openTime
         FROM trades
         WHERE idCuenta = :idc
           AND (strategy = 'RIDER' OR strategy LIKE '%CART%')
@@ -1769,6 +1900,10 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
           AND status = 'OPEN'
         ORDER BY idTrade ASC
     """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+
+    # Sincronización automática de cierres por Stop Loss ejecutados del lado del bróker (FOREX.com)
+    if openTrades:
+        openTrades = _reconcileBrokerClosedRiderTrades(dbSession, idCuenta, symbol, openTrades)
 
     if openTrades and px is not None and cMax is not None and cMin is not None:
         firstDir = str(openTrades[0]["direction"] or "LARGO").upper()
@@ -1826,15 +1961,24 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                         candidateSl = runningExtreme * (1.0 + stopLossRatio)
                         currentSl = min(currentSl, candidateSl)  # NUNCA AUMENTA
 
-        # Actualizar extremo con precio actual en vivo
+        # Actualizar extremo con precio actual en vivo + memoria intravela por idTrade
+        firstTradeId = int(openTrades[0]["idTrade"])
         if isLong:
             if px > runningExtreme:
                 runningExtreme = px
+            prevPeak = _RIDER_TRADE_EXTREME_CACHE.get(firstTradeId)
+            if prevPeak is not None and prevPeak > runningExtreme:
+                runningExtreme = prevPeak
+            _RIDER_TRADE_EXTREME_CACHE[firstTradeId] = runningExtreme
             candidateSl = runningExtreme * (1.0 - stopLossRatio)
             currentSl = max(currentSl, candidateSl)
         else:
             if px < runningExtreme:
                 runningExtreme = px
+            prevPeak = _RIDER_TRADE_EXTREME_CACHE.get(firstTradeId)
+            if prevPeak is not None and prevPeak < runningExtreme:
+                runningExtreme = prevPeak
+            _RIDER_TRADE_EXTREME_CACHE[firstTradeId] = runningExtreme
             candidateSl = runningExtreme * (1.0 + stopLossRatio)
             currentSl = min(currentSl, candidateSl)
 
@@ -1931,6 +2075,28 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
 
         trailingSlPx = currentSl
 
+        # 3b. Profit-Lock Escalonado (Candado Progresivo de Ganancias — red de seguridad siempre activa en RIDER):
+        #     - >= 1.0 ATR: BreakEven + 0.25 ATR (nunca vuelve a quedar negativa)
+        #     - >= 2.0 ATR: asegura 55% del pico alcanzado
+        #     - >= 3.0 ATR: asegura 72% del pico alcanzado (rallies explosivos tipo FOMC/noticias)
+        profitLockTier = None
+        profitLockPx = None
+        hitProfitLock = False
+        excursion = (runningExtreme - avgEntryPx) if isLong else (avgEntryPx - runningExtreme)
+        excursionAtr = (excursion / atrVal) if (atrVal > 0 and excursion > 0) else 0.0
+        if atrVal > 0 and excursion > 0:
+            if excursionAtr >= 3.0:
+                profitLockTier = "72%"
+                profitLockPx = (avgEntryPx + 0.72 * excursion) if isLong else (avgEntryPx - 0.72 * excursion)
+            elif excursionAtr >= 2.0:
+                profitLockTier = "55%"
+                profitLockPx = (avgEntryPx + 0.55 * excursion) if isLong else (avgEntryPx - 0.55 * excursion)
+            elif excursionAtr >= 1.0:
+                profitLockTier = "BE+0.25ATR"
+                profitLockPx = (avgEntryPx + 0.25 * atrVal) if isLong else (avgEntryPx - 0.25 * atrVal)
+            if profitLockPx is not None:
+                hitProfitLock = bool((isLong and px <= profitLockPx) or (not isLong and px >= profitLockPx))
+
         # 5. Cierre preventivo de Fin de Semana:
         # Solo aplica a la estrategia RIDER para activos internacionales/Forex (las emisoras mexicanas y criptomonedas permanecen abiertas)
         hitWeekendClose = False
@@ -1946,18 +2112,20 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                 hitDividendClose = True
                 dividendReason = divDetail
 
-        shouldClose = hitCarReentry or hitBreakevenExit or hitTrailingSl or hitEmergencySl or hitWeekendClose or hitDividendClose
+        shouldClose = hitCarReentry or hitBreakevenExit or hitTrailingSl or hitProfitLock or hitEmergencySl or hitWeekendClose or hitDividendClose
 
         if shouldLogStatus(idCuenta, symbol, 30.0) or shouldClose:
             logger.info(
                 f"📈 [CART] Cuenta {idCuenta} | {symbol} ({timeframe}) | "
                 f"Px={px:.5f} | CAR=[{cMin:.5f}, {cMax:.5f}] | ATR14={atrVal:.5f} | "
                 f"BE(on={salirBreakeven}, armed={beArmed}, floor={f'{beFloorPx:.5f}' if beFloorPx else '-'}) | "
+                f"ProfitLock(tier={profitLockTier or '-'}, floor={f'{profitLockPx:.5f}' if profitLockPx else '-'}, exc={excursionAtr:.2f}ATR) | "
                 f"TrailingSL={trailingSlPx:.5f} (Extremo={runningExtreme:.5f} | NATR={tslPct:.2f}% | usarTSL={usarTSL}) | "
-                f"hitCar={hitCarReentry} | hitBE={hitBreakevenExit} | hitSL={hitTrailingSl} | hitWeekend={hitWeekendClose} | hitDiv={hitDividendClose} | OpenTrades={len(openTrades)}"
+                f"hitCar={hitCarReentry} | hitBE={hitBreakevenExit} | hitPL={hitProfitLock} | hitSL={hitTrailingSl} | hitWeekend={hitWeekendClose} | hitDiv={hitDividendClose} | OpenTrades={len(openTrades)}"
             )
 
         if shouldClose:
+            _RIDER_TRADE_EXTREME_CACHE.pop(firstTradeId, None)
             tslBetterThanBe = bool(
                 hitTrailingSl and beFloorPx is not None and (
                     (isLong and trailingSlPx > beFloorPx) or (not isLong and trailingSlPx < beFloorPx)
@@ -1967,6 +2135,8 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
                 closeReasonComment = f"Cierre preventivo RIDER por periodo de dividendos ({dividendReason}) para {symbol}"
             elif hitWeekendClose:
                 closeReasonComment = f"Cierre preventivo RIDER por fin de semana (15:30 CDMX - 30min antes del cierre de mercado para {symbol})"
+            elif hitProfitLock and profitLockPx is not None:
+                closeReasonComment = f"Cierre RIDER por Profit-Lock Escalonado ({profitLockTier} @ {profitLockPx:.5f} | Pico={runningExtreme:.5f}, +{excursionAtr:.2f} ATR)"
             elif tslBetterThanBe:
                 closeReasonComment = f"Cierre RIDER por Trailing Stop Loss NATR ({'-' if isLong else '+'}{tslPct:.2f}% @ {trailingSlPx:.5f})"
             elif hitBreakevenExit and beFloorPx is not None:

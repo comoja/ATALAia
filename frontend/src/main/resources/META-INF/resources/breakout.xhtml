@@ -1415,7 +1415,7 @@
                 var tradeBox = null;
                 var minRrVal = (rangeObj && rangeObj.minRr) ? Number(rangeObj.minRr) : 1.0;
 
-                if (activeTrade && activeTrade.idTrade && activeTrade.entryPrice) {
+                if (activeTrade && activeTrade.idTrade && activeTrade.entryPrice && !activeTrade.closeTime) {
                     var isBuy = activeTrade.isLong || (activeTrade.direction && activeTrade.direction.indexOf('LARG') !== -1);
                     var bLiveCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice)))
                         ? Number(activeTrade.currentPrice)
@@ -1426,24 +1426,12 @@
                         tp: Number(activeTrade.takeProfit),
                         sl: (activeTrade.hasTsl && activeTrade.tslPrice) ? Number(activeTrade.tslPrice) : Number(activeTrade.stopLoss),
                         startTs: parseBreakoutDateMs(activeTrade.openTime),
-                        endTs: activeTrade.closeTime ? parseBreakoutDateMs(activeTrade.closeTime) : null,
-                        isLive: !activeTrade.closeTime,
+                        endTs: null,
+                        isLive: true,
                         currentPrice: bLiveCurPx,
                         pnl: Number(activeTrade.pnl || 0),
                         progressPct: (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : null,
                         label: 'Operación Activa #' + (activeTrade.ticketId || activeTrade.idTrade)
-                    };
-                } else if (todaySignal && todaySignal.entry) {
-                    var isBuySig = (todaySignal.direction === 'LARGO' || todaySignal.direction === 'BUY');
-                    tradeBox = {
-                        isBuy: isBuySig,
-                        entry: Number(todaySignal.entry),
-                        tp: Number(todaySignal.takeProfit),
-                        sl: Number(todaySignal.stopLoss),
-                        startTs: parseBreakoutDateMs(todaySignal.datetime),
-                        endTs: (todaySignal.closeTimeMs !== undefined && todaySignal.closeTimeMs !== null) ? Number(todaySignal.closeTimeMs) : (todaySignal.closeTime ? parseBreakoutDateMs(todaySignal.closeTime) : null),
-                        exitReason: todaySignal.exitReason || null,
-                        label: 'Señal BREAKOUT (' + (isBuySig ? 'COMPRA' : 'VENTA') + ')'
                     };
                 }
 
@@ -1696,93 +1684,7 @@
                     }
                 }
 
-                // 3. Señales BREAKOUT detectadas dentro del historial visible (cuando no existe ya un trade real en esa misma entrada)
-                if (Array.isArray(sList) && sList.length > 0 && minHistTs && maxHistTs) {
-                    for (var si = 0; si < sList.length; si++) {
-                        var sg = sList[si];
-                        if (!sg || !sg.entry || !sg.datetime) continue;
-                        var sgStartTs = parseBreakoutDateMs(sg.datetime);
-                        if (!sgStartTs || sgStartTs < (minHistTs - 3600000) || sgStartTs > (maxHistTs + 3600000)) continue;
-
-                        // Evitar duplicar marcador si ya hay un trade real en un radio de 25 min
-                        var hasRealNear = breakoutBuyEntries.concat(breakoutSellEntries).some(function (it) {
-                            return it.trade && Math.abs(it.x - sgStartTs) <= 25 * 60 * 1000;
-                        });
-                        if (hasRealNear) continue;
-
-                        var sgIsBuy = (sg.direction === 'LARGO' || sg.direction === 'BUY');
-                        var sgEntryPx = Number(sg.entry);
-                        var sgTp = sg.takeProfit ? Number(sg.takeProfit) : null;
-                        var sgSl = sg.stopLoss ? Number(sg.stopLoss) : null;
-                        var sgCEnt = findClosestBreakoutCandle(sgStartTs, pricePoints);
-                        var sgEX = sgCEnt ? sgCEnt.x : sgStartTs;
-
-                        var sgEntItem = {
-                            x: sgEX,
-                            y: sgEntryPx,
-                            isMarker: true,
-                            markerType: 'ENTRY',
-                            isBuy: sgIsBuy,
-                            label: (sgIsBuy ? '▲ Entrada COMPRA' : '▼ Entrada VENTA') + ' @ ' + sgEntryPx.toFixed(dec)
-                        };
-                        if (sgIsBuy) breakoutBuyEntries.push(sgEntItem);
-                        else breakoutSellEntries.push(sgEntItem);
-
-                        // Resolver cierre de la señal (desde backend o por toque intravela de TP/SL)
-                        var sgCloseTs = (sg.closeTimeMs !== undefined && sg.closeTimeMs !== null) ? Number(sg.closeTimeMs) : (sg.closeTime ? parseBreakoutDateMs(sg.closeTime) : null);
-                        var sgReason = sg.exitReason || null;
-                        var sgExitPx = (sg.exitPrice !== undefined && sg.exitPrice !== null && !isNaN(Number(sg.exitPrice))) ? Number(sg.exitPrice) : null;
-
-                        if (!sgCloseTs && pricePoints.length > 0) {
-                            for (var pp = 0; pp < pricePoints.length; pp++) {
-                                var pBar = pricePoints[pp];
-                                if (pBar.x <= sgEX) continue;
-                                if (sgIsBuy) {
-                                    if (sgTp && pBar.high >= sgTp) { sgCloseTs = pBar.x; sgReason = 'TAKE_PROFIT'; sgExitPx = sgTp; break; }
-                                    if (sgSl && pBar.low <= sgSl) { sgCloseTs = pBar.x; sgReason = 'STOP_LOSS'; sgExitPx = sgSl; break; }
-                                } else {
-                                    if (sgTp && pBar.low <= sgTp) { sgCloseTs = pBar.x; sgReason = 'TAKE_PROFIT'; sgExitPx = sgTp; break; }
-                                    if (sgSl && pBar.high >= sgSl) { sgCloseTs = pBar.x; sgReason = 'STOP_LOSS'; sgExitPx = sgSl; break; }
-                                }
-                            }
-                        }
-
-                        if (sgCloseTs) {
-                            var sgCExt = findClosestBreakoutCandle(sgCloseTs, pricePoints);
-                            var sgXX = sgCExt ? sgCExt.x : sgCloseTs;
-                            if (sgExitPx === null || isNaN(sgExitPx)) {
-                                var rUp = String(sgReason || '').toUpperCase();
-                                if (rUp.indexOf('TP') !== -1 || rUp.indexOf('PROFIT') !== -1) sgExitPx = sgTp;
-                                else if (rUp.indexOf('SL') !== -1 || rUp.indexOf('LOSS') !== -1) sgExitPx = sgSl;
-                                if ((sgExitPx === null || isNaN(sgExitPx)) && sgCExt) sgExitPx = sgCExt.y;
-                            }
-                            if (sgXX && sgExitPx !== null && !isNaN(sgExitPx)) {
-                                var rUp2 = String(sgReason || '').toUpperCase();
-                                var sgIsWin = (rUp2.indexOf('TP') !== -1 || rUp2.indexOf('PROFIT') !== -1) ? true :
-                                    ((rUp2.indexOf('SL') !== -1 || rUp2.indexOf('LOSS') !== -1) ? false :
-                                        (sgIsBuy ? (sgExitPx >= sgEntryPx) : (sgExitPx <= sgEntryPx)));
-                                var reasonClean = sgReason ? (' (' + String(sgReason).replace('_', ' ') + ')') : '';
-                                breakoutExits.push({
-                                    x: sgXX,
-                                    y: sgExitPx,
-                                    isMarker: true,
-                                    markerType: 'EXIT',
-                                    isWin: sgIsWin,
-                                    exitReason: sgReason,
-                                    label: '◆ Salida' + reasonClean + ' @ ' + sgExitPx.toFixed(dec)
-                                });
-                                breakoutTradeConnectors.push({
-                                    x1: sgEX,
-                                    y1: sgEntryPx,
-                                    x2: sgXX,
-                                    y2: sgExitPx,
-                                    isWin: sgIsWin,
-                                    isBuy: sgIsBuy
-                                });
-                            }
-                        }
-                    }
-                }
+                // 3. Gráfica principal limpia: solo entrada vigente (con cajones SL/TP) y operaciones reales cerradas (punto inicio + línea + punto final).
 
                 if (breakoutBuyEntries.length > 0) {
                     datasets.push({
@@ -2356,37 +2258,33 @@
                     }
                 };
 
-                // Aplicar auto-zoom de sesión si está disponible y el usuario no ha solicitado ver todo
-                var nowMs = Date.now();
-                var cutoffValMs = (rangeObj && rangeObj.cutoffTimeMs) ? Number(rangeObj.cutoffTimeMs) : (zoomObj && zoomObj.endTsMs ? Number(zoomObj.endTsMs) : null);
-                var isSessionActive = cutoffValMs ? (nowMs <= cutoffValMs) : false;
+                // Aplicar auto-zoom SOLO cuando existe una entrada vigente activa (encuadrando entrada, SL, TP, velas y avance en $)
+                if (!_breakoutZoomResetByUser && tradeBox && tradeBox.isLive && pricePoints.length > 0) {
+                    var bStep = (pricePoints.length > 1) ? Math.max(60000, Math.abs(pricePoints[pricePoints.length - 1].x - pricePoints[pricePoints.length - 2].x)) : 300000;
+                    var bMaxTs = pricePoints[pricePoints.length - 1].x;
+                    var bMinHist = pricePoints[0].x;
+                    var bOpenTs = tradeBox.startTs || bMaxTs;
+                    chartOptions.scales.x.min = Math.max(bMinHist, bOpenTs - (10 * bStep));
+                    chartOptions.scales.x.max = bMaxTs + (4 * bStep);
 
-                if (!_breakoutZoomResetByUser && isSessionActive && rangeObj && (rangeObj.rangeStartMs || zoomObj.startTsMs) && cutoffValMs) {
-                    chartOptions.scales.x.min = Number(rangeObj.rangeStartMs || zoomObj.startTsMs);
-                    chartOptions.scales.x.max = Number(cutoffValMs);
-
-                    // Encuadrar el eje Y visible a las velas dentro de la ventana de sesión y los niveles del rango
                     var visMinY = Infinity;
                     var visMaxY = -Infinity;
                     for (var pIdx = 0; pIdx < pricePoints.length; pIdx++) {
                         var ptItem = pricePoints[pIdx];
-                        if (ptItem.x >= chartOptions.scales.x.min && ptItem.x <= chartOptions.scales.x.max) {
+                        if (ptItem.x >= chartOptions.scales.x.min && ptItem.x <= bMaxTs) {
                             var lVal = (ptItem.low !== undefined && !isNaN(ptItem.low)) ? ptItem.low : ptItem.y;
                             var hVal = (ptItem.high !== undefined && !isNaN(ptItem.high)) ? ptItem.high : ptItem.y;
                             if (lVal < visMinY) visMinY = lVal;
                             if (hVal > visMaxY) visMaxY = hVal;
                         }
                     }
-                    if (rangeObj && rangeObj.rangeHigh && rangeObj.rangeLow) {
-                        if (Number(rangeObj.rangeLow) < visMinY) visMinY = Number(rangeObj.rangeLow);
-                        if (Number(rangeObj.rangeHigh) > visMaxY) visMaxY = Number(rangeObj.rangeHigh);
-                    }
-                    if (tradeBox && tradeBox.tp && tradeBox.sl) {
-                        var minBox = Math.min(tradeBox.tp, tradeBox.sl, tradeBox.entry);
-                        var maxBox = Math.max(tradeBox.tp, tradeBox.sl, tradeBox.entry);
-                        if (minBox < visMinY) visMinY = minBox;
-                        if (maxBox > visMaxY) visMaxY = maxBox;
-                    }
+                    [tradeBox.entry, tradeBox.tp, tradeBox.sl, tradeBox.currentPrice].forEach(function (lv) {
+                        if (lv !== null && lv !== undefined && !isNaN(Number(lv)) && Number(lv) > 0) {
+                            var nv = Number(lv);
+                            if (nv < visMinY) visMinY = nv;
+                            if (nv > visMaxY) visMaxY = nv;
+                        }
+                    });
                     if (visMinY !== Infinity && visMaxY !== -Infinity && visMaxY > visMinY) {
                         var yPad = (visMaxY - visMinY) * 0.12;
                         chartOptions.scales.y.min = visMinY - yPad;

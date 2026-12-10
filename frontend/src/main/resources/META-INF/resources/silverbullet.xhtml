@@ -1145,7 +1145,8 @@
                 var tradeBoxes = [];
                 var tradeConnectors = [];
 
-                if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit) {
+                // 1. Entrada actual vigente: cajones SL/TP + avance + marcador de entrada
+                if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit && !activeTrade.closeTime) {
                     var atStart = parseSbDateMs(activeTrade.openTime) || minTs;
                     var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1 || String(activeTrade.direction || '').toUpperCase().indexOf('BUY') !== -1;
                     var atCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice)))
@@ -1164,66 +1165,44 @@
                         pnl: Number(activeTrade.pnl || 0),
                         progressPct: (activeTrade.progressPct !== null && activeTrade.progressPct !== undefined && !isNaN(Number(activeTrade.progressPct))) ? Number(activeTrade.progressPct) : null
                     });
-                }
-
-                for (var si = 0; si < sList.length; si++) {
-                    var sg = sList[si];
-                    if (!sg || !sg.entry) continue;
-                    var sTs = sg.timeMs ? Number(sg.timeMs) : parseSbDateMs(sg.datetime);
-                    if (!sTs || sTs < minTs - 3600000 || sTs > maxTs + 3600000) continue;
-                    var isL = (sg.direction === 'LARGO' || sg.direction === 'BUY');
-                    var ptE = {
-                        x: sTs, y: Number(sg.entry), isMarker: true,
-                        label: (isL ? '▲ Entrada LARGO' : '▼ Entrada CORTO') + ' (' + (sg.windowLabel || 'SB') + ') @ ' + Number(sg.entry).toFixed(dec)
+                    var atEntPt = {
+                        x: atStart, y: Number(activeTrade.entryPrice), isMarker: true,
+                        label: (atIsBuy ? '▲ Entrada LARGO (Vigente)' : '▼ Entrada CORTO (Vigente)') + ' @ ' + Number(activeTrade.entryPrice).toFixed(dec)
                     };
-                    if (isL) buyEntries.push(ptE); else sellEntries.push(ptE);
-
-                    var closeMs = sg.closeTimeMs ? Number(sg.closeTimeMs) : (sg.closeTime ? parseSbDateMs(sg.closeTime) : null);
-                    if (sg.stopLoss && sg.takeProfit) {
-                        tradeBoxes.push({
-                            isBuy: isL,
-                            entry: Number(sg.entry),
-                            tp: Number(sg.takeProfit),
-                            sl: Number(sg.stopLoss),
-                            startTs: sTs,
-                            endTs: closeMs || maxTs,
-                            exitReason: sg.exitReason || null,
-                            isLive: !closeMs
-                        });
-                    }
-                    if (closeMs && sg.exitPrice !== null && sg.exitPrice !== undefined) {
-                        var rUp = String(sg.exitReason || '').toUpperCase();
-                        var isWin = (rUp.indexOf('PROFIT') !== -1 || rUp.indexOf('TP') !== -1) ? true :
-                            ((rUp.indexOf('LOSS') !== -1 || rUp.indexOf('SL') !== -1) ? false :
-                                (isL ? (Number(sg.exitPrice) >= Number(sg.entry)) : (Number(sg.exitPrice) <= Number(sg.entry))));
-                        exits.push({
-                            x: closeMs, y: Number(sg.exitPrice), isMarker: true, isWin: isWin,
-                            label: '◆ Salida (' + (sg.exitReason || '') + ') @ ' + Number(sg.exitPrice).toFixed(dec)
-                        });
-                        tradeConnectors.push({
-                            x1: sTs, y1: Number(sg.entry),
-                            x2: closeMs, y2: Number(sg.exitPrice),
-                            isWin: isWin
-                        });
-                    }
+                    if (atIsBuy) buyEntries.push(atEntPt); else sellEntries.push(atEntPt);
                 }
 
-                // Si existe un FVG activo esperando retest sin señal disparada aún, proyectar su caja TP/SL
-                if (winObj && winObj.fvg && winObj.fvg.entry && winObj.fvg.tp && winObj.fvg.sl && winObj.fvg.status !== 'ACTIVADO') {
-                    var fStart = Number(winObj.fvg.candleTimeMs || minTs);
-                    var fEnd = Number(winObj.execEndMs || maxTs);
-                    if (fStart >= minTs - 3600000) {
-                        tradeBoxes.push({
-                            isBuy: winObj.fvg.direction === 'LARGO',
-                            entry: Number(winObj.fvg.entry),
-                            tp: Number(winObj.fvg.tp),
-                            sl: Number(winObj.fvg.sl),
-                            startTs: fStart,
-                            endTs: fEnd,
-                            exitReason: 'ESPERANDO RETEST',
-                            isLive: false
-                        });
-                    }
+                // 2. Operaciones reales cerradas: SOLO punto de inicio + línea conectora + punto final (sin cajones SL/TP)
+                var sbRealTrades = [];
+                try {
+                    var sbRtEl = document.querySelector("[id$='silverBulletRealTradesJsonData']");
+                    if (sbRtEl && sbRtEl.value) sbRealTrades = JSON.parse(sbRtEl.value) || [];
+                } catch (e) { sbRealTrades = []; }
+                for (var ri = 0; ri < sbRealTrades.length; ri++) {
+                    var rt = sbRealTrades[ri];
+                    if (!rt || rt.isSubtotal || !rt.entryPrice) continue;
+                    var rCloseMs = (rt.closeTime && rt.closeTime !== 'EN CURSO' && rt.closeTime !== '-') ? parseSbDateMs(rt.closeTime) : null;
+                    if (!rCloseMs || rt.exitPrice === null || rt.exitPrice === undefined) continue;
+                    var rOpenMs = parseSbDateMs(rt.openTime);
+                    if (!rOpenMs || (rOpenMs < minTs - 3600000 && rCloseMs < minTs - 3600000)) continue;
+                    var rDir = String(rt.direction || '').toUpperCase();
+                    var rIsL = (rDir.indexOf('LARG') !== -1 || rDir.indexOf('BUY') !== -1 || rDir.indexOf('COMPRA') !== -1);
+                    var rPnl = Number(rt.netPnl !== undefined ? rt.netPnl : (rt.pnl || 0));
+                    var rWin = (rt.isWin !== undefined && rt.isWin !== null) ? Boolean(rt.isWin) : (rPnl >= 0);
+                    var rPtE = {
+                        x: rOpenMs, y: Number(rt.entryPrice), isMarker: true,
+                        label: (rIsL ? '▲ Entrada LARGO' : '▼ Entrada CORTO') + ' #' + (rt.ticketId || rt.idTrade || (ri + 1)) + ' @ ' + Number(rt.entryPrice).toFixed(dec)
+                    };
+                    if (rIsL) buyEntries.push(rPtE); else sellEntries.push(rPtE);
+                    exits.push({
+                        x: rCloseMs, y: Number(rt.exitPrice), isMarker: true, isWin: rWin,
+                        label: '◆ Salida #' + (rt.ticketId || rt.idTrade || (ri + 1)) + ' @ ' + Number(rt.exitPrice).toFixed(dec) + ' (' + (rPnl >= 0 ? '+$' : '-$') + Math.abs(rPnl).toFixed(2) + ')'
+                    });
+                    tradeConnectors.push({
+                        x1: rOpenMs, y1: Number(rt.entryPrice),
+                        x2: rCloseMs, y2: Number(rt.exitPrice),
+                        isWin: rWin
+                    });
                 }
 
                 if (buyEntries.length > 0) {
@@ -1570,6 +1549,37 @@
                         }
                     }
                 };
+
+                // Auto-zoom SOLO cuando existe una entrada vigente activa (encuadrando entrada, SL, TP, velas y avance en $)
+                if (tradeBoxes.length > 0 && tradeBoxes[0].isLive && pricePoints.length > 0) {
+                    var tbLive = tradeBoxes[0];
+                    var sbStep = (pricePoints.length > 1) ? Math.max(60000, Math.abs(pricePoints[pricePoints.length - 1].x - pricePoints[pricePoints.length - 2].x)) : 300000;
+                    var sbOpenTs = tbLive.startTs || maxTs;
+                    chartOptions.scales.x.min = Math.max(minTs, sbOpenTs - (10 * sbStep));
+                    chartOptions.scales.x.max = maxTs + (4 * sbStep);
+                    var sbMinY = Infinity, sbMaxY = -Infinity;
+                    for (var pi = 0; pi < pricePoints.length; pi++) {
+                        var pp = pricePoints[pi];
+                        if (pp.x >= chartOptions.scales.x.min && pp.x <= maxTs) {
+                            var lo = (pp.low !== undefined && !isNaN(pp.low)) ? pp.low : pp.y;
+                            var hi = (pp.high !== undefined && !isNaN(pp.high)) ? pp.high : pp.y;
+                            if (lo < sbMinY) sbMinY = lo;
+                            if (hi > sbMaxY) sbMaxY = hi;
+                        }
+                    }
+                    [tbLive.entry, tbLive.tp, tbLive.sl, tbLive.currentPrice].forEach(function (lv) {
+                        if (lv !== null && lv !== undefined && !isNaN(Number(lv)) && Number(lv) > 0) {
+                            var nv = Number(lv);
+                            if (nv < sbMinY) sbMinY = nv;
+                            if (nv > sbMaxY) sbMaxY = nv;
+                        }
+                    });
+                    if (sbMinY !== Infinity && sbMaxY !== -Infinity && sbMaxY > sbMinY) {
+                        var sbPad = (sbMaxY - sbMinY) * 0.12;
+                        chartOptions.scales.y.min = sbMinY - sbPad;
+                        chartOptions.scales.y.max = sbMaxY + sbPad;
+                    }
+                }
 
                 if (isPoll === true && _sbChartInstance && _sbChartInstance.ctx && _sbChartInstance.canvas === canvas) {
                     _sbChartInstance.$sbState = sbState;

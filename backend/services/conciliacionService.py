@@ -231,13 +231,31 @@ async def obtenerConciliacionPosiciones(
                         sym_formatted = sym_raw
                     p_dict["symbolResuelto"] = sym_formatted
 
-                    # Si es par de divisas forex estándar (ej. EUR/GBP, AUD/CAD), 1 lote = 100,000 unidades nominales.
-                    # Para metales (XAU, XAG), criptos o índices, el volumen es directo en contratos/lotes.
-                    is_forex_fx_pair = ("/" in sym_formatted and len(sym_formatted) == 7 and not any(k in sym_formatted.upper() for k in ["XAU", "XAG", "BTC", "ETH"]))
+                    # Conversión inversa exacta de lotes Excent -> unidades ATALAia (espejo de excent_client.normalizeVolume)
+                    sym_up = sym_formatted.upper()
+                    clean_sym_up = sym_up.replace("/", "").replace("_", "")
+                    is_oil = any(k in clean_sym_up for k in ["XTI", "XBR", "WTI", "BRENT", "USOIL", "UKOIL", "CRUDE"])
+                    is_us_idx = any(k in clean_sym_up for k in ["DJI", "US30", "SPX", "SPX500", "NDX", "NAS100"])
+                    is_gold = ("XAU" in clean_sym_up or "GOLD" in clean_sym_up)
+                    is_silver = ("XAG" in clean_sym_up or "SILVER" in clean_sym_up)
+                    is_crypto = any(k in clean_sym_up for k in ["BTC", "BITCOIN", "ETH", "ETHEREUM", "SOL", "LTC", "XRP", "DOGE"])
+                    is_forex_fx_pair = ("/" in sym_up and len(sym_up) == 7 and not (is_oil or is_gold or is_silver or is_crypto))
+
                     if is_forex_fx_pair:
-                        p_dict["Quantity"] = vol * 100000.0 if vol < 50.0 else vol
-                    else:
+                        p_dict["Quantity"] = round(vol * 100000.0, 4) if vol < 50.0 else vol
+                    elif is_oil:
+                        p_dict["Quantity"] = round(vol * 1000.0, 4) if vol < 50.0 else vol
+                    elif is_us_idx:
+                        p_dict["Quantity"] = round(vol * 10.0, 4) if vol < 50.0 else vol
+                    elif is_gold:
+                        p_dict["Quantity"] = round(vol * 100.0, 4) if vol < 50.0 else vol
+                    elif is_silver:
+                        p_dict["Quantity"] = round(vol * 5000.0, 4) if vol < 50.0 else vol
+                    elif is_crypto:
                         p_dict["Quantity"] = vol
+                    else:
+                        # Acciones / ETFs US (ej. EWW, AAPL, NVDA): 1 lote Excent = 100 acciones
+                        p_dict["Quantity"] = round(vol * 100.0, 4) if vol < 50.0 else vol
 
                     p_dict["Price"] = float(p.get("openPrice") or 0.0)
                     p_dict["CurrentPrice"] = float(p.get("currentPrice") or 0.0)
