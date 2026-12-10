@@ -1607,133 +1607,125 @@ def parseCandleDateTime(dtVal: Any) -> datetime:
 
 
 _FOREX_OPEN_TICKETS_CACHE: Dict[int, Tuple[float, set, Optional[Dict[str, Any]]]] = {}
+_EXCENT_OPEN_TICKETS_CACHE: Dict[int, Tuple[float, set, Optional[Dict[str, Any]]]] = {}
 _RIDER_TRADE_EXTREME_CACHE: Dict[int, float] = {}
 
 
 def _reconcileBrokerClosedRiderTrades(dbSession, idCuenta: int, symbol: str, openTrades: list) -> list:
     """
-    Detecta cierres ejecutados automáticamente del lado del bróker (ej. Stop Loss en FOREX.com)
+    Detecta cierres ejecutados automáticamente del lado del bróker (ej. Stop Loss en FOREX.com o Excent Capital)
     para posiciones RIDER con stopLoss registrado, evitando que queden huérfanas como OPEN en ATALAia.
-    Solo cierra en BD cuando FOREX.com confirma la ejecución de cierre en /order/tradehistory.
+    Solo cierra en BD cuando el bróker confirma la ejecución de cierre.
     """
     if not openTrades:
         return openTrades
     now_dt = datetime.now()
-    candidates = []
+    forex_candidates = []
+    excent_candidates = []
     for tr in openTrades:
         tk = str(tr.get("ticketId") or "").strip()
-        if not tk or not tk.isdigit():
-            continue
-        if tr.get("stopLoss") is None:
+        if not tk or tr.get("stopLoss") is None:
             continue
         ot = tr.get("openTime")
         if ot and isinstance(ot, datetime) and (now_dt - ot).total_seconds() < 45:
             continue
-        candidates.append((tr, tk))
-    if not candidates:
+        if tk.isdigit():
+            forex_candidates.append((tr, tk))
+        elif "-" in tk and len(tk) >= 32:
+            excent_candidates.append((tr, tk))
+    if not forex_candidates and not excent_candidates:
         return openTrades
 
-    try:
-        import time as _t
-        import httpx as _httpx
-        from backend.api.routes import _get_account_forex_config
+    closed_ids = set()
 
-        now_ts = _t.time()
-        cached = _FOREX_OPEN_TICKETS_CACHE.get(int(idCuenta))
-        open_set = None
-        sess_info = None
-        if cached and (now_ts - cached[0]) < 45.0:
-            open_set = cached[1]
-            sess_info = cached[2]
-        else:
-            cfg = _get_account_forex_config(int(idCuenta), dbSession)
-            if not cfg or not cfg.get("username") or not cfg.get("password"):
-                return openTrades
-            with _httpx.Client(timeout=8.0) as cli:
-                sr = cli.post(
-                    f"{cfg['api_url']}/session",
-                    json={"UserName": cfg["username"], "Password": cfg["password"], "AppKey": cfg["app_key"] or "1"},
-                    headers={"Content-Type": "application/json"},
-                )
-                if sr.status_code != 200 or not sr.json().get("Session"):
-                    return openTrades
-                tok = sr.json()["Session"]
-                hdr = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
-                acc = cli.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=hdr).json()
-                tas = acc.get("TradingAccounts") or []
-                if not tas:
-                    return openTrades
-                ta_id = tas[0]["TradingAccountId"]
-                op_res = cli.get(f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}", headers=hdr)
-                if op_res.status_code != 200:
-                    return openTrades
-                open_set = {str(p.get("OrderId")) for p in (op_res.json().get("OpenPositions") or []) if p.get("OrderId")}
-                sess_info = {"api_url": cfg["api_url"], "hdr": hdr, "ta_id": ta_id}
-                _FOREX_OPEN_TICKETS_CACHE[int(idCuenta)] = (now_ts, open_set, sess_info)
+    # 1. Reconciliación FOREX.com (tickets numéricos)
+    if forex_candidates:
+        try:
+            import time as _t
+            import httpx as _httpx
+            from backend.api.routes import _get_account_forex_config
 
-        missing = [(tr, tk) for (tr, tk) in candidates if tk not in open_set]
-        if not missing or not sess_info:
-            return openTrades
+            now_ts = _t.time()
+            cached = _FOREX_OPEN_TICKETS_CACHE.get(int(idCuenta))
+            open_set = None
+            sess_info = None
+            if cached and (now_ts - cached[0]) < 45.0:
+                open_set = cached[1]
+                sess_info = cached[2]
+            else:
+                cfg = _get_account_forex_config(int(idCuenta), dbSession)
+                if cfg and cfg.get("username") and cfg.get("password"):
+                    with _httpx.Client(timeout=8.0) as cli:
+                        sr = cli.post(
+                            f"{cfg['api_url']}/session",
+                            json={"UserName": cfg["username"], "Password": cfg["password"], "AppKey": cfg["app_key"] or "1"},
+                            headers={"Content-Type": "application/json"},
+                        )
+                        if sr.status_code == 200 and sr.json().get("Session"):
+                            tok = sr.json()["Session"]
+                            hdr = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+                            acc = cli.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=hdr).json()
+                            tas = acc.get("TradingAccounts") or []
+                            if tas:
+                                ta_id = tas[0]["TradingAccountId"]
+                                op_res = cli.get(f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}", headers=hdr)
+                                if op_res.status_code == 200:
+                                    open_set = {str(p.get("OrderId")) for p in (op_res.json().get("OpenPositions") or []) if p.get("OrderId")}
+                                    sess_info = {"api_url": cfg["api_url"], "hdr": hdr, "ta_id": ta_id}
+                                    _FOREX_OPEN_TICKETS_CACHE[int(idCuenta)] = (now_ts, open_set, sess_info)
 
-        with _httpx.Client(timeout=8.0) as cli:
-            th_res = cli.get(
-                f"{sess_info['api_url']}/order/tradehistory?TradingAccountId={sess_info['ta_id']}&MaxResults=80",
-                headers=sess_info["hdr"],
-            )
-            if th_res.status_code != 200:
-                return openTrades
-            history = th_res.json().get("TradeHistory") or []
+            if open_set is not None and sess_info:
+                missing = [(tr, tk) for (tr, tk) in forex_candidates if tk not in open_set]
+                if missing:
+                    with _httpx.Client(timeout=8.0) as cli:
+                        th_res = cli.get(
+                            f"{sess_info['api_url']}/order/tradehistory?TradingAccountId={sess_info['ta_id']}&MaxResults=80",
+                            headers=sess_info["hdr"],
+                        )
+                        history = (th_res.json().get("TradeHistory") or []) if th_res.status_code == 200 else []
+                    for tr, tk in missing:
+                        tk_int = int(tk)
+                        close_row = None
+                        for h in history:
+                            oids = h.get("OpeningOrderIds") or []
+                            if tk_int in oids and int(h.get("OrderId") or 0) != tk_int:
+                                close_row = h
+                                break
+                        if not close_row:
+                            continue
+                        exit_px = float(close_row.get("Price") or 0.0)
+                        realised_pnl = float(close_row.get("RealisedPnl") or 0.0)
+                        close_dt = now_dt
+                        raw_exec = str(close_row.get("ExecutedDateTimeUtc") or "")
+                        m_ms = re.search(r"/Date\((\d+)\)/", raw_exec)
+                        if m_ms:
+                            try:
+                                import pytz as _pytz
+                                utc_dt = datetime.fromtimestamp(int(m_ms.group(1)) / 1000.0, tz=_pytz.UTC)
+                                close_dt = utc_dt.astimezone(_pytz.timezone("America/Mexico_City")).replace(tzinfo=None)
+                            except Exception:
+                                close_dt = now_dt
+                        margin_rel = float(tr.get("margin_used") or 0.0)
+                        dbSession.execute(text("""
+                            UPDATE trades SET status = 'CLOSED', exitPrice = :epx, pnl = :pnl, closeTime = :ct
+                            WHERE idTrade = :idt AND status = 'OPEN'
+                        """), {"epx": exit_px, "pnl": round(realised_pnl, 2), "ct": close_dt, "idt": tr["idTrade"]})
+                        dbSession.execute(text("""
+                            UPDATE cuenta SET Capital = COALESCE(Capital, 0) + :delta WHERE idCuenta = :idc
+                        """), {"delta": round(margin_rel + realised_pnl, 2), "idc": idCuenta})
+                        dbSession.commit()
+                        closed_ids.add(tr["idTrade"])
+                        _RIDER_TRADE_EXTREME_CACHE.pop(int(tr["idTrade"]), None)
+                        logger.info(
+                            f"🔄 [RIDER SL-SYNC FOREX] Trade #{tr['idTrade']} ({symbol}, ticket={tk}) cerrado por SL "
+                            f"@ {exit_px} | PnL={realised_pnl:+.2f} USD | Margen liberado=${margin_rel:.2f} | Cuenta #{idCuenta}"
+                        )
+        except Exception as ex:
+            logger.debug(f"⚠️ [RIDER SL-SYNC FOREX] Error Cuenta #{idCuenta} {symbol}: {ex}")
 
-        closed_ids = set()
-        for tr, tk in missing:
-            tk_int = int(tk)
-            close_row = None
-            for h in history:
-                oids = h.get("OpeningOrderIds") or []
-                if tk_int in oids and int(h.get("OrderId") or 0) != tk_int:
-                    close_row = h
-                    break
-            if not close_row:
-                continue
-
-            exit_px = float(close_row.get("Price") or 0.0)
-            realised_pnl = float(close_row.get("RealisedPnl") or 0.0)
-            close_dt = now_dt
-            raw_exec = str(close_row.get("ExecutedDateTimeUtc") or "")
-            m_ms = re.search(r"/Date\((\d+)\)/", raw_exec)
-            if m_ms:
-                try:
-                    import pytz as _pytz
-                    utc_dt = datetime.fromtimestamp(int(m_ms.group(1)) / 1000.0, tz=_pytz.UTC)
-                    close_dt = utc_dt.astimezone(_pytz.timezone("America/Mexico_City")).replace(tzinfo=None)
-                except Exception:
-                    close_dt = now_dt
-
-            margin_rel = float(tr.get("margin_used") or 0.0)
-            dbSession.execute(text("""
-                UPDATE trades
-                SET status = 'CLOSED',
-                    exitPrice = :epx,
-                    pnl = :pnl,
-                    closeTime = :ct
-                WHERE idTrade = :idt AND status = 'OPEN'
-            """), {"epx": exit_px, "pnl": round(realised_pnl, 2), "ct": close_dt, "idt": tr["idTrade"]})
-            dbSession.execute(text("""
-                UPDATE cuenta
-                SET Capital = COALESCE(Capital, 0) + :delta
-                WHERE idCuenta = :idc
-            """), {"delta": round(margin_rel + realised_pnl, 2), "idc": idCuenta})
-            dbSession.commit()
-            closed_ids.add(tr["idTrade"])
-            logger.info(
-                f"🔄 [RIDER SL-SYNC] Trade #{tr['idTrade']} ({symbol}, ticket={tk}) cerrado por SL en FOREX.com "
-                f"@ {exit_px} | PnL={realised_pnl:+.2f} USD | Margen liberado=${margin_rel:.2f} | Cuenta #{idCuenta}"
-            )
-
-        if closed_ids:
-            return [tr for tr in openTrades if tr["idTrade"] not in closed_ids]
-    except Exception as ex:
-        logger.debug(f"⚠️ [RIDER SL-SYNC] Error sincronizando cierres broker para Cuenta #{idCuenta} {symbol}: {ex}")
+    # 2. Excent Capital: deshabilitado en SL-sync automático hasta validar paginación/multi-cuenta de getOpenPositions.
+    if closed_ids:
+        return [tr for tr in openTrades if tr["idTrade"] not in closed_ids]
     return openTrades
 
 
