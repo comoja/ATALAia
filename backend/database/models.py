@@ -283,6 +283,7 @@ class UserBreakout(Base):
     borrado = Column(Boolean, default=False, nullable=False)
     accionCierre = Column(String(20), default="Continua")
     tipoCierre = Column(String(20), default="Estructural")
+    modoEntrada = Column(String(20), default="OB_RETEST", nullable=False)
     usarBreakEven = Column(Boolean, default=True)
     usarTSL = Column(Boolean, default=False)
     usarEma200 = Column(Boolean, default=True)

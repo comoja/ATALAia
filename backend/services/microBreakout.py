@@ -152,7 +152,8 @@ def calculateBreakoutRangeAndSignals(
     minRr: float = 1.0,
     usarEma200: bool = True,
     usarImpulseMacd: bool = True,
-    cuerpoVelaMin: float = 0.60
+    cuerpoVelaMin: float = 0.60,
+    modoEntrada: str = "OB_RETEST"
 ) -> Dict[str, Any]:
     """
     Calcula los rangos de apertura matutina (NY o Londres), detecta rupturas
@@ -449,7 +450,14 @@ def calculateBreakoutRangeAndSignals(
                 "status": "ESPERANDO_RETEST"
             }
 
-        # 2. Esperar RETEST al Order Block en las velas de 5m posteriores al cierre de la vela de 15m
+        # 2. Ejecutar entrada según modoEntrada:
+        #    - OB_RETEST (Sensei): espera pullback al Order Block (5m), SL detrás del OB
+        #    - RANGE_RETEST: espera pullback al borde roto del rango (rangeHigh/rangeLow), SL al extremo opuesto del rango
+        #    - DIRECTA: entra al cierre de la vela de 15m que confirmó la ruptura (captura días de impulso vertical), SL detrás del OB
+        modo = str(modoEntrada or "OB_RETEST").strip().upper()
+        if modo not in ("OB_RETEST", "RANGE_RETEST", "DIRECTA"):
+            modo = "OB_RETEST"
+
         df_retest_window = df_day[(df_day.index >= breakoutConfirmTs) & (df_day.index <= cutoffTs)]
         tradeExecuted = False
         entryPx = 0.0
@@ -461,41 +469,86 @@ def calculateBreakoutRangeAndSignals(
         slBuffer = max(rangeSize * 0.05, minSlBuf)
 
         from backend.core.market_hours import is_market_open_at
-        for rIdx, rRow in df_retest_window.iterrows():
-            if not is_market_open_at(symbol, rIdx):
-                continue
-            rH = float(rRow["high"])
-            rL = float(rRow["low"])
-
-            if breakoutDir == "LARGO":
-                # Retest: el precio retrocede y toca la zona superior del Order Block
-                if rL <= obHigh:
-                    entryPx = obHigh
-                    slPx = obLow - slBuffer
+        if modo == "DIRECTA":
+            if is_market_open_at(symbol, breakoutCandleTs):
+                cBreakPx = float(df_day.loc[breakoutCandleTs, "close"])
+                if breakoutDir == "LARGO":
+                    entryPx = cBreakPx
+                    slPx = min(obLow, rangeHigh) - slBuffer
                     riskDist = entryPx - slPx
-                    if riskDist <= 0:
-                        continue
-                    tpPx = entryPx + (float(minRr or 2.0) * riskDist)
-                    entryTs = rIdx
-                    tradeExecuted = True
-                    break
-            else:  # CORTO
-                # Retest: el precio retrocede y toca la zona inferior del Order Block
-                if rH >= obLow:
-                    entryPx = obLow
-                    slPx = obHigh + slBuffer
+                    if riskDist > 0:
+                        tpPx = entryPx + (float(minRr or 2.0) * riskDist)
+                        entryTs = breakoutCandleTs
+                        tradeExecuted = True
+                else:
+                    entryPx = cBreakPx
+                    slPx = max(obHigh, rangeLow) + slBuffer
                     riskDist = slPx - entryPx
-                    if riskDist <= 0:
-                        continue
-                    tpPx = entryPx - (float(minRr or 2.0) * riskDist)
-                    entryTs = rIdx
-                    tradeExecuted = True
-                    break
+                    if riskDist > 0:
+                        tpPx = entryPx - (float(minRr or 2.0) * riskDist)
+                        entryTs = breakoutCandleTs
+                        tradeExecuted = True
+        else:
+            for rIdx, rRow in df_retest_window.iterrows():
+                if not is_market_open_at(symbol, rIdx):
+                    continue
+                rH = float(rRow["high"])
+                rL = float(rRow["low"])
+
+                if modo == "RANGE_RETEST":
+                    if breakoutDir == "LARGO":
+                        if rL <= rangeHigh:
+                            entryPx = rangeHigh
+                            slPx = rangeLow - slBuffer
+                            riskDist = entryPx - slPx
+                            if riskDist <= 0:
+                                continue
+                            tpPx = entryPx + (float(minRr or 2.0) * riskDist)
+                            entryTs = rIdx
+                            tradeExecuted = True
+                            break
+                    else:  # CORTO
+                        if rH >= rangeLow:
+                            entryPx = rangeLow
+                            slPx = rangeHigh + slBuffer
+                            riskDist = slPx - entryPx
+                            if riskDist <= 0:
+                                continue
+                            tpPx = entryPx - (float(minRr or 2.0) * riskDist)
+                            entryTs = rIdx
+                            tradeExecuted = True
+                            break
+                else:  # OB_RETEST (Sensei)
+                    if breakoutDir == "LARGO":
+                        # Retest: el precio retrocede y toca la zona superior del Order Block
+                        if rL <= obHigh:
+                            entryPx = obHigh
+                            slPx = obLow - slBuffer
+                            riskDist = entryPx - slPx
+                            if riskDist <= 0:
+                                continue
+                            tpPx = entryPx + (float(minRr or 2.0) * riskDist)
+                            entryTs = rIdx
+                            tradeExecuted = True
+                            break
+                    else:  # CORTO
+                        # Retest: el precio retrocede y toca la zona inferior del Order Block
+                        if rH >= obLow:
+                            entryPx = obLow
+                            slPx = obHigh + slBuffer
+                            riskDist = slPx - entryPx
+                            if riskDist <= 0:
+                                continue
+                            tpPx = entryPx - (float(minRr or 2.0) * riskDist)
+                            entryTs = rIdx
+                            tradeExecuted = True
+                            break
 
         if not tradeExecuted or entryTs is None:
             # Si el día actual tuvo ruptura pero aún no retestea, se refleja en el estado del rango
             if lastRangeInfo and day == nowInRef.date():
-                lastRangeInfo["status"] = f"RUPTURA {breakoutDir} CONFIRMADA - ESPERANDO RETEST EN ORDER BLOCK (5m)"
+                lblModo = "BORDE DEL RANGO (5m)" if modo == "RANGE_RETEST" else "ORDER BLOCK (5m)"
+                lastRangeInfo["status"] = f"RUPTURA {breakoutDir} CONFIRMADA - ESPERANDO RETEST EN {lblModo}"
             continue
 
         # Ruptura y Retest completados con éxito -> Señal de entrada
@@ -717,13 +770,15 @@ def _getCachedBreakoutSignals(
     minRr: float,
     usarEma200: bool,
     usarImpulseMacd: bool,
-    cuerpoVelaMin: float
+    cuerpoVelaMin: float,
+    modoEntrada: str = "OB_RETEST"
 ) -> Dict[str, Any]:
     lastTs = str(df.index[-1]) if (df is not None and not df.empty) else ""
+    modoNorm = str(modoEntrada or "OB_RETEST").strip().upper()
     key = (
         symbol.upper(), timeframe.lower(), sesion, horaInicio, int(duracionRangoMin),
         horaFin, round(float(minRr), 3), bool(usarEma200), bool(usarImpulseMacd),
-        round(float(cuerpoVelaMin), 3), lastTs
+        round(float(cuerpoVelaMin), 3), modoNorm, lastTs
     )
     now = time.time()
     with _breakoutCacheLock:
@@ -740,7 +795,8 @@ def _getCachedBreakoutSignals(
         minRr=minRr,
         usarEma200=usarEma200,
         usarImpulseMacd=usarImpulseMacd,
-        cuerpoVelaMin=cuerpoVelaMin
+        cuerpoVelaMin=cuerpoVelaMin,
+        modoEntrada=modoNorm
     )
     with _breakoutCacheLock:
         if len(_breakoutSignalsCache) > 128:
@@ -763,9 +819,9 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
     """
     from backend.services.microSniper import (
         isMarketOpenForSymbol,
-        isWeekendClosingWindow,
         isDividendShortRestricted
     )
+    from backend.services.microCart import isWeekendClosingWindow
 
     idCuenta = int(breakoutRecord["idCuenta"])
     symbol = str(breakoutRecord["symbol"]).strip()
@@ -796,7 +852,9 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
     if not openTrades and not operar:
         return
 
-    if not isMarketOpenForSymbol(symbol):
+    nowUtc = datetime.now(timezone.utc)
+    isFridayPreCloseWindow = bool(openTrades and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         if openTrades:
             if shouldLogBreakoutStatus(idCuenta, symbol, 300.0):
                 logger.info(f"⏸️ [BREAKOUT] Mercado cerrado para {symbol}. Posición #{openTrades[0]['idTrade']} en pausa.")
@@ -1019,6 +1077,7 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
         if isBreakoutOrderInCooldown(idCuenta, symbol):
             return
 
+        modoEntradaCfg = str(breakoutRecord.get("modoEntrada") or "OB_RETEST").strip().upper()
         resAnalysis = _getCachedBreakoutSignals(
             df=df,
             symbol=symbol,
@@ -1030,7 +1089,8 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
             minRr=minRr,
             usarEma200=usarEma200,
             usarImpulseMacd=usarImpulseMacd,
-            cuerpoVelaMin=cuerpoVelaMin
+            cuerpoVelaMin=cuerpoVelaMin,
+            modoEntrada=modoEntradaCfg
         )
 
         signals = resAnalysis.get("signals", [])

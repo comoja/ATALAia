@@ -58,7 +58,38 @@ class CreateUserRequest(BaseModel):
     apellidoPaterno: Optional[str] = None
     apellidoMaterno: Optional[str] = None
     idRole: int = 3
+    mustChangePassword: Optional[bool] = False
     photoBase64: Optional[str] = None
+
+class UpdateUserRequest(BaseModel):
+    email: Optional[str] = None
+    nombre: Optional[str] = None
+    apellidoPaterno: Optional[str] = None
+    apellidoMaterno: Optional[str] = None
+    idRole: Optional[int] = None
+    status: Optional[int] = None
+    mustChangePassword: Optional[bool] = None
+    newPassword: Optional[str] = None
+
+class RoleResponse(BaseModel):
+    idRole: int
+    nameRole: str
+    description: Optional[str] = None
+
+class AdminUserItem(BaseModel):
+    idUsuario: int
+    username: str
+    email: Optional[str] = None
+    nombre: Optional[str] = None
+    apellidoPaterno: Optional[str] = None
+    apellidoMaterno: Optional[str] = None
+    nombreCompleto: str
+    idRole: int
+    nameRole: str
+    status: int
+    mustChangePassword: bool = False
+    createdAt: Optional[str] = None
+    cuentasCount: int = 0
 
 class AvatarUploadRequest(BaseModel):
     photoBase64: Optional[str] = None # Si es None o vacío, restablece al icono de ajedrez según rol
@@ -314,7 +345,7 @@ def crearUsuario(payload: CreateUserRequest, db: Session = Depends(get_db)):
         username=clean_user,
         passwordHash=hashPassword(payload.password),
         passwordUpdatedAt=now,
-        mustChangePassword=0,
+        mustChangePassword=1 if payload.mustChangePassword else 0,
         email=payload.email,
         nombre=payload.nombre,
         apellidoPaterno=payload.apellidoPaterno,
@@ -393,3 +424,111 @@ def actualizarAvatarUsuario(username: str, payload: AvatarUploadRequest, db: Ses
     else:
         ensure_user_avatar(clean_user, nameRole, force=True)
         return ActionResponse(success=True, message=f"Avatar restablecido al icono de ajedrez ({nameRole}) para {clean_user}.png")
+
+
+@router.get("/roles", response_model=List[RoleResponse])
+def getRoles(db: Session = Depends(get_db)):
+    """Devuelve el catálogo de roles disponibles para administración de usuarios."""
+    roles = db.query(Role).order_by(Role.idRole.asc()).all()
+    return [
+        RoleResponse(idRole=r.idRole, nameRole=r.nameRole, description=r.description)
+        for r in roles
+    ]
+
+
+@router.get("/usuarios/admin", response_model=List[AdminUserItem])
+def getUsuariosAdmin(db: Session = Depends(get_db)):
+    """Devuelve todos los usuarios (activos e inactivos) para la pantalla de Alta y Gestión de Usuarios."""
+    from sqlalchemy import text as sa_text
+    try:
+        rows = (
+            db.query(Usuario, Role)
+            .outerjoin(Role, Usuario.idRole == Role.idRole)
+            .order_by(Usuario.idUsuario.asc())
+            .all()
+        )
+        counts_rows = db.execute(sa_text("SELECT idUsuario, COUNT(*) AS cnt FROM usuarioCuenta GROUP BY idUsuario")).fetchall()
+        counts_map = {int(r[0]): int(r[1]) for r in counts_rows}
+        created_rows = db.execute(sa_text("SELECT idUsuario, createdAt FROM usuario")).fetchall()
+        created_map = {int(r[0]): (r[1].strftime("%Y-%m-%d %H:%M") if r[1] else "") for r in created_rows}
+
+        result: List[AdminUserItem] = []
+        for u, r in rows:
+            partes = [p for p in [u.nombre, u.apellidoPaterno, u.apellidoMaterno] if p]
+            nombreCompleto = " ".join(partes) if partes else u.username
+            createdStr = created_map.get(u.idUsuario, "")
+            result.append(
+                AdminUserItem(
+                    idUsuario=u.idUsuario,
+                    username=u.username,
+                    email=u.email,
+                    nombre=u.nombre,
+                    apellidoPaterno=u.apellidoPaterno,
+                    apellidoMaterno=u.apellidoMaterno,
+                    nombreCompleto=nombreCompleto,
+                    idRole=u.idRole,
+                    nameRole=r.nameRole if r else "Trader",
+                    status=int(u.status) if u.status is not None else 1,
+                    mustChangePassword=bool(u.mustChangePassword),
+                    createdAt=createdStr,
+                    cuentasCount=counts_map.get(u.idUsuario, 0)
+                )
+            )
+        return result
+    except Exception as e:
+        logger.error(f"Error cargando usuarios admin: {e}")
+        raise HTTPException(status_code=500, detail="Error interno al cargar usuarios")
+
+
+@router.put("/usuarios/{idUsuario}", response_model=ActionResponse)
+def actualizarUsuario(idUsuario: int, payload: UpdateUserRequest, db: Session = Depends(get_db)):
+    """Actualiza datos, rol, estatus y/o contraseña de un usuario existente."""
+    from backend.services.security_service import hashPassword
+    usuario = db.query(Usuario).filter(Usuario.idUsuario == idUsuario).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    if payload.email is not None:
+        usuario.email = payload.email.strip() or None
+    if payload.nombre is not None:
+        usuario.nombre = payload.nombre.strip() or None
+    if payload.apellidoPaterno is not None:
+        usuario.apellidoPaterno = payload.apellidoPaterno.strip() or None
+    if payload.apellidoMaterno is not None:
+        usuario.apellidoMaterno = payload.apellidoMaterno.strip() or None
+    if payload.idRole is not None:
+        roleCheck = db.query(Role).filter(Role.idRole == payload.idRole).first()
+        if not roleCheck:
+            raise HTTPException(status_code=400, detail="Rol inválido")
+        usuario.idRole = payload.idRole
+    if payload.status is not None:
+        usuario.status = 1 if int(payload.status) == 1 else 0
+    if payload.mustChangePassword is not None:
+        usuario.mustChangePassword = 1 if payload.mustChangePassword else 0
+    if payload.newPassword and payload.newPassword.strip():
+        usuario.passwordHash = hashPassword(payload.newPassword.strip())
+        usuario.passwordUpdatedAt = datetime.now()
+
+    db.commit()
+    db.refresh(usuario)
+    roleInfo = db.query(Role).filter(Role.idRole == usuario.idRole).first()
+    nameRole = roleInfo.nameRole if roleInfo else "Trader"
+    logger.info(f"✅ Usuario #{usuario.idUsuario} ({usuario.username}) actualizado (Rol={nameRole}, Status={usuario.status})")
+    return ActionResponse(
+        success=True,
+        message=f"Usuario '{usuario.username}' actualizado correctamente",
+        user=UserResponse(
+            idUsuario=usuario.idUsuario,
+            username=usuario.username,
+            email=usuario.email,
+            nombre=usuario.nombre,
+            apellidoPaterno=usuario.apellidoPaterno,
+            apellidoMaterno=usuario.apellidoMaterno,
+            idRole=usuario.idRole,
+            nameRole=nameRole,
+            status=int(usuario.status) if usuario.status is not None else 1,
+            passwordExpired=False,
+            daysSincePasswordUpdate=0,
+            mustChangePassword=bool(usuario.mustChangePassword)
+        )
+    )

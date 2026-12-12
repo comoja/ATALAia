@@ -22,7 +22,7 @@ import time
 import json
 import logging
 import threading as _threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 
 import numpy as np
@@ -545,9 +545,9 @@ def _getCachedQtAnalysis(df: pd.DataFrame, symbol: str, timeframe: str, rec: Dic
 def evaluateSingleQTrend(dbSession, qtRecord: Dict[str, Any]) -> None:
     from backend.services.microSniper import (
         isMarketOpenForSymbol,
-        isWeekendClosingWindow,
         isDividendShortRestricted
     )
+    from backend.services.microCart import isWeekendClosingWindow
 
     idCuenta = int(qtRecord["idCuenta"])
     symbol = str(qtRecord["symbol"]).strip()
@@ -569,7 +569,10 @@ def evaluateSingleQTrend(dbSession, qtRecord: Dict[str, Any]) -> None:
     if not openTrades and not operar:
         return
 
-    if not isMarketOpenForSymbol(symbol):
+    isIntradayTf = str(timeframe or "").strip().lower() in ("1min", "5min", "15min", "30min", "1m", "5m", "15m", "30m")
+    nowUtc = datetime.now(timezone.utc)
+    isFridayPreCloseWindow = bool(openTrades and isIntradayTf and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         if _shouldLogQt(idCuenta, symbol, 300.0):
             logger.info(f"⏸️ [QTREND] Mercado cerrado para {symbol}.")
         return
@@ -653,9 +656,10 @@ def evaluateSingleQTrend(dbSession, qtRecord: Dict[str, Any]) -> None:
                 exitReason = f"{'BreakEven' if isBe and abs(slPx - entryPx) < 0.0001 else 'Stop Loss'} Ejecutado (@ {slPx:.5f})"
                 exitFillPx = currentPx if (livePx is not None) else slPx
 
-        if not shouldClose and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
+        # Cierre preventivo de viernes solo en temporalidades intradía (1h/4h/1d swing permanecen abiertas)
+        if not shouldClose and isIntradayTf and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
             shouldClose = True
-            exitReason = "Cierre Preventivo Fin de Semana"
+            exitReason = "Cierre Preventivo Fin de Semana (Intradía)"
             exitFillPx = currentPx
 
         if shouldClose:

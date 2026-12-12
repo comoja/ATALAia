@@ -126,10 +126,19 @@
                             <p:tab id="tabUserBreakout">
                                 <f:facet name="title">
                                     <div class="aether-tab-title-container">
-                                        <span class="aether-tab-title-text"
-                                            style="font-weight: 700; font-size: 1.15rem; color: #ea580c; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
-                                            1. Pares de la Cuenta
-                                        </span>
+                                        <div style="display: inline-flex; align-items: center; gap: 6px; min-width: 0;">
+                                            <span class="aether-tab-title-text"
+                                                style="font-weight: 700; font-size: 1.15rem; color: #ea580c; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
+                                                1. Pares de la Cuenta
+                                            </span>
+                                            <h:panelGroup id="sec1PortfolioPlaBreakout">
+                                                <span style="#{dashboardBean.getStrategyPortfolioPla('BREAKOUT').badgeStyle}"
+                                                    title="#{dashboardBean.getStrategyPortfolioPla('BREAKOUT').tooltip}"
+                                                    onclick="event.stopPropagation();">
+                                                    #{dashboardBean.getStrategyPortfolioPla('BREAKOUT').label}
+                                                </span>
+                                            </h:panelGroup>
+                                        </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('BREAKOUT')}"
                                                 rendered="#{not dashboardBean.readOnly}"
@@ -185,8 +194,8 @@
                                     </p:column>
                                     <p:column headerText="% PLA" styleClass="atalaia-col-gp">
                                         <span class="badge"
-                                            style="font-size: 0.90rem; padding: 1px 3px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; #{ub.hasWeeklyActivity ? (ub.pnlPct gt 0 ? 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;' : (ub.pnlPct lt 0 ? 'background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;')) : 'background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;'}"
-                                            title="P&amp;L Acumulado Semana (Dom - Sáb) | PnL Total (Abiertas + Cerradas): #{ub.netProfit >= 0 ? '+' : ''}$#{ub.netProfit} / Margen: $#{ub.totalWeekMargin} (#{ub.formattedPlaPct}) | Abiertas: #{ub.openTrades} · Cerradas: #{ub.closedTrades}">
+                                            style="#{ub.plaBadgeStyle}"
+                                            title="#{ub.plaBadgeTooltip}">
                                             #{ub.formattedPlaPct}
                                         </span>
                                     </p:column>
@@ -209,7 +218,7 @@
                                             <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
                                                     process="@this"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -264,7 +273,7 @@
                                             <p:inputSwitch value="#{dashboardBean.breakoutOperar}"
                                                 disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle}"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl" />
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
@@ -278,7 +287,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                                         <div>
                                             <label
                                                 style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Sesión:</label>
@@ -290,6 +299,22 @@
                                                 <p:ajax listener="#{dashboardBean.onBreakoutSesionChange}"
                                                     process="@this"
                                                     update=":aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraInicio :aetherForm:breakoutTabView:breakoutLeftAccordion:breakoutHoraFin :aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutTabView:breakoutHeaderSessionBadge :aetherForm:breakoutTabView:breakoutLegendParamsBadge"
+                                                    oncomplete="renderBreakoutChart();" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                        <div>
+                                            <label
+                                                style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;"
+                                                title="OB Retest (Sensei): pullback al Order Block 5m | Retest Rango: pullback al borde roto del rango | Directa: entra al cierre de la ruptura 15m">Modo Entrada:</label>
+                                            <p:selectOneMenu id="breakoutModoEntradaSelect"
+                                                value="#{dashboardBean.breakoutModoEntrada}" styleClass="aether-input"
+                                                style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
+                                                <f:selectItem itemLabel="OB Retest (Sensei)" itemValue="OB_RETEST" />
+                                                <f:selectItem itemLabel="Retest Rango" itemValue="RANGE_RETEST" />
+                                                <f:selectItem itemLabel="Ruptura Directa" itemValue="DIRECTA" />
+                                                <p:ajax listener="#{dashboardBean.analyzeBreakoutPair}"
+                                                    process="@this"
+                                                    update=":aetherForm:breakoutHistoryJsonData :aetherForm:breakoutRangeJsonData :aetherForm:breakoutZoomJsonData :aetherForm:breakoutSignalsJsonData :aetherForm:breakoutActiveTradesJsonData :aetherForm:breakoutTabView:breakoutLeftAccordion"
                                                     oncomplete="renderBreakoutChart();" />
                                             </p:selectOneMenu>
                                         </div>

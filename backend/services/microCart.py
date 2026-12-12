@@ -2089,10 +2089,12 @@ def evaluateSingleCart(dbSession, cartRecord: Dict[str, Any]) -> None:
             if profitLockPx is not None:
                 hitProfitLock = bool((isLong and px <= profitLockPx) or (not isLong and px >= profitLockPx))
 
-        # 5. Cierre preventivo de Fin de Semana:
-        # Solo aplica a la estrategia RIDER para activos internacionales/Forex (las emisoras mexicanas y criptomonedas permanecen abiertas)
+        # 5. Cierre preventivo de Fin de Semana (Híbrido por temporalidad):
+        # Solo aplica a configuraciones intradía (5m/15m/30m); 1h/4h/1d swing permanecen abiertas el fin de semana.
+        # Emisoras mexicanas (BMV) y criptomonedas (24/7) tampoco se cierran por fin de semana.
         hitWeekendClose = False
-        if not isCryptoSymbol(symbol) and not isMexicanStock(symbol, dbSession):
+        isIntradayTf = str(timeframe or "").strip().lower() in ("1min", "5min", "15min", "30min", "1m", "5m", "15m", "30m")
+        if isIntradayTf and not isCryptoSymbol(symbol) and not isMexicanStock(symbol, dbSession):
             hitWeekendClose = isWeekendClosingWindow(symbol=symbol, dbSession=dbSession)
 
         # 6. Cierre preventivo por Periodo de Dividendos (1 día previo y durante todo el periodo para posiciones CORTAS)

@@ -525,9 +525,46 @@ def execute_single_asset_entry(
         logger.warning(msg)
         return {"success": False, "error": msg}
 
-    # 3. Enviar orden a Webhook
+    # 3. Enviar orden a Webhook (pre-anclando SL/TP al precio real de FOREX.com si hay basis vs MT5)
     action = "buy" if ("LARG" in direction.upper() or "BUY" in direction.upper()) else "sell"
-    logger.info(f"🌐 [{strategy}] Despachando {action.upper()} {symbol} ({size:g} u) Px={price} a FOREX.com para {brokerInfo['loginUsuario']} ({brokerInfo['nombreBroker']})...")
+    dispatchPrice = float(price or 0.0)
+    dispatchSl = float(sl) if sl is not None else 0.0
+    dispatchTp = float(tp) if tp is not None else 0.0
+    isForexBroker = (brokerInfo.get("idBroker") != 4) and ("forex" in str(brokerInfo.get("nombreBroker") or "").lower())
+    if isForexBroker and dispatchPrice > 0 and (dispatchSl > 0 or dispatchTp > 0):
+        try:
+            from backend.api.routes import get_forex_live_price
+            fxLivePx = get_forex_live_price(symbol, idCuenta=idCuenta, db=dbSession)
+            if fxLivePx and float(fxLivePx) > 0:
+                fxLivePx = float(fxLivePx)
+                refPx = dispatchPrice
+                adjSl = dispatchSl
+                adjTp = dispatchTp
+                ratio = refPx / fxLivePx
+                if ratio > 50.0:
+                    refPx /= 100.0
+                    adjSl = adjSl / 100.0 if adjSl > 0 else 0.0
+                    adjTp = adjTp / 100.0 if adjTp > 0 else 0.0
+                elif ratio < 0.02:
+                    refPx *= 100.0
+                    adjSl = adjSl * 100.0 if adjSl > 0 else 0.0
+                    adjTp = adjTp * 100.0 if adjTp > 0 else 0.0
+                if abs(fxLivePx - refPx) > 1e-4:
+                    if adjSl > 0:
+                        slDist = abs(refPx - adjSl)
+                        dispatchSl = round((fxLivePx - slDist) if action == "buy" else (fxLivePx + slDist), 5)
+                    if adjTp > 0:
+                        tpDist = abs(refPx - adjTp)
+                        dispatchTp = round((fxLivePx + tpDist) if action == "buy" else (fxLivePx - tpDist), 5)
+                    logger.info(
+                        f"🎯 [{strategy}] Pre-anclaje FOREX.com {symbol}: MT5={price} -> FX={fxLivePx} | "
+                        f"SL {sl} -> {dispatchSl} | TP {tp} -> {dispatchTp}"
+                    )
+                    dispatchPrice = fxLivePx
+        except Exception as exAnchor:
+            logger.debug(f"⚠️ [{strategy}] Pre-anclaje FOREX.com omitido para {symbol}: {exAnchor}")
+
+    logger.info(f"🌐 [{strategy}] Despachando {action.upper()} {symbol} ({size:g} u) Px={dispatchPrice} a FOREX.com para {brokerInfo['loginUsuario']} ({brokerInfo['nombreBroker']})...")
 
     whRes = send_broker_order(
         strategy=strategy,
@@ -535,9 +572,9 @@ def execute_single_asset_entry(
         action=action,
         symbol=symbol,
         quantity=size,
-        price=price,
-        sl=sl or 0.0,
-        tp=tp or 0.0,
+        price=dispatchPrice,
+        sl=dispatchSl,
+        tp=dispatchTp,
         encryptedAccountToken=brokerInfo["encryptedAccountToken"],
         comment=comment
     )
@@ -557,10 +594,10 @@ def execute_single_asset_entry(
     totalRealMargin = 0.0
 
     # Ajuste de SL/TP si el precio de llenado difiere del precio esperado (y normalización de escala 100x si aplica)
-    primaryFillPx = float(whRes.get("fill_price") or price)
-    realSl = sl
-    realTp = tp
-    refPriceForDist = float(price or 0.0)
+    primaryFillPx = float(whRes.get("fill_price") or dispatchPrice or price)
+    realSl = dispatchSl if sl is not None else None
+    realTp = dispatchTp if tp is not None else None
+    refPriceForDist = float(dispatchPrice or price or 0.0)
     if refPriceForDist > 0 and primaryFillPx > 0:
         scaleRatio = refPriceForDist / primaryFillPx
         if scaleRatio > 50.0:

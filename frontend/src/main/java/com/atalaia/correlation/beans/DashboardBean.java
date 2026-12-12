@@ -3602,6 +3602,57 @@ public class DashboardBean implements Serializable {
             return sign + String.format(java.util.Locale.US, "%.1f%%", pnlPct);
         }
 
+        public boolean isPlaAlert() {
+            if (!isHasWeeklyActivity()) return false;
+            double np = getNetProfit();
+            double pct = getPnlPct();
+            if (np >= 0.0 || pct >= 0.0) return false;
+            int closed = getClosedTrades();
+            int totalOps = closed + getOpenTrades();
+            double wr = getWinRate();
+            // Alerta por sangrado real (no simple mala racha de 1-5 trades):
+            // 1) >= 10 ops cerradas (o >= 12 totales) con WR <= 25% y pérdida semanal,
+            // 2) >= 8 ops cerradas con pérdida severa <= -50% sobre el margen semanal, o
+            // 3) >= 5 ops cerradas con WR = 0% y pérdida <= -100% sobre el margen semanal.
+            boolean lowWrHighSample = (closed >= 10 || totalOps >= 12) && wr <= 25.0;
+            boolean severeWeeklyLoss = (closed >= 8) && pct <= -50.0;
+            boolean zeroWrHeavyLoss = (closed >= 5) && wr <= 0.01 && pct <= -100.0;
+            return lowWrHighSample || severeWeeklyLoss || zeroWrHeavyLoss;
+        }
+
+        public String getPlaBadgeStyle() {
+            String base = "font-size: 0.90rem; padding: 1px 4px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; ";
+            if (isPlaAlert()) {
+                return base + "background: #dc2626; color: #ffffff; border: 1.5px solid #991b1b; font-weight: 900; box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.25);";
+            }
+            if (!isHasWeeklyActivity()) {
+                return base + "background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;";
+            }
+            double pct = getPnlPct();
+            if (pct > 0.0) {
+                return base + "background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;";
+            }
+            if (pct < 0.0) {
+                return base + "background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;";
+            }
+            return base + "background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;";
+        }
+
+        public String getPlaBadgeTooltip() {
+            double np = getNetProfit();
+            String npSign = np >= 0.0 ? "+" : "-";
+            String pnlFmt = npSign + "$" + String.format(java.util.Locale.US, "%,.2f", Math.abs(np));
+            String mrgFmt = "$" + String.format(java.util.Locale.US, "%,.2f", getTotalWeekMargin());
+            if (isPlaAlert()) {
+                return String.format(java.util.Locale.US,
+                    "⚠ ALERTA DE DESEMPEÑO: %d ops cerradas (WR %.0f%%) · PnL Semana: %s (%s sobre margen %s). Acción recomendada: desactivar (Operar = OFF) en esta estrategia o recalibrar en temporalidad mayor.",
+                    getClosedTrades(), getWinRate(), pnlFmt, getFormattedPlaPct(), mrgFmt);
+            }
+            return String.format(java.util.Locale.US,
+                "P&L Acumulado Semana (Dom - Sáb) | PnL Total (Abiertas + Cerradas): %s / Margen: %s (%s) | Abiertas: %d · Cerradas: %d (WR %.0f%%)",
+                pnlFmt, mrgFmt, getFormattedPlaPct(), getOpenTrades(), getClosedTrades(), getWinRate());
+        }
+
         public Double getNetProfit() { return netProfit != null ? netProfit : 0.0; }
         public void setNetProfit(Double netProfit) { this.netProfit = netProfit; }
 
@@ -3666,6 +3717,9 @@ public class DashboardBean implements Serializable {
         public Boolean getUsarEma200() { return usarEma200 != null ? usarEma200 : true; }
         public Boolean isUsarEma200() { return getUsarEma200(); }
         public void setUsarEma200(Boolean usarEma200) { this.usarEma200 = usarEma200; }
+        private String modoEntrada = "OB_RETEST";
+        public String getModoEntrada() { return (modoEntrada != null && !modoEntrada.trim().isEmpty()) ? modoEntrada : "OB_RETEST"; }
+        public void setModoEntrada(String modoEntrada) { this.modoEntrada = modoEntrada; }
         public Boolean getUsarImpulseMacd() { return usarImpulseMacd != null ? usarImpulseMacd : true; }
         public Boolean isUsarImpulseMacd() { return getUsarImpulseMacd(); }
         public void setUsarImpulseMacd(Boolean usarImpulseMacd) { this.usarImpulseMacd = usarImpulseMacd; }
@@ -4044,6 +4098,126 @@ public class DashboardBean implements Serializable {
 
     public void setUserRatiosList(List<UserRatioDto> userRatiosList) {
         this.userRatiosList = userRatiosList;
+    }
+
+    public static class StrategyPortfolioPlaDto implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final double plaPct;
+        private final double totalPnl;
+        private final double totalMargin;
+        private final int activeCount;
+        private final int openTrades;
+        private final int closedTrades;
+        private final boolean hasActivity;
+
+        public StrategyPortfolioPlaDto(double plaPct, double totalPnl, double totalMargin,
+                                       int activeCount, int openTrades, int closedTrades, boolean hasActivity) {
+            this.plaPct = plaPct;
+            this.totalPnl = totalPnl;
+            this.totalMargin = totalMargin;
+            this.activeCount = activeCount;
+            this.openTrades = openTrades;
+            this.closedTrades = closedTrades;
+            this.hasActivity = hasActivity;
+        }
+
+        public double getPlaPct() { return plaPct; }
+        public double getTotalPnl() { return totalPnl; }
+        public double getTotalMargin() { return totalMargin; }
+        public int getActiveCount() { return activeCount; }
+        public boolean isHasActivity() { return hasActivity; }
+
+        public String getFormattedPlaPct() {
+            if (!hasActivity) return "0.0%";
+            String sign = plaPct > 0.0001 ? "+" : "";
+            return sign + String.format(java.util.Locale.US, "%.1f%%", plaPct);
+        }
+
+        public String getFormattedTotalPnl() {
+            if (!hasActivity && Math.abs(totalPnl) < 0.005) return "$0.00";
+            String sign = totalPnl > 0.005 ? "+" : (totalPnl < -0.005 ? "-" : "");
+            return sign + "$" + String.format(java.util.Locale.US, "%,.2f", Math.abs(totalPnl));
+        }
+
+        public String getLabel() {
+            return getFormattedPlaPct() + " · " + getFormattedTotalPnl();
+        }
+
+        public String getBadgeStyle() {
+            String base = "font-size: 1.05rem; padding: 2px 8px; font-weight: 800; border-radius: 6px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; line-height: 1.15; letter-spacing: -0.2px; ";
+            if (!hasActivity) {
+                return base + "background: rgba(100, 116, 139, 0.08); color: #64748b; border: 1px solid #cbd5e1;";
+            }
+            if (totalPnl > 0.005) {
+                return base + "background: rgba(16, 185, 129, 0.14); color: #059669; border: 1px solid #10b981;";
+            }
+            if (totalPnl < -0.005) {
+                return base + "background: rgba(239, 68, 68, 0.14); color: #dc2626; border: 1px solid #f87171;";
+            }
+            return base + "background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;";
+        }
+
+        public String getTooltip() {
+            return String.format(java.util.Locale.US,
+                "Portafolio activo (%d emisora%s) | PnL Semana (Dom - Sáb): %s / Margen: $%,.2f (%s) | Abiertas: %d · Cerradas: %d",
+                activeCount, activeCount == 1 ? "" : "s",
+                getFormattedTotalPnl(), totalMargin, getFormattedPlaPct(),
+                openTrades, closedTrades);
+        }
+    }
+
+    public StrategyPortfolioPlaDto getStrategyPortfolioPla(String strategy) {
+        String key = strategy != null ? strategy.trim().toUpperCase(java.util.Locale.ROOT) : "";
+        List<UserRatioDto> list;
+        switch (key) {
+            case "RATIOS":
+            case "RATIO":
+                list = this.userRatiosList;
+                break;
+            case "CART":
+            case "RIDER":
+                list = this.userCartList;
+                break;
+            case "SNIPER":
+                list = this.userSniperList;
+                break;
+            case "BREAKOUT":
+                list = this.userBreakoutList;
+                break;
+            case "SILVERBULLET":
+                list = this.userSilverBulletList;
+                break;
+            case "QTREND":
+                list = this.userQTrendList;
+                break;
+            case "ICHIMOKU":
+                list = this.userIchimokuList;
+                break;
+            default:
+                list = java.util.Collections.emptyList();
+        }
+        double totalPnl = 0.0;
+        double totalMargin = 0.0;
+        int activeCount = 0;
+        int openTrades = 0;
+        int closedTrades = 0;
+        boolean hasActivity = false;
+        if (list != null) {
+            for (UserRatioDto dto : list) {
+                if (dto == null) continue;
+                if (!Boolean.TRUE.equals(dto.getOperar())) continue;
+                activeCount++;
+                totalPnl += dto.getNetProfit();
+                totalMargin += dto.getTotalWeekMargin();
+                openTrades += dto.getOpenTrades();
+                closedTrades += dto.getClosedTrades();
+                if (dto.isHasWeeklyActivity()) {
+                    hasActivity = true;
+                }
+            }
+        }
+        double plaPct = (totalMargin > 0.0) ? (totalPnl / totalMargin) * 100.0 : 0.0;
+        return new StrategyPortfolioPlaDto(plaPct, totalPnl, totalMargin, activeCount, openTrades, closedTrades, hasActivity);
     }
 
     public UserRatioDto getSelectedUserRatio() {
@@ -9751,6 +9925,7 @@ public class DashboardBean implements Serializable {
                         dto.setHasOpenTrades(item.path("hasOpenTrades").asBoolean(false));
                         dto.setAccionCierre(item.path("accionCierre").asText("Continua"));
                         dto.setTipoCierre(item.path("tipoCierre").asText("Estructural"));
+                        dto.setModoEntrada(item.path("modoEntrada").asText("OB_RETEST"));
                         dto.setUsarBreakEven(item.path("usarBreakEven").asBoolean(true));
                         dto.setUsarTSL(item.path("usarTSL").asBoolean(false));
                         dto.setFiltroHorario(item.path("filtroHorario").asBoolean(true));
@@ -11430,6 +11605,7 @@ public class DashboardBean implements Serializable {
     private boolean breakoutOperar = true;
     private String breakoutAccionCierre = "Continua";
     private String breakoutTipoCierre = "Estructural";
+    private String breakoutModoEntrada = "OB_RETEST";
     private boolean breakoutUsarBreakEven = true;
     private boolean breakoutUsarTSL = false;
     private boolean breakoutUsarEma200 = true;
@@ -11561,6 +11737,8 @@ public class DashboardBean implements Serializable {
 
     public String getBreakoutTipoCierre() { return breakoutTipoCierre != null ? breakoutTipoCierre : "Estructural"; }
     public void setBreakoutTipoCierre(String breakoutTipoCierre) { this.breakoutTipoCierre = breakoutTipoCierre; }
+    public String getBreakoutModoEntrada() { return (breakoutModoEntrada != null && !breakoutModoEntrada.trim().isEmpty()) ? breakoutModoEntrada : "OB_RETEST"; }
+    public void setBreakoutModoEntrada(String breakoutModoEntrada) { this.breakoutModoEntrada = breakoutModoEntrada; }
 
     public boolean isBreakoutUsarBreakEven() { return breakoutUsarBreakEven; }
     public void setBreakoutUsarBreakEven(boolean breakoutUsarBreakEven) { this.breakoutUsarBreakEven = breakoutUsarBreakEven; }
@@ -11718,6 +11896,7 @@ public class DashboardBean implements Serializable {
                         dto.setHasOpenTrades(item.path("hasOpenTrades").asBoolean(false));
                         dto.setAccionCierre(item.path("accionCierre").asText("Continua"));
                         dto.setTipoCierre(item.path("tipoCierre").asText("Estructural"));
+                        dto.setModoEntrada(item.path("modoEntrada").asText("OB_RETEST"));
                         dto.setUsarBreakEven(item.path("usarBreakEven").asBoolean(true));
                         dto.setUsarTSL(item.path("usarTSL").asBoolean(false));
                         dto.setUsarEma200(item.path("usarEma200").asBoolean(true));
@@ -11772,6 +11951,7 @@ public class DashboardBean implements Serializable {
         this.breakoutOperar = Boolean.TRUE.equals(dto.getOperar());
         this.breakoutAccionCierre = dto.getAccionCierre() != null ? dto.getAccionCierre() : "Continua";
         this.breakoutTipoCierre = dto.getTipoCierre() != null ? dto.getTipoCierre() : "Estructural";
+        this.breakoutModoEntrada = dto.getModoEntrada() != null ? dto.getModoEntrada() : "OB_RETEST";
         this.breakoutUsarBreakEven = dto.getUsarBreakEven() != null ? dto.getUsarBreakEven() : true;
         this.breakoutUsarTSL = dto.getUsarTSL() != null ? dto.getUsarTSL() : false;
         this.breakoutUsarEma200 = dto.getUsarEma200() != null ? dto.getUsarEma200() : true;
@@ -11831,6 +12011,7 @@ public class DashboardBean implements Serializable {
                 this.breakoutOperar = node.path("operar").asBoolean(true);
                 this.breakoutAccionCierre = node.path("accionCierre").asText("Continua");
                 this.breakoutTipoCierre = node.path("tipoCierre").asText("Estructural");
+                this.breakoutModoEntrada = node.path("modoEntrada").asText("OB_RETEST");
                 this.breakoutUsarBreakEven = node.path("usarBreakEven").asBoolean(true);
                 this.breakoutUsarTSL = node.path("usarTSL").asBoolean(false);
                 this.breakoutUsarEma200 = node.path("usarEma200").asBoolean(true);
@@ -11884,6 +12065,7 @@ public class DashboardBean implements Serializable {
                 urlSb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", this.breakoutMinRr));
             }
             urlSb.append("&usarEma200=").append(this.breakoutUsarEma200);
+            urlSb.append("&modoEntrada=").append(java.net.URLEncoder.encode(getBreakoutModoEntrada(), "UTF-8"));
             urlSb.append("&usarImpulseMacd=").append(this.breakoutUsarImpulseMacd);
             urlSb.append("&usarBreakEven=").append(this.breakoutUsarBreakEven);
 
@@ -11952,6 +12134,7 @@ public class DashboardBean implements Serializable {
                 urlSb.append("&minRr=").append(String.format(java.util.Locale.US, "%.2f", this.breakoutMinRr));
             }
             urlSb.append("&usarEma200=").append(this.breakoutUsarEma200);
+            urlSb.append("&modoEntrada=").append(java.net.URLEncoder.encode(getBreakoutModoEntrada(), "UTF-8"));
             urlSb.append("&usarImpulseMacd=").append(this.breakoutUsarImpulseMacd);
             urlSb.append("&usarBreakEven=").append(this.breakoutUsarBreakEven);
             String url = urlSb.toString();
@@ -12072,6 +12255,7 @@ public class DashboardBean implements Serializable {
                     if (opt.has("horaFin")) this.breakoutHoraFin = opt.path("horaFin").asText("12:00");
                     if (opt.has("minRr")) this.breakoutMinRr = opt.path("minRr").asDouble(1.0);
                     if (opt.has("usarEma200")) this.breakoutUsarEma200 = opt.path("usarEma200").asBoolean(true);
+                    if (opt.has("modoEntrada")) this.breakoutModoEntrada = opt.path("modoEntrada").asText("OB_RETEST");
 
                     loadUserBreakoutList();
                     analyzeBreakoutPair();
@@ -12216,6 +12400,7 @@ public class DashboardBean implements Serializable {
             payload.put("operar", this.breakoutOperar);
             payload.put("accionCierre", this.breakoutAccionCierre);
             payload.put("tipoCierre", this.breakoutTipoCierre);
+            payload.put("modoEntrada", getBreakoutModoEntrada());
             payload.put("usarBreakEven", this.breakoutUsarBreakEven);
             payload.put("usarTSL", this.breakoutUsarTSL);
             payload.put("usarEma200", this.breakoutUsarEma200);

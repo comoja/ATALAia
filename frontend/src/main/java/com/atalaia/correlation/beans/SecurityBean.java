@@ -379,7 +379,7 @@ public class SecurityBean implements Serializable {
     }
 
     /** Carga la lista de usuarios activos para el combo selector del dashboard. */
-    private void loadUsuariosCombo() {
+    public void loadUsuariosCombo() {
         try {
             RestTemplate restTemplate = new RestTemplate();
             String url = backendApiUrl + "/auth/usuarios";

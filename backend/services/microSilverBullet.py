@@ -751,9 +751,9 @@ def evaluateSingleSilverBullet(dbSession, sbRecord: Dict[str, Any]) -> None:
     """
     from backend.services.microSniper import (
         isMarketOpenForSymbol,
-        isWeekendClosingWindow,
         isDividendShortRestricted
     )
+    from backend.services.microCart import isWeekendClosingWindow
 
     idCuenta = int(sbRecord["idCuenta"])
     symbol = str(sbRecord["symbol"]).strip()
@@ -781,7 +781,9 @@ def evaluateSingleSilverBullet(dbSession, sbRecord: Dict[str, Any]) -> None:
     if not openTrades and not operar:
         return
 
-    if not isMarketOpenForSymbol(symbol):
+    nowUtc = datetime.now(timezone.utc)
+    isFridayPreCloseWindow = bool(openTrades and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         if _shouldLogSb(idCuenta, symbol, 300.0):
             logger.info(f"⏸️ [SILVERBULLET] Mercado cerrado para {symbol}.")
         return

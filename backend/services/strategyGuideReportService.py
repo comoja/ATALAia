@@ -704,6 +704,60 @@ def buildStrategyGuideHtml(
     </div>
   </div>
 
+  <!-- SECCIÓN INFORMATIVA: COMMODITIES A MEDIANO Y LARGO PLAZO + PLAZOS ESTIMADOS -->
+  <div class="strategy-card" style="border: 1.5px solid #d97706;">
+    <div class="strategy-card-header" style="border-left: 4px solid #d97706; background: #fffbeb;">
+      <div class="strategy-id">
+        <div class="strategy-icon-badge" style="font-size: 13pt; font-weight: 800; color: #b45309;">Au</div>
+        <div>
+          <div class="strategy-name" style="color:#b45309;">Guía de Commodities a Mediano y Largo Plazo (Swing / Tendencial)</div>
+          <div class="strategy-sub">Oro (XAU/USD) · Plata (XAG/USD) · Petróleo WTI (XTI/USD) · Brent (XBR/USD) — Plazos Estimados de Resultados</div>
+        </div>
+      </div>
+      <div class="pills-wrap"><span class="strategy-pill" style="background:#b45309;">Solo Informativo</span></div>
+    </div>
+    <div class="strategy-body">
+      <p class="strategy-desc">Para operar commodities con horizonte de varios días o semanas sin ruido intradía, las <strong>3 estrategias recomendadas</strong> en ATALA.ia y sus plazos estimados de resultados son los siguientes (guía de referencia; no modifica automáticamente la configuración de ninguna cuenta):</p>
+      <table class="inst-table">
+        <thead>
+          <tr>
+            <th style="width:19%;">Estrategia</th>
+            <th style="width:15%;">Duración / Op.</th>
+            <th style="width:14%;">Frecuencia</th>
+            <th style="width:16%;">Plazo Resultados</th>
+            <th style="width:36%;">Cómo Configurarlo en ATALA.ia</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. RIDER</strong><br><span style="font-size:7pt;color:#64748b;">4h + Profit-Lock</span></td>
+            <td><strong>1 a 4 días</strong><br><span style="font-size:7pt;color:#64748b;">(horas en rallies)</span></td>
+            <td>2 – 4 / sem.</td>
+            <td><strong>3 a 6 semanas</strong><br><span style="font-size:7pt;color:#64748b;">(~20–30 trades)</span></td>
+            <td><strong>Activos:</strong> XAU/USD, XAG/USD, XTI/USD, XBR/USD.<br><strong>Parámetros:</strong> TF <strong>4h</strong> · Período <strong>180</strong> · CAR <strong>14–20</strong> · Mult <strong>1.0–1.4σ</strong> · <strong>Esperar cierre vela = ON</strong> · <strong>BE = ON</strong> · <strong>TSL = ON</strong> · Profit-Lock automático (BE &rarr; 55% &rarr; 72%).</td>
+          </tr>
+          <tr>
+            <td><strong>2. ICHIMOKU</strong><br><span style="font-size:7pt;color:#64748b;">4h Tendencial</span></td>
+            <td><strong>2 a 7 días</strong><br><span style="font-size:7pt;color:#64748b;">(1d: 1–4 sem.)</span></td>
+            <td>1 – 2 / sem.</td>
+            <td><strong>6 a 10 semanas</strong><br><span style="font-size:7pt;color:#64748b;">(~15–20 trades)</span></td>
+            <td><strong>Activos:</strong> XAU/USD, XAG/USD, XTI/USD, XBR/USD.<br><strong>Parámetros:</strong> TF <strong>4h</strong> · Período <strong>120–180</strong> · Estándar <strong>9 / 26 / 52</strong> · <strong>R:R = 2.5–3.0</strong> · <strong>Doble Kumo HTF = ON</strong> · <strong>BE = ON</strong> · <strong>TSL = ON</strong> (stop dinámico en Kijun-sen).</td>
+          </tr>
+          <tr>
+            <td><strong>3. RATIOS</strong><br><span style="font-size:7pt;color:#64748b;">1h / 4h Spread</span></td>
+            <td><strong>2 a 10 días</strong><br><span style="font-size:7pt;color:#64748b;">por ciclo</span></td>
+            <td>1 – 3 / mes</td>
+            <td><strong>2 a 3 meses</strong><br><span style="font-size:7pt;color:#64748b;">(~10–15 ciclos)</span></td>
+            <td><strong>Pares:</strong> XAU/USD - XAG/USD y XBR/USD - XTI/USD.<br><strong>Parámetros:</strong> TF <strong>1h</strong> o <strong>4h</strong> · Período <strong>180</strong> · Entrada <strong>Selectiva</strong> · Cierre <strong>Tolerante</strong> (o Reactivo) · Umbral <strong>0.20</strong> · <strong>BE = ON</strong> · Rubro <strong>Conservador (C)</strong>.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="best-assets-bar" style="margin-top:6px;">
+        <strong>Pasos sugeridos para activarlo sin riesgo:</strong> (1) Seleccionar la emisora y aplicar los parámetros de la tabla o presionar <strong>Calibrar</strong> en Sección 2; (2) Usar riesgo conservador de <strong>1.0%</strong> por operación para absorber <em>swaps</em> nocturnos; (3) Evaluar primeros cierres en <strong>1ª–2ª semana</strong>, validación en <strong>1 mes</strong> (RIDER + ICHIMOKU) y consolidado en <strong>2–3 meses</strong> (con RATIOS). <em>BREAKOUT, SILVER BULLET y SNIPER</em> son estrictamente intradía (5m/15m).
+      </div>
+    </div>
+  </div>
+
   <div class="callout">
     <div class="callout-title">Lineamientos Institucionales de Gestión de Riesgo ATALA.ia (Aplicables a las 7 Estrategias)</div>
     <strong>1) Riesgo por Operación:</strong> 1.0% a 2.0% en cuentas patrimoniales (máximo 3.0% en perfiles agresivos), siempre con tope sobre el <em>Capital Real</em> (las ganancias flotantes nunca inflan el lotaje). &nbsp;|&nbsp;

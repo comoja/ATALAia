@@ -26,7 +26,7 @@ import time
 import json
 import logging
 import threading as _threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
 import numpy as np
@@ -574,8 +574,121 @@ def _getCachedIchiAnalysis(df: pd.DataFrame, symbol: str, timeframe: str, rec: D
     return data
 
 
+_FOREX_ICHI_OPEN_TICKETS_CACHE: Dict[int, tuple] = {}
+
+
+def _reconcileBrokerClosedIchiTrades(dbSession, idCuenta: int, symbol: str, openTrades: list) -> list:
+    """
+    Detecta cierres ejecutados automáticamente del lado de FOREX.com (ej. Stop Loss o Take Profit nativo)
+    para posiciones ICHIMOKU abiertas, evitando que queden huérfanas como OPEN en ATALAia.
+    Solo opera sobre tickets numéricos de FOREX.com y solo cierra en BD cuando /order/tradehistory confirma el cierre.
+    """
+    if not openTrades:
+        return openTrades
+    now_dt = datetime.now()
+    forex_candidates = []
+    for tr in openTrades:
+        tk = str(tr.get("ticketId") or "").strip()
+        if not tk or not tk.isdigit():
+            continue
+        ot = tr.get("openTime")
+        if ot and isinstance(ot, datetime) and (now_dt - ot).total_seconds() < 45:
+            continue
+        forex_candidates.append((tr, tk))
+    if not forex_candidates:
+        return openTrades
+
+    closed_ids = set()
+    try:
+        import re as _re
+        import httpx as _httpx
+        from backend.api.routes import _get_account_forex_config
+
+        now_ts = time.time()
+        cached = _FOREX_ICHI_OPEN_TICKETS_CACHE.get(int(idCuenta))
+        open_set = None
+        sess_info = None
+        if cached and (now_ts - cached[0]) < 45.0:
+            open_set = cached[1]
+            sess_info = cached[2]
+        else:
+            cfg = _get_account_forex_config(int(idCuenta), dbSession)
+            if cfg and cfg.get("username") and cfg.get("password"):
+                with _httpx.Client(timeout=8.0) as cli:
+                    sr = cli.post(
+                        f"{cfg['api_url']}/session",
+                        json={"UserName": cfg["username"], "Password": cfg["password"], "AppKey": cfg["app_key"] or "1"},
+                        headers={"Content-Type": "application/json"},
+                    )
+                    if sr.status_code == 200 and sr.json().get("Session"):
+                        tok = sr.json()["Session"]
+                        hdr = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+                        acc = cli.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=hdr).json()
+                        tas = acc.get("TradingAccounts") or []
+                        if tas:
+                            ta_id = tas[0]["TradingAccountId"]
+                            op_res = cli.get(f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}", headers=hdr)
+                            if op_res.status_code == 200:
+                                open_set = {str(p.get("OrderId")) for p in (op_res.json().get("OpenPositions") or []) if p.get("OrderId")}
+                                sess_info = {"api_url": cfg["api_url"], "hdr": hdr, "ta_id": ta_id}
+                                _FOREX_ICHI_OPEN_TICKETS_CACHE[int(idCuenta)] = (now_ts, open_set, sess_info)
+
+        if open_set is not None and sess_info:
+            missing = [(tr, tk) for (tr, tk) in forex_candidates if tk not in open_set]
+            if missing:
+                with _httpx.Client(timeout=8.0) as cli:
+                    th_res = cli.get(
+                        f"{sess_info['api_url']}/order/tradehistory?TradingAccountId={sess_info['ta_id']}&MaxResults=80",
+                        headers=sess_info["hdr"],
+                    )
+                    history = (th_res.json().get("TradeHistory") or []) if th_res.status_code == 200 else []
+                for tr, tk in missing:
+                    tk_int = int(tk)
+                    close_row = None
+                    for h in history:
+                        oids = h.get("OpeningOrderIds") or []
+                        if tk_int in oids and int(h.get("OrderId") or 0) != tk_int:
+                            close_row = h
+                            break
+                    if not close_row:
+                        continue
+                    exit_px = float(close_row.get("Price") or 0.0)
+                    realised_pnl = float(close_row.get("RealisedPnl") or 0.0)
+                    close_dt = now_dt
+                    raw_exec = str(close_row.get("ExecutedDateTimeUtc") or "")
+                    m_ms = _re.search(r"/Date\((\d+)\)/", raw_exec)
+                    if m_ms:
+                        try:
+                            import pytz as _pytz
+                            utc_dt = datetime.fromtimestamp(int(m_ms.group(1)) / 1000.0, tz=_pytz.UTC)
+                            close_dt = utc_dt.astimezone(_pytz.timezone("America/Mexico_City")).replace(tzinfo=None)
+                        except Exception:
+                            close_dt = now_dt
+                    margin_rel = float(tr.get("margin_used") or 0.0)
+                    dbSession.execute(text("""
+                        UPDATE trades SET status = 'CLOSED', exitPrice = :epx, pnl = :pnl, closeTime = :ct
+                        WHERE idTrade = :idt AND status = 'OPEN'
+                    """), {"epx": exit_px, "pnl": round(realised_pnl, 2), "ct": close_dt, "idt": tr["idTrade"]})
+                    dbSession.execute(text("""
+                        UPDATE cuenta SET Capital = COALESCE(Capital, 0) + :delta WHERE idCuenta = :idc
+                    """), {"delta": round(margin_rel + realised_pnl, 2), "idc": idCuenta})
+                    dbSession.commit()
+                    closed_ids.add(tr["idTrade"])
+                    logger.info(
+                        f"🔄 [ICHIMOKU SL-SYNC FOREX] Trade #{tr['idTrade']} ({symbol}, ticket={tk}) cerrado por bróker "
+                        f"@ {exit_px} | PnL={realised_pnl:+.2f} USD | Margen liberado=${margin_rel:.2f} | Cuenta #{idCuenta}"
+                    )
+    except Exception as ex:
+        logger.debug(f"⚠️ [ICHIMOKU SL-SYNC FOREX] Error Cuenta #{idCuenta} {symbol}: {ex}")
+
+    if closed_ids:
+        return [tr for tr in openTrades if tr["idTrade"] not in closed_ids]
+    return openTrades
+
+
 def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
-    from backend.services.microSniper import isMarketOpenForSymbol, isWeekendClosingWindow, isDividendShortRestricted
+    from backend.services.microSniper import isMarketOpenForSymbol, isDividendShortRestricted
+    from backend.services.microCart import isWeekendClosingWindow
 
     idCuenta = int(rec["idCuenta"])
     symbol = str(rec["symbol"])
@@ -595,9 +708,21 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
         ORDER BY idTrade ASC
     """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
 
+    if openTrades:
+        prevCount = len(openTrades)
+        openTrades = _reconcileBrokerClosedIchiTrades(dbSession, idCuenta, symbol, list(openTrades))
+        if len(openTrades) < prevCount and not openTrades:
+            if str(rec.get("accionCierre") or "Continua").strip().lower() == "para":
+                dbSession.execute(text("UPDATE userICHIMOKU SET operar = 0 WHERE id = :iid"), {"iid": rec["id"]})
+                dbSession.commit()
+            return
+
     if not openTrades and not operar:
         return
-    if not isMarketOpenForSymbol(symbol):
+    isIntradayTf = str(timeframe or "").strip().lower() in ("1min", "5min", "15min", "30min", "1m", "5m", "15m", "30m")
+    nowUtc = datetime.now(timezone.utc)
+    isFridayPreCloseWindow = bool(openTrades and isIntradayTf and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         return
 
     df = fetchIchimokuCandlesHistory(symbol=symbol, timeframe=timeframe, days=30, limit=1800)
@@ -617,15 +742,30 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
         isBe = bool(firstTr["isBreakEven"])
 
         livePx = None
+        usedBrokerPx = False
         highVal = float(df["high"].iloc[-1])
         lowVal = float(df["low"].iloc[-1])
         try:
-            from backend.api.routes import get_live_price_from_mt5
-            livePx = get_live_price_from_mt5(symbol, direction=direction)
-            if livePx and livePx > 0:
-                currentPx = float(livePx)
-                highVal = max(highVal, livePx)
-                lowVal = min(lowVal, livePx)
+            from backend.api.routes import get_forex_live_price, get_live_price_from_mt5
+            fxPx = get_forex_live_price(symbol, idCuenta=idCuenta, db=dbSession)
+            if fxPx and fxPx > 0:
+                livePx = float(fxPx)
+                usedBrokerPx = True
+                currentPx = livePx
+                # En símbolos con basis fuerte entre MT5 y FOREX.com (petróleo), usar solo precio broker
+                cleanSym = symbol.replace("/", "").replace("_", "").upper()
+                if cleanSym in ("XBRUSD", "BRNUSD", "XTIUSD", "WTIUSD"):
+                    highVal = livePx
+                    lowVal = livePx
+                else:
+                    highVal = max(highVal, livePx)
+                    lowVal = min(lowVal, livePx)
+            else:
+                livePx = get_live_price_from_mt5(symbol, direction=direction)
+                if livePx and livePx > 0:
+                    currentPx = float(livePx)
+                    highVal = max(highVal, livePx)
+                    lowVal = min(lowVal, livePx)
         except Exception:
             pass
 
@@ -662,9 +802,12 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
         if not shouldClose and slPx is not None and ((lowVal <= slPx) if isLong else (highVal >= slPx)):
             confirmedSl = True
             try:
-                from backend.api.routes import get_live_price_from_mt5
+                from backend.api.routes import get_forex_live_price, get_live_price_from_mt5
                 time.sleep(1.0)
-                confirmPx = get_live_price_from_mt5(symbol, direction=direction)
+                if usedBrokerPx:
+                    confirmPx = get_forex_live_price(symbol, idCuenta=idCuenta, db=dbSession)
+                else:
+                    confirmPx = get_live_price_from_mt5(symbol, direction=direction)
                 if confirmPx and confirmPx > 0:
                     if not ((confirmPx <= slPx) if isLong else (confirmPx >= slPx)):
                         confirmedSl = False
@@ -677,9 +820,10 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
                 exitReason = f"{'BreakEven' if isBe and abs(slPx - entryPx) < 0.0001 else 'Stop Loss'} Ejecutado (@ {slPx:.5f})"
                 exitFillPx = currentPx if (livePx is not None) else slPx
 
-        if not shouldClose and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
+        # Cierre preventivo de viernes solo en temporalidades intradía (1h/4h/1d swing permanecen abiertas)
+        if not shouldClose and isIntradayTf and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession):
             shouldClose = True
-            exitReason = "Cierre Preventivo Fin de Semana"
+            exitReason = "Cierre Preventivo Fin de Semana (Intradía)"
             exitFillPx = currentPx
 
         if shouldClose:

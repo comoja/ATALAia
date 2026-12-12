@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<ui:composition xmlns="http://www.w3.org/1999/xhtml"
+                xmlns:h="http://xmlns.jcp.org/jsf/html"
+                xmlns:f="http://xmlns.jcp.org/jsf/core"
+                xmlns:p="http://primefaces.org/ui"
+                xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
+                template="/templates/layout.xhtml">
+
+<f:metadata>
+    <f:viewAction action="#{usuariosBean.init}" />
+</f:metadata>
+
+<ui:define name="title">ATALA.ia - Alta y Gestión de Usuarios</ui:define>
+
+<ui:define name="head">
+    <style>
+        .users-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .users-header h2 {
+            margin: 0;
+            color: var(--text-green);
+            font-size: 1.6rem;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+        }
+        .users-header p {
+            margin: 2px 0 0 0;
+            color: var(--text-muted);
+            font-size: 0.92rem;
+            font-weight: 500;
+        }
+        .users-kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(150px, 220px));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .users-kpi-card {
+            background: var(--bg-card, #ffffff);
+            border: 1px solid var(--border-subtle, #e2e8f0);
+            border-radius: 10px;
+            padding: 10px 14px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        }
+        .users-kpi-label {
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted, #64748b);
+            letter-spacing: 0.5px;
+        }
+        .users-kpi-val {
+            font-size: 1.55rem;
+            font-weight: 900;
+            color: var(--text-main, #0f172a);
+            margin-top: 2px;
+        }
+        .user-avatar-cell {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 1.5px solid #cbd5e1;
+            background: #f1f5f9;
+            vertical-align: middle;
+        }
+        .usr-form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 14px;
+        }
+        .usr-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .usr-field label {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #334155;
+        }
+        .usr-field-full {
+            grid-column: span 2;
+        }
+    </style>
+</ui:define>
+
+<ui:define name="content">
+    <h:panelGroup layout="block" rendered="#{not securityBean.admin}"
+                  style="padding: 28px; text-align: center; background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; margin-top: 16px;">
+        <i class="pi pi-lock" style="font-size: 2rem; color: #dc2626; margin-bottom: 8px;"></i>
+        <h3 style="margin: 4px 0; color: #991b1b;">Acceso Restringido</h3>
+        <p style="margin: 0; color: #7f1d1d;">Esta sección es exclusiva para usuarios con rol Administrador.</p>
+    </h:panelGroup>
+
+    <h:panelGroup layout="block" rendered="#{securityBean.admin}">
+        <h:form id="usuariosForm">
+            <p:growl id="msgsUsr" showDetail="true" life="4500" />
+
+            <div class="users-header">
+                <div>
+                    <h2><i class="pi pi-users" style="margin-right: 8px;"></i>Alta y Gestión de Usuarios</h2>
+                    <p>Administra accesos, roles y estatus de los usuarios corporativos de ATALA.ia.</p>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <p:commandButton value="Actualizar" icon="pi pi-refresh"
+                                     action="#{usuariosBean.loadUsuarios}"
+                                     update=":usuariosForm:tblUsuarios :usuariosForm:kpiStrip :usuariosForm:msgsUsr"
+                                     styleClass="ui-button-outlined ui-button-secondary" />
+                    <p:commandButton value="Nuevo Usuario" icon="pi pi-user-plus"
+                                     action="#{usuariosBean.prepararNuevoUsuario}"
+                                     update=":dlgUsuarioForm"
+                                     oncomplete="PF('dlgUsuario').show();"
+                                     styleClass="ui-button-success" />
+                </div>
+            </div>
+
+            <h:panelGroup id="kpiStrip" layout="block" styleClass="users-kpi-strip">
+                <div class="users-kpi-card">
+                    <div class="users-kpi-label">Total Usuarios</div>
+                    <div class="users-kpi-val">#{usuariosBean.totalUsuarios}</div>
+                </div>
+                <div class="users-kpi-card">
+                    <div class="users-kpi-label">Activos</div>
+                    <div class="users-kpi-val" style="color: #059669;">#{usuariosBean.totalActivos}</div>
+                </div>
+                <div class="users-kpi-card">
+                    <div class="users-kpi-label">Administradores</div>
+                    <div class="users-kpi-val" style="color: #6d28d9;">#{usuariosBean.totalAdmins}</div>
+                </div>
+            </h:panelGroup>
+
+            <p:dataTable id="tblUsuarios" value="#{usuariosBean.usuarios}" var="u"
+                         emptyMessage="No hay usuarios registrados."
+                         styleClass="aether-table-compact"
+                         paginator="true" rows="15" paginatorPosition="bottom"
+                         rowKey="#{u.idUsuario}">
+
+                <p:column headerText="ID" style="width: 52px; text-align: center;" sortBy="#{u.idUsuario}">
+                    <span style="font-weight: 800; color: #0284c7;">##{u.idUsuario}</span>
+                </p:column>
+
+                <p:column headerText="Usuario" style="width: 175px;" sortBy="#{u.username}" filterBy="#{u.username}" filterMatchMode="contains">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <img src="#{request.contextPath}/images/users/#{u.username}.png"
+                             onerror="this.style.display='none';"
+                             class="user-avatar-cell" alt="#{u.username}" />
+                        <span style="font-weight: 800; color: #0f172a;">#{u.username}</span>
+                    </div>
+                </p:column>
+
+                <p:column headerText="Nombre Completo" sortBy="#{u.nombreCompleto}" filterBy="#{u.nombreCompleto}" filterMatchMode="contains">
+                    <span style="font-weight: 600; color: #1e293b;">#{u.nombreCompleto}</span>
+                </p:column>
+
+                <p:column headerText="Correo" sortBy="#{u.email}">
+                    <span style="color: #475569; font-size: 0.88rem;">#{empty u.email ? '—' : u.email}</span>
+                </p:column>
+
+                <p:column headerText="Rol" style="width: 135px; text-align: center;" sortBy="#{u.nameRole}">
+                    <span style="#{u.roleBadgeStyle}">#{u.nameRole}</span>
+                </p:column>
+
+                <p:column headerText="Cuentas" style="width: 82px; text-align: center;" sortBy="#{u.cuentasCount}">
+                    <span style="font-weight: 800; color: #334155;">#{u.cuentasCount}</span>
+                </p:column>
+
+                <p:column headerText="Estatus" style="width: 105px; text-align: center;" sortBy="#{u.status}">
+                    <span style="#{u.statusBadgeStyle}">#{u.status == 1 ? 'Activo' : 'Inactivo'}</span>
+                </p:column>
+
+                <p:column headerText="Fecha Alta" style="width: 135px; text-align: center;" sortBy="#{u.createdAt}">
+                    <span style="font-size: 0.84rem; color: #64748b;">#{u.createdAt}</span>
+                </p:column>
+
+                <p:column headerText="Acciones" style="width: 118px; text-align: center;">
+                    <div style="display: inline-flex; gap: 6px; align-items: center;">
+                        <p:commandButton icon="pi pi-pencil" title="Editar usuario"
+                                         action="#{usuariosBean.prepararEditarUsuario(u)}"
+                                         update=":dlgUsuarioForm"
+                                         oncomplete="PF('dlgUsuario').show();"
+                                         styleClass="ui-button-rounded ui-button-text ui-button-info" />
+                        <p:commandButton icon="#{u.status == 1 ? 'pi pi-ban' : 'pi pi-check-circle'}"
+                                         title="#{u.status == 1 ? 'Desactivar usuario' : 'Reactivar usuario'}"
+                                         action="#{usuariosBean.toggleStatusUsuario(u)}"
+                                         update=":usuariosForm:tblUsuarios :usuariosForm:kpiStrip :usuariosForm:msgsUsr"
+                                         disabled="#{securityBean.idUsuario eq u.idUsuario}"
+                                         styleClass="ui-button-rounded ui-button-text #{u.status == 1 ? 'ui-button-danger' : 'ui-button-success'}" />
+                    </div>
+                </p:column>
+            </p:dataTable>
+        </h:form>
+
+        <!-- Modal de Alta / Edición de Usuario -->
+        <p:dialog id="dlgUsuario" widgetVar="dlgUsuario" modal="true" resizable="false" draggable="true"
+                  width="560" closeOnEscape="true" header="Gestión de Usuario">
+            <h:form id="dlgUsuarioForm">
+                <div style="margin-bottom: 10px; font-weight: 800; font-size: 1.05rem; color: #0284c7; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
+                    <i class="pi #{usuariosBean.editMode ? 'pi-user-edit' : 'pi-user-plus'}" style="margin-right: 6px;"></i>
+                    #{usuariosBean.editMode ? 'Editar Usuario: ' : 'Alta de Nuevo Usuario'}#{usuariosBean.editMode ? usuariosBean.formUsername : ''}
+                </div>
+
+                <div class="usr-form-grid">
+                    <div class="usr-field">
+                        <label>Usuario (login) *</label>
+                        <p:inputText value="#{usuariosBean.formUsername}"
+                                     disabled="#{usuariosBean.editMode}"
+                                     placeholder="ej. jgarcia"
+                                     maxlength="50" style="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Rol *</label>
+                        <p:selectOneMenu value="#{usuariosBean.formIdRole}" style="width: 100%;">
+                            <f:selectItems value="#{usuariosBean.rolesCombo}" />
+                        </p:selectOneMenu>
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Nombre(s) *</label>
+                        <p:inputText value="#{usuariosBean.formNombre}" placeholder="ej. Juan" maxlength="100" style="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Apellido Paterno</label>
+                        <p:inputText value="#{usuariosBean.formApellidoPaterno}" placeholder="ej. García" maxlength="100" style="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Apellido Materno</label>
+                        <p:inputText value="#{usuariosBean.formApellidoMaterno}" placeholder="ej. López" maxlength="100" style="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Correo Electrónico</label>
+                        <p:inputText value="#{usuariosBean.formEmail}" placeholder="correo@atalaia.com" maxlength="100" style="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>#{usuariosBean.editMode ? 'Nueva Contraseña (opcional)' : 'Contraseña *'}</label>
+                        <p:password value="#{usuariosBean.formPassword}" toggleMask="true" feedback="false"
+                                    placeholder="#{usuariosBean.editMode ? 'Dejar vacío para no cambiar' : 'Mínimo 6 caracteres'}"
+                                    style="width: 100%;" inputStyle="width: 100%;" />
+                    </div>
+
+                    <div class="usr-field">
+                        <label>Confirmar Contraseña</label>
+                        <p:password value="#{usuariosBean.formConfirmPassword}" toggleMask="true" feedback="false"
+                                    placeholder="Repite la contraseña"
+                                    style="width: 100%;" inputStyle="width: 100%;" />
+                    </div>
+
+                    <h:panelGroup layout="block" styleClass="usr-field" rendered="#{usuariosBean.editMode}">
+                        <label>Estatus</label>
+                        <p:selectOneMenu value="#{usuariosBean.formStatus}" style="width: 100%;">
+                            <f:selectItem itemLabel="Activo" itemValue="1" />
+                            <f:selectItem itemLabel="Inactivo" itemValue="0" />
+                        </p:selectOneMenu>
+                    </h:panelGroup>
+
+                    <div class="usr-field #{usuariosBean.editMode ? '' : 'usr-field-full'}" style="justify-content: center; padding-top: 14px;">
+                        <p:selectBooleanCheckbox value="#{usuariosBean.formMustChangePassword}"
+                                                 itemLabel="Pedir cambio de contraseña al iniciar sesión" />
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+                    <p:commandButton value="Cancelar" icon="pi pi-times" type="button"
+                                     onclick="PF('dlgUsuario').hide();"
+                                     styleClass="ui-button-outlined ui-button-secondary" />
+                    <p:commandButton value="#{usuariosBean.editMode ? 'Guardar Cambios' : 'Crear Usuario'}"
+                                     icon="pi pi-check"
+                                     action="#{usuariosBean.guardarUsuario}"
+                                     update=":usuariosForm:tblUsuarios :usuariosForm:kpiStrip :usuariosForm:msgsUsr"
+                                     oncomplete="if (!args.validationFailed) PF('dlgUsuario').hide();"
+                                     styleClass="ui-button-success" />
+                </div>
+            </h:form>
+        </p:dialog>
+    </h:panelGroup>
+</ui:define>
+</ui:composition>

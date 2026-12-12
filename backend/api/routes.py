@@ -2061,9 +2061,9 @@ def getCuentaDetalle(idCuenta: int, db: Session = Depends(get_db)):
         "comision": float(cuenta.comision or 0.0),
         "concentradora": bool(cuenta.Concentradora),
         "indicadorMargen": float(getattr(cuenta, "indicadorMargen", 200.0) or 200.0),
-        "pctConservador": float(getattr(cuenta, "pctConservador", 40.0) or 40.0),
-        "pctModerado": float(getattr(cuenta, "pctModerado", 30.0) or 30.0),
-        "pctAgresivo": float(getattr(cuenta, "pctAgresivo", 30.0) or 30.0),
+        "pctConservador": float(cuenta.pctConservador if getattr(cuenta, "pctConservador", None) is not None else 40.0),
+        "pctModerado": float(cuenta.pctModerado if getattr(cuenta, "pctModerado", None) is not None else 30.0),
+        "pctAgresivo": float(cuenta.pctAgresivo if getattr(cuenta, "pctAgresivo", None) is not None else 30.0),
         "pctBlindaje": float(getattr(cuenta, "pctBlindaje", 30.0) if getattr(cuenta, "pctBlindaje", None) is not None else 30.0),
         "idUsuario": uid,
         "username": uname,
@@ -2133,9 +2133,9 @@ def editarCuenta(payload: EditarCuentaRequest, db: Session = Depends(get_db)):
             raise HTTPException(status_code=404, detail="Cuenta no encontrada.")
 
         # Validar porcentajes si se envían
-        c = float(payload.pctConservador if payload.pctConservador is not None else (cuenta.pctConservador or 40.0))
-        m = float(payload.pctModerado if payload.pctModerado is not None else (cuenta.pctModerado or 30.0))
-        a = float(payload.pctAgresivo if payload.pctAgresivo is not None else (cuenta.pctAgresivo or 30.0))
+        c = float(payload.pctConservador if payload.pctConservador is not None else (cuenta.pctConservador if cuenta.pctConservador is not None else 40.0))
+        m = float(payload.pctModerado if payload.pctModerado is not None else (cuenta.pctModerado if cuenta.pctModerado is not None else 30.0))
+        a = float(payload.pctAgresivo if payload.pctAgresivo is not None else (cuenta.pctAgresivo if cuenta.pctAgresivo is not None else 30.0))
         if any(p is not None for p in [payload.pctConservador, payload.pctModerado, payload.pctAgresivo]):
             sum_pct = round(c + m + a, 2)
             if abs(sum_pct - 100.0) > 0.05:
@@ -3377,9 +3377,9 @@ def get_cuentas(idUsuario: Optional[int] = None, db: Session = Depends(get_db)):
                 "comision": float(c.comision or 0.0),
                 "Concentradora": int(c.Concentradora or 0),
                 "indicadorMargen": float(getattr(c, "indicadorMargen", 200.0) or 200.0),
-                "pctConservador": float(getattr(c, "pctConservador", 40.0) or 40.0),
-                "pctModerado": float(getattr(c, "pctModerado", 30.0) or 30.0),
-                "pctAgresivo": float(getattr(c, "pctAgresivo", 30.0) or 30.0),
+                "pctConservador": float(c.pctConservador if getattr(c, "pctConservador", None) is not None else 40.0),
+                "pctModerado": float(c.pctModerado if getattr(c, "pctModerado", None) is not None else 30.0),
+                "pctAgresivo": float(c.pctAgresivo if getattr(c, "pctAgresivo", None) is not None else 30.0),
                 "idUsuario": uid,
                 "username": uname,
                 "nombreUsuario": (f"{nom or ''} {ape or ''}".strip() or uname) if uname else "Sin Asignar",
@@ -8050,6 +8050,7 @@ class UserBreakoutCreate(BaseModel):
     operar: Optional[bool] = Field(True, description="Indica si opera en automático")
     accionCierre: Optional[str] = Field("Continua", description="Acción al cerrar posición (Continua o Para)")
     tipoCierre: Optional[str] = Field("Estructural", description="Tipo de cierre de posición")
+    modoEntrada: Optional[str] = Field("OB_RETEST", description="Modo de entrada: OB_RETEST (Sensei), RANGE_RETEST o DIRECTA")
     usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven al avanzar hacia TP")
     usarTSL: Optional[bool] = Field(False, description="Activa Trailing Stop Loss tras BreakEven")
     usarEma200: Optional[bool] = Field(True, description="Filtro de tendencia macro EMA 200")
@@ -9222,6 +9223,7 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "operar": bool(r.operar),
             "accionCierre": r.accionCierre or "Continua",
             "tipoCierre": r.tipoCierre or "Estructural",
+            "modoEntrada": (getattr(r, "modoEntrada", None) or "OB_RETEST").upper(),
             "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
             "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
             "filtroHorario": bool(r.filtroHorario if r.filtroHorario is not None else True),
@@ -10950,9 +10952,6 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                     destRow.minRr = sourceRow.minRr
                     destRow.maxCrossAge = sourceRow.maxCrossAge
                     destRow.usarFiltroAtr = sourceRow.usarFiltroAtr
-                    destRow.accionCierre = sourceRow.accionCierre
-                    destRow.tipoCierre = sourceRow.tipoCierre
-                    destRow.usarBreakEven = sourceRow.usarBreakEven
                     destRow.usarTSL = sourceRow.usarTSL
                     destRow.multiplicadorRiesgo = sourceRow.multiplicadorRiesgo
                     destRow.operar = sourceRow.operar
@@ -11209,6 +11208,7 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "operar": bool(r.operar),
             "accionCierre": r.accionCierre or "Continua",
             "tipoCierre": r.tipoCierre or "Estructural",
+            "modoEntrada": (getattr(r, "modoEntrada", None) or "OB_RETEST").upper(),
             "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
             "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
             "usarEma200": bool(r.usarEma200 if r.usarEma200 is not None else True),
@@ -11266,6 +11266,9 @@ def saveUserBreakout(payload: UserBreakoutCreate, db: Session = Depends(get_db))
         operar_val = bool(payload.operar) if payload.operar is not None else True
         accion_cierre = str(payload.accionCierre or "Continua").strip()
         tipo_cierre = str(payload.tipoCierre or "Estructural").strip()
+        modo_entrada = str(payload.modoEntrada or "OB_RETEST").strip().upper()
+        if modo_entrada not in ("OB_RETEST", "RANGE_RETEST", "DIRECTA"):
+            modo_entrada = "OB_RETEST"
         usar_be = bool(payload.usarBreakEven) if payload.usarBreakEven is not None else True
         usar_tsl = bool(payload.usarTSL) if payload.usarTSL is not None else False
         usar_ema = bool(payload.usarEma200) if payload.usarEma200 is not None else True
@@ -11286,6 +11289,7 @@ def saveUserBreakout(payload: UserBreakoutCreate, db: Session = Depends(get_db))
             existing.operar = operar_val
             existing.accionCierre = accion_cierre
             existing.tipoCierre = tipo_cierre
+            existing.modoEntrada = modo_entrada
             existing.usarBreakEven = usar_be
             existing.usarTSL = usar_tsl
             existing.usarEma200 = usar_ema
@@ -11312,6 +11316,7 @@ def saveUserBreakout(payload: UserBreakoutCreate, db: Session = Depends(get_db))
                 operar=operar_val,
                 accionCierre=accion_cierre,
                 tipoCierre=tipo_cierre,
+                modoEntrada=modo_entrada,
                 usarBreakEven=usar_be,
                 usarTSL=usar_tsl,
                 usarEma200=usar_ema,
@@ -11635,6 +11640,7 @@ async def getBreakoutAnalysis(
     usarEma200: Optional[bool] = None,
     usarImpulseMacd: Optional[bool] = None,
     usarBreakEven: Optional[bool] = None,
+    modoEntrada: Optional[str] = None,
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -11660,11 +11666,12 @@ async def getBreakoutAnalysis(
         if sesion is not None:
             sesion = unquote(unquote(str(sesion))).strip() or None
 
+        modoEntradaNorm = str(modoEntrada).strip().upper() if modoEntrada else None
         cache_key = (
             "BREAKOUT", symbol.upper(), tf_lower, int(days or 60), idCuenta,
             round(float(multiplicadorRiesgo), 3) if multiplicadorRiesgo is not None else None,
             horaInicio, duracionRangoMin, horaFin, sesion, minRr,
-            usarEma200, usarImpulseMacd, usarBreakEven
+            usarEma200, usarImpulseMacd, usarBreakEven, modoEntradaNorm
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -11775,6 +11782,15 @@ async def getBreakoutAnalysis(
             if usarBreakEven is not None:
                 usarBeVal = bool(usarBreakEven)
 
+            modoEntradaVal = modoEntradaNorm or "OB_RETEST"
+            if modoEntradaNorm is None and idCuenta:
+                try:
+                    ub_me = db.execute(text("SELECT modoEntrada FROM userBREAKOUT WHERE idCuenta = :idc AND symbol = :sym AND COALESCE(borrado,0)=0 LIMIT 1"), {"idc": int(idCuenta), "sym": symbol}).scalar()
+                    if ub_me:
+                        modoEntradaVal = str(ub_me).strip().upper()
+                except Exception:
+                    pass
+
             # 3. Calcular Rangos y Señales de Ruptura
             calcResult = await asyncio.to_thread(
                 calculateBreakoutRangeAndSignals,
@@ -11787,7 +11803,8 @@ async def getBreakoutAnalysis(
                 minRr=minRrVal,
                 usarEma200=usarEmaVal,
                 usarImpulseMacd=usarMacdVal,
-                cuerpoVelaMin=cuerpoVelaVal
+                cuerpoVelaMin=cuerpoVelaVal,
+                modoEntrada=modoEntradaVal
             )
 
             # 4. Formatear velas para la gráfica (últimas 360 velas = ~30h para incluir LDN y NY completos)
@@ -12033,6 +12050,7 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
             "operar": bool(r.operar),
             "accionCierre": r.accionCierre or "Continua",
             "tipoCierre": r.tipoCierre or "Estructural",
+            "modoEntrada": (getattr(r, "modoEntrada", None) or "OB_RETEST").upper(),
             "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
             "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
             "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
@@ -12620,6 +12638,7 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             "operar": bool(r.operar),
             "accionCierre": r.accionCierre or "Continua",
             "tipoCierre": r.tipoCierre or "Estructural",
+            "modoEntrada": (getattr(r, "modoEntrada", None) or "OB_RETEST").upper(),
             "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
             "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
             "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
@@ -13349,6 +13368,7 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             "operar": bool(r.operar),
             "accionCierre": r.accionCierre or "Continua",
             "tipoCierre": r.tipoCierre or "Estructural",
+            "modoEntrada": (getattr(r, "modoEntrada", None) or "OB_RETEST").upper(),
             "usarBreakEven": bool(r.usarBreakEven if r.usarBreakEven is not None else True),
             "usarTSL": bool(r.usarTSL if r.usarTSL is not None else False),
             "multiplicadorRiesgo": float(r.multiplicadorRiesgo if r.multiplicadorRiesgo is not None else 1.0),
@@ -14018,6 +14038,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         "rr": float(best.get("minRr", 1.5)),
                         "ema": 1 if best.get("usarEma200") else 0,
                         "imp": 1 if best.get("usarImpulseMacd") else 0,
+                        "me": str(best.get("modoEntrada") or "OB_RETEST").upper(),
                         "idc": int(idCuenta), "sym": symbol
                     }
                     if recordId:
@@ -14026,7 +14047,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         UPDATE userBREAKOUT
                         SET Temporalidad = :tf, periodo = :per, sesion = :ses, horaInicio = :hi,
                             duracionRangoMin = :dur, horaFin = :hf, minRr = :rr,
-                            usarEma200 = :ema, usarImpulseMacd = :imp
+                            usarEma200 = :ema, usarImpulseMacd = :imp, modoEntrada = :me
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
