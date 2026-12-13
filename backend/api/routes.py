@@ -8100,6 +8100,7 @@ class UserSilverBulletCreate(BaseModel):
     tipoCierre: Optional[str] = Field("Estructural", description="Tipo de cierre")
     usarBreakEven: Optional[bool] = Field(True, description="Mueve a BreakEven al 50% hacia TP")
     usarTSL: Optional[bool] = Field(False, description="Trailing Stop Loss opcional")
+    modoEntrada: Optional[str] = Field("SILVER_BULLET", description="SILVER_BULLET, IMBALANCE_SESION o AMBOS")
     multiplicadorRiesgo: Optional[float] = Field(1.0, description="Multiplicador de riesgo")
 
 
@@ -12117,6 +12118,7 @@ def saveUserSilverBullet(payload: UserSilverBulletCreate, db: Session = Depends(
             existing.tipoCierre = str(payload.tipoCierre or "Estructural").strip()
             existing.usarBreakEven = usar_be
             existing.usarTSL = usar_tsl
+            existing.modoEntrada = str(payload.modoEntrada or "SILVER_BULLET").strip().upper()
             existing.multiplicadorRiesgo = mult_r
             existing.borrado = False
             db.commit()
@@ -12140,6 +12142,7 @@ def saveUserSilverBullet(payload: UserSilverBulletCreate, db: Session = Depends(
                 tipoCierre=str(payload.tipoCierre or "Estructural").strip(),
                 usarBreakEven=usar_be,
                 usarTSL=usar_tsl,
+                modoEntrada=str(payload.modoEntrada or "SILVER_BULLET").strip().upper(),
                 multiplicadorRiesgo=mult_r,
                 origen="MANUAL",
                 estadoRecomendacion="MANUAL",
@@ -12302,6 +12305,7 @@ async def getSilverBulletAnalysis(
     maxRr: Optional[float] = None,
     usarFiltroHtf: Optional[bool] = None,
     usarBreakEven: Optional[bool] = None,
+    modoEntrada: Optional[str] = None,
     live_only: bool = False,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -12411,7 +12415,8 @@ async def getSilverBulletAnalysis(
                 usarFiltroHtf=usarHtfVal,
                 usarBreakEven=usarBeVal,
                 initialCapital=accountCap,
-                riskPct=allocPct
+                riskPct=allocPct,
+                modoEntrada=str(modoEntrada or "SILVER_BULLET").strip().upper()
             )
 
             df_live = df.tail(360)
@@ -14064,12 +14069,13 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         "be": 1 if best.get("usarBreakEven") else 0,
                         "idc": int(idCuenta), "sym": symbol
                     }
+                    params["me"] = str(best.get("modoEntrada") or "SILVER_BULLET").upper()
                     if recordId:
                         params["rid"] = int(recordId)
                     db.execute(text(f"""
                         UPDATE userSILVERBULLET
                         SET Temporalidad = :tf, periodo = :per, ventana = :vent, fvgMinPct = :fvg,
-                            minAdx = :adx, minRr = :rr, maxRr = :mrr, usarFiltroHtf = :htf, usarBreakEven = :be, fechaRecomendacion = NOW()
+                            minAdx = :adx, minRr = :rr, maxRr = :mrr, usarFiltroHtf = :htf, usarBreakEven = :be, modoEntrada = :me, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14114,6 +14120,34 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                             usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
+                    saved_to_db = True
+                elif s in ("PATRON4H", "PATRON"):
+                    db.execute(text("""
+                        UPDATE userPATRON4H
+                        SET Temporalidad = :tf, periodo = :per, fvgMinPct = :fvg, displacementPct = :disp,
+                            atrMult = :am, minRr = :rr, usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "fvg": float(best["fvgMinPct"]), "disp": float(best["displacementPct"]),
+                        "am": float(best["atrMult"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "rid": int(recordId),
+                    })
+                    saved_to_db = True
+                elif s in ("SPEEDBOT", "SPEED"):
+                    db.execute(text("""
+                        UPDATE userSPEEDBOT
+                        SET Temporalidad = :tf, periodo = :per, atrMult = :am, bodyRatio = :br,
+                            confirmRatio = :cr, minRr = :rr, usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "am": float(best["atrMult"]), "br": float(best["bodyRatio"]),
+                        "cr": float(best["confirmRatio"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "rid": int(recordId),
+                    })
                     saved_to_db = True
                 elif s in ("VWAP", "VWAPPULSE"):
                     where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
@@ -14219,6 +14253,14 @@ def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_
             "ICHIMOKU": ("userICHIMOKU", """
                 INSERT INTO userICHIMOKU (idUsuario, idCuenta, symbol, Temporalidad, periodo, tenkanPeriod, kijunPeriod, senkouPeriod, displacement, minRr, usarFiltroHtf, usarFiltroBb, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
                 VALUES (:uid, :idc, :sym, '15min', 60, 9, 26, 52, 26, 1.5, 1, 0, 0, 0, 'Continua', 'Tolerante', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "PATRON4H": ("userPATRON4H", """
+                INSERT INTO userPATRON4H (idUsuario, idCuenta, symbol, Temporalidad, periodo, fvgMinPct, displacementPct, atrMult, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '4h', 60, 0.0001, 0.0005, 1.5, 1.5, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "SPEEDBOT": ("userSPEEDBOT", """
+                INSERT INTO userSPEEDBOT (idUsuario, idCuenta, symbol, Temporalidad, periodo, atrMult, bodyRatio, confirmRatio, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 1.2, 0.75, 0.30, 2.0, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
             """),
             "VWAP": ("userVWAP", """
                 INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
@@ -14619,3 +14661,394 @@ async def getVwapAnalysis(
         "realTrades": realTradesList,
     }
 
+
+
+# ==============================================================================
+# ENDPOINTS REUTILIZABLES PARA PATRON4H (Swing 4H FVG) Y SPEEDBOT (Momentum ATR)
+# ==============================================================================
+def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, idUsuario: int, idCuenta: Optional[int], extra_cols: List[str]):
+    sql = f"""
+        SELECT id, idUsuario, idCuenta, symbol, Temporalidad, periodo, minRr, operar,
+               accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo,
+               origen, estadoRecomendacion, fechaRecomendacion, {', '.join(extra_cols)}
+        FROM `{table_name}`
+        WHERE (borrado = 0 OR borrado IS NULL)
+    """
+    params: Dict[str, Any] = {}
+    if idCuenta:
+        sql += " AND idCuenta = :idc"
+        params["idc"] = idCuenta
+    else:
+        sql += " AND idUsuario = :uid"
+        params["uid"] = idUsuario
+    sql += " ORDER BY id ASC"
+    rows = db.execute(text(sql), params).mappings().fetchall()
+
+    now_dt = datetime.now()
+    week_start = (now_dt - timedelta(days=now_dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    stats_map: Dict[str, Dict[str, Any]] = {}
+    if idCuenta:
+        t_rows = db.execute(text(f"""
+            SELECT symbol, status, pnl, margin_used
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat AND openTime >= :ws
+        """), {"idc": idCuenta, "pat": f"%{strategy_tag}%", "ws": week_start}).mappings().fetchall()
+        for tr in t_rows:
+            k = str(tr["symbol"] or "").replace("/", "").upper()
+            st = stats_map.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
+            if str(tr["status"] or "").upper() == "OPEN":
+                st["open"] += 1
+            else:
+                st["closed"] += 1
+                p = float(tr["pnl"] or 0.0)
+                st["pnl"] += p
+                if p > 0:
+                    st["wins"] += 1
+            st["margin"] += float(tr["margin_used"] or 0.0)
+
+    out = []
+    for r in rows:
+        sym = str(r["symbol"])
+        k = sym.replace("/", "").upper()
+        st = stats_map.get(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
+        wr = round((st["wins"] / st["closed"] * 100.0), 1) if st["closed"] > 0 else 0.0
+        pnl_pct = round((st["pnl"] / st["margin"] * 100.0), 2) if st["margin"] > 0 else 0.0
+        item = {
+            "id": int(r["id"]),
+            "idUsuario": int(r["idUsuario"]),
+            "idCuenta": int(r["idCuenta"]),
+            "symbol": sym,
+            "temporalidad": str(r["Temporalidad"] or "15min"),
+            "periodo": int(r["periodo"] or 60),
+            "minRr": float(r["minRr"] or 1.5),
+            "operar": bool(r["operar"]),
+            "accionCierre": str(r["accionCierre"] or "Continua"),
+            "tipoCierre": str(r["tipoCierre"] or "Estructural"),
+            "usarBreakEven": bool(r["usarBreakEven"]),
+            "usarTSL": bool(r["usarTSL"]),
+            "origen": str(r["origen"] or "MANUAL"),
+            "estadoRecomendacion": str(r["estadoRecomendacion"] or "MANUAL"),
+            "openTrades": st["open"],
+            "closedTrades": st["closed"],
+            "winningTrades": st["wins"],
+            "winRate": wr,
+            "netProfit": round(st["pnl"], 2),
+            "totalWeekMargin": round(st["margin"], 2),
+            "pnlPct": pnl_pct,
+            "compatible": True,
+            "incompatibleReason": "",
+        }
+        for col in extra_cols:
+            item[col] = float(r[col]) if r[col] is not None else 0.0
+        out.append(item)
+    return out
+
+
+def _active_summary_single_strategy(db: Session, idCuenta: int, strategy_tag: str):
+    open_rows = db.execute(text("""
+        SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+               margin_used, pnl, openTime, candleTime, status, ticketId
+        FROM trades
+        WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat AND status = 'OPEN'
+        ORDER BY idTrade ASC
+    """), {"idc": idCuenta, "pat": f"%{strategy_tag}%"}).mappings().fetchall()
+    return _enrich_single_strategy_open_trades(db, idCuenta, open_rows)
+
+
+def _close_single_strategy_manual(db: Session, idCuenta: int, strategy_tag: str, symbol: Optional[str]):
+    from backend.services.trade_executor import execute_single_asset_close
+    sql = "SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat AND status = 'OPEN'"
+    params: Dict[str, Any] = {"idc": idCuenta, "pat": f"%{strategy_tag}%"}
+    if symbol and symbol.strip():
+        sql += " AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)"
+        params["sym"] = symbol.strip()
+    rows = db.execute(text(sql), params).mappings().fetchall()
+    if not rows:
+        return {"status": "error", "message": f"No se encontraron posiciones {strategy_tag} abiertas."}
+    closed = 0
+    for tr in rows:
+        live = get_forex_live_price(str(tr["symbol"]), idCuenta, db) or float(tr["entryPrice"] or 0.0)
+        res = execute_single_asset_close(db, idCuenta, int(tr["idTrade"]), live, reason=f"Cierre Manual {strategy_tag}")
+        if res and res.get("success"):
+            closed += 1
+    return {"status": "success", "closed": closed}
+
+
+def _build_strategy_analysis_payload(db: Session, idCuenta: Optional[int], symbol: str, tf_lower: str, strategy_tag: str, df, calc_res: Dict[str, Any], ind_keys: List[str]):
+    from backend.core.market_hours import is_market_open_at as _is_mo
+    live_len = min(360, len(df))
+    df_live = df.tail(live_len)
+    ind = calc_res.get("indicators", {})
+    trimmed_ind = {k: (ind.get(k, []) or [])[-live_len:] for k in ind_keys}
+    local_tz = pytz.timezone("America/Mexico_City")
+    history_list = []
+    for pos_i, (idx, row) in enumerate(df_live.iterrows()):
+        ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
+        time_ms = int((local_tz.localize(idx) if getattr(idx, "tzinfo", None) is None else idx).timestamp() * 1000) if hasattr(idx, "timestamp") else None
+        item = {
+            "datetime": ts_str,
+            "timeMs": time_ms,
+            "open": round(float(row["open"]), 5),
+            "high": round(float(row["high"]), 5),
+            "low": round(float(row["low"]), 5),
+            "close": round(float(row["close"]), 5),
+            "volume": float(row.get("volume", 0.0) or 0.0),
+            "marketOpen": bool(_is_mo(symbol, ts_str)),
+        }
+        for k in ind_keys:
+            arr = trimmed_ind[k]
+            item[k] = arr[pos_i] if pos_i < len(arr) else None
+        history_list.append(item)
+
+    cur_px = float(df["close"].iloc[-1])
+    active_trades = []
+    real_trades = []
+    if idCuenta:
+        open_rows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                   margin_used, pnl, openTime, candleTime, status, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+              AND status = 'OPEN'
+            ORDER BY idTrade ASC
+        """), {"idc": idCuenta, "pat": f"%{strategy_tag}%", "sym": symbol}).mappings().fetchall()
+        active_trades = _enrich_single_strategy_open_trades(db, idCuenta, open_rows, fallback_px=cur_px)
+
+        rt_rows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, exitPrice, stopLoss, takeProfit,
+                   pnl, openTime, closeTime, status, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+            ORDER BY idTrade DESC LIMIT 30
+        """), {"idc": idCuenta, "pat": f"%{strategy_tag}%", "sym": symbol}).mappings().fetchall()
+        for rt in rt_rows:
+            real_trades.append({
+                "idTrade": int(rt["idTrade"]),
+                "direction": str(rt["direction"] or ""),
+                "size": float(rt["size"] or 0.0),
+                "entryPrice": float(rt["entryPrice"] or 0.0),
+                "exitPrice": float(rt["exitPrice"]) if rt["exitPrice"] is not None else None,
+                "stopLoss": float(rt["stopLoss"]) if rt["stopLoss"] is not None else None,
+                "takeProfit": float(rt["takeProfit"]) if rt["takeProfit"] is not None else None,
+                "pnl": float(rt["pnl"] or 0.0),
+                "openTime": rt["openTime"].strftime("%Y-%m-%d %H:%M") if rt.get("openTime") else "",
+                "closeTime": rt["closeTime"].strftime("%Y-%m-%d %H:%M") if rt.get("closeTime") else "",
+                "status": str(rt["status"] or ""),
+            })
+
+    return {
+        "status": "success",
+        "symbol": symbol,
+        "timeframe": tf_lower,
+        "history": history_list,
+        "signals": calc_res.get("signals", []),
+        "backtestTrades": calc_res.get("backtestTrades", []),
+        "backtestMetrics": calc_res.get("backtestMetrics", {}),
+        "currentState": calc_res.get("currentState", {}),
+        "activeTrades": active_trades,
+        "realTrades": real_trades,
+    }
+
+
+# --- PATRON4H ---
+@router.get("/user-patron4h/{idUsuario}")
+def listUserPatron4h(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userPATRON4H", "PATRON4H", idUsuario, idCuenta, ["fvgMinPct", "displacementPct", "atrMult"])
+
+
+@router.post("/user-patron4h/guardar")
+def saveUserPatron4h(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "4h"), "per": int(payload.get("periodo") or 60),
+        "fvg": float(payload.get("fvgMinPct") or 0.0001), "disp": float(payload.get("displacementPct") or 0.0005),
+        "am": float(payload.get("atrMult") or 1.5), "rr": float(payload.get("minRr") or 1.5),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", False) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userPATRON4H WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userPATRON4H SET Temporalidad=:tf, periodo=:per, fvgMinPct=:fvg, displacementPct=:disp,
+                atrMult=:am, minRr=:rr, operar=:op, usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userPATRON4H (idUsuario, idCuenta, symbol, Temporalidad, periodo, fvgMinPct, displacementPct,
+            atrMult, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL,
+            multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :fvg, :disp, :am, :rr, :op, 0, 'Continua', 'Estructural', :be, :tsl,
+            1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-patron4h/borrar")
+def deleteUserPatron4h(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userPATRON4H SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-patron4h/update-operar")
+def updateUserPatron4hOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userPATRON4H SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userPATRON4H SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-patron4h/{idCuenta}")
+def activeSummaryPatron4h(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "PATRON4H")
+
+
+@router.post("/trades/close-patron4h/{idCuenta}")
+def closePatron4hManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    return _close_single_strategy_manual(db, idCuenta, "PATRON4H", payload.get("symbol"))
+
+
+@router.get("/patron4h/analysis/{symbol:path}")
+async def getPatron4hAnalysis(
+    symbol: str, timeframe: str = "4h", days: int = 60, idCuenta: Optional[int] = None,
+    fvgMinPct: float = 0.0001, displacementPct: float = 0.0005, atrMult: float = 1.5,
+    minRr: float = 1.5, usarBreakEven: bool = True, usarTSL: bool = False,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microPatron4h import calculatePatron4hAnalysis
+    tf_lower = (timeframe or "4h").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(15, int(days or 60)), limit=2000)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = 1000.0
+    if idCuenta:
+        cr = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta=:idc"), {"idc": idCuenta}).fetchone()
+        if cr and cr[0] and float(cr[0]) > 0:
+            cap = float(cr[0])
+    calc_res = await asyncio.to_thread(
+        calculatePatron4hAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        fvgMinPct=fvgMinPct, displacementPct=displacementPct, atrMult=atrMult,
+        minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "PATRON4H", df, calc_res, ["ema21"])
+
+
+# --- SPEEDBOT ---
+@router.get("/user-speedbot/{idUsuario}")
+def listUserSpeedBot(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userSPEEDBOT", "SPEEDBOT", idUsuario, idCuenta, ["atrMult", "bodyRatio", "confirmRatio"])
+
+
+@router.post("/user-speedbot/guardar")
+def saveUserSpeedBot(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "15min"), "per": int(payload.get("periodo") or 60),
+        "am": float(payload.get("atrMult") or 1.2), "br": float(payload.get("bodyRatio") or 0.75),
+        "cr": float(payload.get("confirmRatio") or 0.30), "rr": float(payload.get("minRr") or 2.0),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", False) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userSPEEDBOT WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userSPEEDBOT SET Temporalidad=:tf, periodo=:per, atrMult=:am, bodyRatio=:br,
+                confirmRatio=:cr, minRr=:rr, operar=:op, usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userSPEEDBOT (idUsuario, idCuenta, symbol, Temporalidad, periodo, atrMult, bodyRatio,
+            confirmRatio, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL,
+            multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :am, :br, :cr, :rr, :op, 0, 'Continua', 'Estructural', :be, :tsl,
+            1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-speedbot/borrar")
+def deleteUserSpeedBot(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userSPEEDBOT SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-speedbot/update-operar")
+def updateUserSpeedBotOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userSPEEDBOT SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userSPEEDBOT SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-speedbot/{idCuenta}")
+def activeSummarySpeedBot(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "SPEEDBOT")
+
+
+@router.post("/trades/close-speedbot/{idCuenta}")
+def closeSpeedBotManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    return _close_single_strategy_manual(db, idCuenta, "SPEEDBOT", payload.get("symbol"))
+
+
+@router.get("/speedbot/analysis/{symbol:path}")
+async def getSpeedBotAnalysis(
+    symbol: str, timeframe: str = "15min", days: int = 60, idCuenta: Optional[int] = None,
+    atrMult: float = 1.2, bodyRatio: float = 0.75, confirmRatio: float = 0.30,
+    minRr: float = 2.0, usarBreakEven: bool = True, usarTSL: bool = False,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSpeedBot import calculateSpeedBotAnalysis
+    tf_lower = (timeframe or "15min").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(15, int(days or 60)), limit=2500)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = 1000.0
+    if idCuenta:
+        cr = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta=:idc"), {"idc": idCuenta}).fetchone()
+        if cr and cr[0] and float(cr[0]) > 0:
+            cap = float(cr[0])
+    calc_res = await asyncio.to_thread(
+        calculateSpeedBotAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        atrMult=atrMult, bodyRatio=bodyRatio, confirmRatio=confirmRatio,
+        minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SPEEDBOT", df, calc_res, ["ema9", "atr14"])

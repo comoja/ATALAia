@@ -2978,6 +2978,10 @@ public class DashboardBean implements Serializable {
                     loadUserIchimokuList();
                 } else if ("VWAP".equals(strat)) {
                     loadUserVwapList();
+                } else if ("PATRON4H".equals(strat)) {
+                    loadUserPatron4hList();
+                } else if ("SPEEDBOT".equals(strat)) {
+                    loadUserSpeedBotList();
                 }
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('dlgCopiarEstrategia').hide();");
@@ -3730,7 +3734,6 @@ public class DashboardBean implements Serializable {
 
         // --- CAMPOS SILVER BULLET (Sentinel ICT: Sweep + MSS + FVG) ---
         private String ventana = "ALL";
-        private Double fvgMinPct = 0.0001;
         private Double minAdx = 15.0;
         private Boolean usarFiltroHtf = false;
 
@@ -3744,7 +3747,6 @@ public class DashboardBean implements Serializable {
             if ("NY_PM".equals(v)) return "NY PM";
             return "TODAS";
         }
-        public Double getFvgMinPct() { return fvgMinPct != null ? fvgMinPct : 0.0001; }
         public void setFvgMinPct(Double fvgMinPct) { this.fvgMinPct = fvgMinPct; }
         public Double getMinAdx() { return minAdx != null ? minAdx : 15.0; }
         public void setMinAdx(Double minAdx) { this.minAdx = minAdx; }
@@ -3761,6 +3763,20 @@ public class DashboardBean implements Serializable {
         private Integer emaFast = 9;
         private Integer emaSlow = 21;
         private Integer adxPeriod = 14;
+        private Double fvgMinPct = 0.0001;
+        private Double displacementPct = 0.0005;
+        private Double atrMult = 1.5;
+        public Double getAtrMult() { return atrMult != null ? atrMult : 1.5; }
+        public void setAtrMult(Double v) { this.atrMult = v; }
+        private Double bodyRatio = 0.75;
+        private Double confirmRatio = 0.30;
+        public Double getFvgMinPct() { return fvgMinPct != null ? fvgMinPct : 0.0001; }
+        public Double getDisplacementPct() { return displacementPct != null ? displacementPct : 0.0005; }
+        public void setDisplacementPct(Double v) { this.displacementPct = v; }
+        public Double getBodyRatio() { return bodyRatio != null ? bodyRatio : 0.75; }
+        public void setBodyRatio(Double v) { this.bodyRatio = v; }
+        public Double getConfirmRatio() { return confirmRatio != null ? confirmRatio : 0.30; }
+        public void setConfirmRatio(Double v) { this.confirmRatio = v; }
         public Integer getEmaFast() { return emaFast != null ? emaFast : 9; }
         public void setEmaFast(Integer emaFast) { this.emaFast = emaFast; }
         public Integer getEmaSlow() { return emaSlow != null ? emaSlow : 21; }
@@ -4207,6 +4223,12 @@ public class DashboardBean implements Serializable {
             case "VWAP":
                 list = this.userVwapList;
                 break;
+            case "PATRON4H":
+                list = this.userPatron4hList;
+                break;
+            case "SPEEDBOT":
+                list = this.userSpeedBotList;
+                break;
             default:
                 list = java.util.Collections.emptyList();
         }
@@ -4604,6 +4626,26 @@ public class DashboardBean implements Serializable {
             initIchimokuState();
         } else if ("VWAP".equals(this.activeStrategy)) {
             initVwapState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
         }
     }
 
@@ -8456,10 +8498,6 @@ public class DashboardBean implements Serializable {
             java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserIchimokuList, UI_IO_EXECUTOR);
             java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadIchimokuActiveCycles, UI_IO_EXECUTOR);
             java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
-        } else if ("VWAP".equals(this.activeStrategy)) {
-            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserVwapList, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadVwapActiveCycles, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             if (this.selectedUserIchimoku != null) {
                 onSelectUserIchimoku(this.selectedUserIchimoku);
             } else if (this.userIchimokuList != null && !this.userIchimokuList.isEmpty()) {
@@ -8467,6 +8505,21 @@ public class DashboardBean implements Serializable {
             } else {
                 initIchimokuState();
             }
+        } else if ("VWAP".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserVwapList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadVwapActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            initVwapState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserPatron4hList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadPatron4hActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserSpeedBotList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadSpeedBotActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+            initSpeedBotState();
         }
     }
 
@@ -12746,6 +12799,7 @@ public class DashboardBean implements Serializable {
     private String silverBulletTimeframe = "5min";
     private Integer silverBulletDaysBack = 60;
     private String silverBulletVentana = "ALL";
+    private String silverBulletModoEntrada = "SILVER_BULLET";
     private Double silverBulletFvgMinPct = 0.0001;
     private Double silverBulletMinAdx = 15.0;
     private Double silverBulletMinRr = 1.5;
@@ -12823,6 +12877,8 @@ public class DashboardBean implements Serializable {
     public void setSilverBulletDaysBack(Integer silverBulletDaysBack) { this.silverBulletDaysBack = silverBulletDaysBack; }
     public String getSilverBulletVentana() { return silverBulletVentana != null ? silverBulletVentana : "ALL"; }
     public void setSilverBulletVentana(String silverBulletVentana) { this.silverBulletVentana = silverBulletVentana; }
+    public String getSilverBulletModoEntrada() { return silverBulletModoEntrada != null ? silverBulletModoEntrada : "SILVER_BULLET"; }
+    public void setSilverBulletModoEntrada(String v) { this.silverBulletModoEntrada = (v != null && !v.isEmpty()) ? v : "SILVER_BULLET"; }
     public String getSilverBulletVentanaLabel() {
         String v = getSilverBulletVentana().toUpperCase();
         if ("LONDON_OPEN".equals(v)) return "London Open (03:00-04:00 NY)";
@@ -12923,6 +12979,7 @@ public class DashboardBean implements Serializable {
                         dto.setTemporalidad(n.path("Temporalidad").asText("5min"));
                         dto.setPeriodo(n.path("periodo").asInt(60));
                         dto.setVentana(n.path("ventana").asText("ALL"));
+                        dto.setModoEntrada(n.path("modoEntrada").asText("SILVER_BULLET"));
                         dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
                         dto.setMinAdx(n.path("minAdx").asDouble(15.0));
                         dto.setMinRr(n.path("minRr").asDouble(1.5));
@@ -12973,6 +13030,7 @@ public class DashboardBean implements Serializable {
         this.silverBulletTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "5min";
         this.silverBulletDaysBack = dto.getPeriodo() != null ? dto.getPeriodo() : 60;
         this.silverBulletVentana = dto.getVentana() != null ? dto.getVentana() : "ALL";
+        this.silverBulletModoEntrada = dto.getModoEntrada() != null ? dto.getModoEntrada() : "SILVER_BULLET";
         this.silverBulletFvgMinPct = dto.getFvgMinPct() != null ? dto.getFvgMinPct() : 0.0001;
         this.silverBulletMinAdx = dto.getMinAdx() != null ? dto.getMinAdx() : 15.0;
         this.silverBulletMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
@@ -13240,6 +13298,7 @@ public class DashboardBean implements Serializable {
             payload.put("Temporalidad", getSilverBulletTimeframe());
             payload.put("periodo", getSilverBulletDaysBack());
             payload.put("ventana", getSilverBulletVentana());
+            payload.put("modoEntrada", getSilverBulletModoEntrada());
             payload.put("fvgMinPct", getSilverBulletFvgMinPct());
             payload.put("minAdx", getSilverBulletMinAdx());
             payload.put("minRr", getSilverBulletMinRr());
@@ -14962,6 +15021,8 @@ public class DashboardBean implements Serializable {
             case "QTREND": return qtrendBtMetrics;
             case "ICHIMOKU": return ichimokuBtMetrics;
             case "VWAP": return vwapBtMetrics;
+            case "PATRON4H": return patron4hBtMetrics;
+            case "SPEEDBOT": return speedBotBtMetrics;
             default: return null;
         }
     }
@@ -15128,6 +15189,10 @@ public class DashboardBean implements Serializable {
                 return hasOpenTradeInList(this.userIchimokuList, this.selectedIchimokuPair);
             case "VWAP":
                 return hasOpenTradeInList(this.userVwapList, this.selectedVwapPair);
+            case "PATRON4H":
+                return hasOpenTradeInList(this.userPatron4hList, this.selectedPatron4hPair);
+            case "SPEEDBOT":
+                return hasOpenTradeInList(this.userSpeedBotList, this.selectedSpeedBotPair);
             default:
                 return false;
         }
@@ -15215,6 +15280,18 @@ public class DashboardBean implements Serializable {
                 if (this.selectedUserVwap != null && this.selectedUserVwap.getId() != null) {
                     body.put("recordId", this.selectedUserVwap.getId());
                 }
+            } else if ("PATRON4H".equals(s)) {
+                body.put("symbol", this.selectedPatron4hPair);
+                body.put("days", this.patron4hDaysBack > 0 ? this.patron4hDaysBack : 60);
+                if (this.selectedUserPatron4h != null && this.selectedUserPatron4h.getId() != null) {
+                    body.put("recordId", this.selectedUserPatron4h.getId());
+                }
+            } else if ("SPEEDBOT".equals(s)) {
+                body.put("symbol", this.selectedSpeedBotPair);
+                body.put("days", this.speedBotDaysBack > 0 ? this.speedBotDaysBack : 60);
+                if (this.selectedUserSpeedBot != null && this.selectedUserSpeedBot.getId() != null) {
+                    body.put("recordId", this.selectedUserSpeedBot.getId());
+                }
             }
 
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
@@ -15285,6 +15362,7 @@ public class DashboardBean implements Serializable {
             } else if ("SILVERBULLET".equals(s)) {
                 if (bp.has("temporalidad")) this.silverBulletTimeframe = bp.path("temporalidad").asText(this.silverBulletTimeframe);
                 if (bp.has("ventana")) this.silverBulletVentana = bp.path("ventana").asText(this.silverBulletVentana);
+                if (bp.has("modoEntrada")) this.silverBulletModoEntrada = bp.path("modoEntrada").asText(this.silverBulletModoEntrada);
                 if (bp.has("fvgMinPct")) this.silverBulletFvgMinPct = bp.path("fvgMinPct").asDouble(this.silverBulletFvgMinPct);
                 if (bp.has("minAdx")) this.silverBulletMinAdx = bp.path("minAdx").asDouble(this.silverBulletMinAdx);
                 if (bp.has("minRr")) this.silverBulletMinRr = bp.path("minRr").asDouble(this.silverBulletMinRr);
@@ -15329,6 +15407,28 @@ public class DashboardBean implements Serializable {
                 if (bp.has("usarTSL")) this.vwapUsarTSL = bp.path("usarTSL").asBoolean(this.vwapUsarTSL);
                 analyzeVwapPair();
                 if (savedToDb) loadUserVwapList();
+            } else if ("PATRON4H".equals(s)) {
+                if (bp.has("temporalidad")) this.patron4hTimeframe = bp.path("temporalidad").asText(this.patron4hTimeframe);
+                if (bp.has("periodo")) this.patron4hDaysBack = bp.path("periodo").asInt(this.patron4hDaysBack);
+                if (bp.has("fvgMinPct")) this.patron4hFvgMinPct = bp.path("fvgMinPct").asDouble(this.patron4hFvgMinPct);
+                if (bp.has("displacementPct")) this.patron4hDisplacementPct = bp.path("displacementPct").asDouble(this.patron4hDisplacementPct);
+                if (bp.has("atrMult")) this.patron4hAtrMult = bp.path("atrMult").asDouble(this.patron4hAtrMult);
+                if (bp.has("minRr")) this.patron4hMinRr = bp.path("minRr").asDouble(this.patron4hMinRr);
+                if (bp.has("usarBreakEven")) this.patron4hUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.patron4hUsarBreakEven);
+                if (bp.has("usarTSL")) this.patron4hUsarTSL = bp.path("usarTSL").asBoolean(this.patron4hUsarTSL);
+                analyzePatron4hPair();
+                if (savedToDb) loadUserPatron4hList();
+            } else if ("SPEEDBOT".equals(s)) {
+                if (bp.has("temporalidad")) this.speedBotTimeframe = bp.path("temporalidad").asText(this.speedBotTimeframe);
+                if (bp.has("periodo")) this.speedBotDaysBack = bp.path("periodo").asInt(this.speedBotDaysBack);
+                if (bp.has("atrMult")) this.speedBotAtrMult = bp.path("atrMult").asDouble(this.speedBotAtrMult);
+                if (bp.has("bodyRatio")) this.speedBotBodyRatio = bp.path("bodyRatio").asDouble(this.speedBotBodyRatio);
+                if (bp.has("confirmRatio")) this.speedBotConfirmRatio = bp.path("confirmRatio").asDouble(this.speedBotConfirmRatio);
+                if (bp.has("minRr")) this.speedBotMinRr = bp.path("minRr").asDouble(this.speedBotMinRr);
+                if (bp.has("usarBreakEven")) this.speedBotUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.speedBotUsarBreakEven);
+                if (bp.has("usarTSL")) this.speedBotUsarTSL = bp.path("usarTSL").asBoolean(this.speedBotUsarTSL);
+                analyzeSpeedBotPair();
+                if (savedToDb) loadUserSpeedBotList();
             }
 
             String saveNote = savedToDb ? "Guardado automáticamente en BD."
@@ -15783,6 +15883,587 @@ public class DashboardBean implements Serializable {
         javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
         String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
         closeVwapManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedVwapPair);
+    }
+
+
+    // =========================================================================
+    // REUSABLE PARSER + ESTRATEGIAS 9 (PATRON4H) Y 10 (SPEEDBOT)
+    // =========================================================================
+    private List<UserRatioDto> parseGenericSingleStrategyList(String resp) {
+        List<UserRatioDto> list = new ArrayList<>();
+        try {
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode arr = SHARED_MAPPER.readTree(resp);
+                if (arr.isArray()) {
+                    for (JsonNode n : arr) {
+                        UserRatioDto dto = new UserRatioDto();
+                        dto.setId(n.path("id").asInt());
+                        dto.setNumerador(n.path("symbol").asText(""));
+                        dto.setTemporalidad(n.path("temporalidad").asText("15min"));
+                        dto.setPeriodo(n.path("periodo").asInt(60));
+                        dto.setMinRr(n.path("minRr").asDouble(1.5));
+                        dto.setOperar(n.path("operar").asBoolean(false));
+                        dto.setUsarBreakEven(n.path("usarBreakEven").asBoolean(true));
+                        dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
+                        dto.setOrigen(n.path("origen").asText("MANUAL"));
+                        dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
+                        dto.setOpenTrades(n.path("openTrades").asInt(0));
+                        dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setWinningTrades(n.path("winningTrades").asInt(0));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
+                        dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
+                        dto.setDisplacementPct(n.path("displacementPct").asDouble(0.0005));
+                        dto.setAtrMult(n.path("atrMult").asDouble(1.5));
+                        dto.setBodyRatio(n.path("bodyRatio").asDouble(0.75));
+                        dto.setConfirmRatio(n.path("confirmRatio").asDouble(0.30));
+                        list.add(dto);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Error parseando lista estrategia: {}", e.getMessage());
+        }
+        return list;
+    }
+
+    // --- PATRON4H ---
+    private List<UserRatioDto> userPatron4hList = new ArrayList<>();
+    private UserRatioDto selectedUserPatron4h;
+    private Integer currentPatron4hId;
+    private boolean patron4hExistsInDb = false;
+    private String selectedPatron4hPair = "USD/CAD";
+    private String patron4hTimeframe = "4h";
+    private int patron4hDaysBack = 60;
+    private double patron4hFvgMinPct = 0.0001;
+    private double patron4hDisplacementPct = 0.0005;
+    private double patron4hAtrMult = 1.5;
+    private double patron4hMinRr = 1.5;
+    private boolean patron4hOperar = false;
+    private boolean patron4hUsarBreakEven = true;
+    private boolean patron4hUsarTSL = false;
+    private int activePatron4hTabIndex = 0;
+    private String activePatron4hAccordionIndex = "0";
+    private String patron4hHistoryJson = "[]";
+    private String patron4hStateJson = "{}";
+    private String patron4hSignalsJson = "[]";
+    private String patron4hActiveTradesJson = "[]";
+    private String patron4hRealTradesJson = "[]";
+    private List<SignalTradeDto> patron4hBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto patron4hBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserPatron4hList() { return userPatron4hList; }
+    public UserRatioDto getSelectedUserPatron4h() { return selectedUserPatron4h; }
+    public void setSelectedUserPatron4h(UserRatioDto v) { this.selectedUserPatron4h = v; }
+    public Integer getCurrentPatron4hId() { return currentPatron4hId; }
+    public boolean isPatron4hExistsInDb() { return patron4hExistsInDb; }
+    public String getSelectedPatron4hPair() { return selectedPatron4hPair; }
+    public void setSelectedPatron4hPair(String v) { this.selectedPatron4hPair = v; }
+    public String getPatron4hTimeframe() { return patron4hTimeframe; }
+    public void setPatron4hTimeframe(String v) { this.patron4hTimeframe = v; }
+    public int getPatron4hDaysBack() { return patron4hDaysBack; }
+    public void setPatron4hDaysBack(int v) { this.patron4hDaysBack = v; }
+    public double getPatron4hFvgMinPct() { return patron4hFvgMinPct; }
+    public void setPatron4hFvgMinPct(double v) { this.patron4hFvgMinPct = v; }
+    public double getPatron4hDisplacementPct() { return patron4hDisplacementPct; }
+    public void setPatron4hDisplacementPct(double v) { this.patron4hDisplacementPct = v; }
+    public double getPatron4hAtrMult() { return patron4hAtrMult; }
+    public void setPatron4hAtrMult(double v) { this.patron4hAtrMult = v; }
+    public double getPatron4hMinRr() { return patron4hMinRr; }
+    public void setPatron4hMinRr(double v) { this.patron4hMinRr = v; }
+    public boolean isPatron4hOperar() { return patron4hOperar; }
+    public void setPatron4hOperar(boolean v) { this.patron4hOperar = v; }
+    public boolean isPatron4hUsarBreakEven() { return patron4hUsarBreakEven; }
+    public void setPatron4hUsarBreakEven(boolean v) { this.patron4hUsarBreakEven = v; }
+    public boolean isPatron4hUsarTSL() { return patron4hUsarTSL; }
+    public void setPatron4hUsarTSL(boolean v) { this.patron4hUsarTSL = v; }
+    public int getActivePatron4hTabIndex() { return activePatron4hTabIndex; }
+    public void setActivePatron4hTabIndex(int v) { this.activePatron4hTabIndex = v; }
+    public String getActivePatron4hAccordionIndex() { return activePatron4hAccordionIndex; }
+    public void setActivePatron4hAccordionIndex(String v) { this.activePatron4hAccordionIndex = v; }
+    public String getPatron4hHistoryJson() { return patron4hHistoryJson; }
+    public String getPatron4hStateJson() { return patron4hStateJson; }
+    public String getPatron4hSignalsJson() { return patron4hSignalsJson; }
+    public String getPatron4hActiveTradesJson() { return patron4hActiveTradesJson; }
+    public String getPatron4hRealTradesJson() { return patron4hRealTradesJson; }
+    public List<SignalTradeDto> getPatron4hBtTradesList() { return patron4hBtTradesList; }
+    public SignalBacktestMetricsDto getPatron4hBtMetrics() { return patron4hBtMetrics; }
+    public boolean isPatron4hHasActivePosition() { return hasOpenTradeInList(this.userPatron4hList, this.selectedPatron4hPair); }
+    public String getPatron4hCalibrationTabTitle() {
+        return (this.currentPatron4hId != null && this.currentPatron4hId > 0)
+            ? ("2. Calibración " + this.currentPatron4hId + " (" + (this.selectedPatron4hPair != null ? this.selectedPatron4hPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedPatron4hPair != null ? this.selectedPatron4hPair : "") + ")");
+    }
+    public void onPatron4hAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadPatron4hActiveCycles(); }
+
+    public void initPatron4hState() {
+        loadUserPatron4hList();
+        if (this.userPatron4hList != null && !this.userPatron4hList.isEmpty()) {
+            UserRatioDto target = this.userPatron4hList.get(0);
+            for (UserRatioDto d : this.userPatron4hList) {
+                if (this.selectedPatron4hPair != null && this.selectedPatron4hPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applyPatron4hDtoToForm(target);
+        }
+        loadPatron4hActiveCycles();
+        analyzePatron4hPair();
+    }
+
+    private void applyPatron4hDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserPatron4h = dto;
+        this.currentPatron4hId = dto.getId();
+        this.patron4hExistsInDb = true;
+        this.selectedPatron4hPair = dto.getNumerador();
+        this.patron4hTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "4h";
+        this.patron4hDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 60;
+        this.patron4hFvgMinPct = dto.getFvgMinPct();
+        this.patron4hDisplacementPct = dto.getDisplacementPct();
+        this.patron4hAtrMult = dto.getAtrMult() != null ? dto.getAtrMult() : 1.5;
+        this.patron4hMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
+        this.patron4hOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.patron4hUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.patron4hUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserPatron4hList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-patron4h/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            this.userPatron4hList = parseGenericSingleStrategyList(resp);
+        } catch (Exception e) { log.warn("Error cargando userPATRON4H: {}", e.getMessage()); }
+    }
+
+    public void loadPatron4hActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-patron4h/" + this.selectedAccountId, String.class);
+            this.patron4hActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.patron4hActiveTradesJson = "[]"; }
+    }
+
+    public void pollPatron4hLive() {
+        if (!"PATRON4H".equals(this.activeStrategy)) return;
+        loadPatron4hActiveCycles();
+    }
+
+    public void onPatron4hRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applyPatron4hDtoToForm(event.getObject()); analyzePatron4hPair(); }
+    }
+
+    public void onSelectUserPatron4h(UserRatioDto dto) {
+        if (dto == null) return;
+        applyPatron4hDtoToForm(dto);
+        this.activePatron4hAccordionIndex = "1";
+        analyzePatron4hPair();
+        loadPatron4hActiveCycles();
+    }
+
+    public void onPatron4hSymbolChange() {
+        this.patron4hExistsInDb = false; this.currentPatron4hId = null;
+        if (this.userPatron4hList != null && this.selectedPatron4hPair != null) {
+            for (UserRatioDto d : this.userPatron4hList) {
+                if (this.selectedPatron4hPair.equalsIgnoreCase(d.getNumerador())) { applyPatron4hDtoToForm(d); break; }
+            }
+        }
+        analyzePatron4hPair();
+    }
+
+    public void onPatron4hOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentPatron4hId != null) p.put("id", this.currentPatron4hId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedPatron4hPair); p.put("operar", this.patron4hOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-patron4h/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserPatron4hList();
+        } catch (Exception e) { log.warn("Error toggle PATRON4H: {}", e.getMessage()); }
+    }
+
+    public void onPatron4hOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-patron4h/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentPatron4hId != null && this.currentPatron4hId.equals(dto.getId())) this.patron4hOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserPatron4hList();
+        } catch (Exception e) { log.warn("Error toggle fila PATRON4H: {}", e.getMessage()); }
+    }
+
+    public void saveUserPatron4h() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedPatron4hPair); p.put("temporalidad", this.patron4hTimeframe);
+            p.put("periodo", this.patron4hDaysBack); p.put("fvgMinPct", this.patron4hFvgMinPct);
+            p.put("displacementPct", this.patron4hDisplacementPct); p.put("atrMult", this.patron4hAtrMult);
+            p.put("minRr", this.patron4hMinRr); p.put("operar", this.patron4hOperar);
+            p.put("usarBreakEven", this.patron4hUsarBreakEven); p.put("usarTSL", this.patron4hUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-patron4h/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentPatron4hId = n.path("id").asInt();
+            this.patron4hExistsInDb = true;
+            loadUserPatron4hList(); analyzePatron4hPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "PATRON4H Guardado", this.selectedPatron4hPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error PATRON4H", e.getMessage()));
+        }
+    }
+
+    public void deleteUserPatron4h(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-patron4h/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserPatron4hList();
+        } catch (Exception e) { log.warn("Error borrando PATRON4H: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentPatron4h() {
+        if (this.selectedUserPatron4h != null) { deleteUserPatron4h(this.selectedUserPatron4h); this.selectedUserPatron4h = null; this.currentPatron4hId = null; this.patron4hExistsInDb = false; }
+    }
+
+    public void analyzePatron4hPair() {
+        try {
+            if (this.selectedPatron4hPair == null || this.selectedPatron4hPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedPatron4hPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/patron4h/analysis/" + encSym
+                + "?timeframe=" + this.patron4hTimeframe + "&days=" + this.patron4hDaysBack
+                + "&fvgMinPct=" + this.patron4hFvgMinPct + "&displacementPct=" + this.patron4hDisplacementPct
+                + "&atrMult=" + this.patron4hAtrMult + "&minRr=" + this.patron4hMinRr
+                + "&usarBreakEven=" + this.patron4hUsarBreakEven + "&usarTSL=" + this.patron4hUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.patron4hHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.patron4hStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.patron4hSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.patron4hActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.patron4hRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            this.patron4hBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(0.0); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); btList.add(td);
+                }
+            }
+            this.patron4hBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando PATRON4H: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoPatron4h() { calibrarAutoStrategy("PATRON4H"); }
+
+    public void closePatron4hManual(String sym) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("symbol", sym != null ? sym : this.selectedPatron4hPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-patron4h/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserPatron4hList(); loadPatron4hActiveCycles(); analyzePatron4hPair();
+        } catch (Exception e) { log.warn("Error cierre PATRON4H: {}", e.getMessage()); }
+    }
+
+    public void cerrarPosicionPatron4hPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        closePatron4hManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedPatron4hPair);
+    }
+
+    // --- SPEEDBOT ---
+    private List<UserRatioDto> userSpeedBotList = new ArrayList<>();
+    private UserRatioDto selectedUserSpeedBot;
+    private Integer currentSpeedBotId;
+    private boolean speedBotExistsInDb = false;
+    private String selectedSpeedBotPair = "NAS100";
+    private String speedBotTimeframe = "15min";
+    private int speedBotDaysBack = 60;
+    private double speedBotAtrMult = 1.2;
+    private double speedBotBodyRatio = 0.75;
+    private double speedBotConfirmRatio = 0.30;
+    private double speedBotMinRr = 2.0;
+    private boolean speedBotOperar = false;
+    private boolean speedBotUsarBreakEven = true;
+    private boolean speedBotUsarTSL = false;
+    private int activeSpeedBotTabIndex = 0;
+    private String activeSpeedBotAccordionIndex = "0";
+    private String speedBotHistoryJson = "[]";
+    private String speedBotStateJson = "{}";
+    private String speedBotSignalsJson = "[]";
+    private String speedBotActiveTradesJson = "[]";
+    private String speedBotRealTradesJson = "[]";
+    private List<SignalTradeDto> speedBotBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto speedBotBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserSpeedBotList() { return userSpeedBotList; }
+    public UserRatioDto getSelectedUserSpeedBot() { return selectedUserSpeedBot; }
+    public void setSelectedUserSpeedBot(UserRatioDto v) { this.selectedUserSpeedBot = v; }
+    public Integer getCurrentSpeedBotId() { return currentSpeedBotId; }
+    public boolean isSpeedBotExistsInDb() { return speedBotExistsInDb; }
+    public String getSelectedSpeedBotPair() { return selectedSpeedBotPair; }
+    public void setSelectedSpeedBotPair(String v) { this.selectedSpeedBotPair = v; }
+    public String getSpeedBotTimeframe() { return speedBotTimeframe; }
+    public void setSpeedBotTimeframe(String v) { this.speedBotTimeframe = v; }
+    public int getSpeedBotDaysBack() { return speedBotDaysBack; }
+    public void setSpeedBotDaysBack(int v) { this.speedBotDaysBack = v; }
+    public double getSpeedBotAtrMult() { return speedBotAtrMult; }
+    public void setSpeedBotAtrMult(double v) { this.speedBotAtrMult = v; }
+    public double getSpeedBotBodyRatio() { return speedBotBodyRatio; }
+    public void setSpeedBotBodyRatio(double v) { this.speedBotBodyRatio = v; }
+    public double getSpeedBotConfirmRatio() { return speedBotConfirmRatio; }
+    public void setSpeedBotConfirmRatio(double v) { this.speedBotConfirmRatio = v; }
+    public double getSpeedBotMinRr() { return speedBotMinRr; }
+    public void setSpeedBotMinRr(double v) { this.speedBotMinRr = v; }
+    public boolean isSpeedBotOperar() { return speedBotOperar; }
+    public void setSpeedBotOperar(boolean v) { this.speedBotOperar = v; }
+    public boolean isSpeedBotUsarBreakEven() { return speedBotUsarBreakEven; }
+    public void setSpeedBotUsarBreakEven(boolean v) { this.speedBotUsarBreakEven = v; }
+    public boolean isSpeedBotUsarTSL() { return speedBotUsarTSL; }
+    public void setSpeedBotUsarTSL(boolean v) { this.speedBotUsarTSL = v; }
+    public int getActiveSpeedBotTabIndex() { return activeSpeedBotTabIndex; }
+    public void setActiveSpeedBotTabIndex(int v) { this.activeSpeedBotTabIndex = v; }
+    public String getActiveSpeedBotAccordionIndex() { return activeSpeedBotAccordionIndex; }
+    public void setActiveSpeedBotAccordionIndex(String v) { this.activeSpeedBotAccordionIndex = v; }
+    public String getSpeedBotHistoryJson() { return speedBotHistoryJson; }
+    public String getSpeedBotStateJson() { return speedBotStateJson; }
+    public String getSpeedBotSignalsJson() { return speedBotSignalsJson; }
+    public String getSpeedBotActiveTradesJson() { return speedBotActiveTradesJson; }
+    public String getSpeedBotRealTradesJson() { return speedBotRealTradesJson; }
+    public List<SignalTradeDto> getSpeedBotBtTradesList() { return speedBotBtTradesList; }
+    public SignalBacktestMetricsDto getSpeedBotBtMetrics() { return speedBotBtMetrics; }
+    public boolean isSpeedBotHasActivePosition() { return hasOpenTradeInList(this.userSpeedBotList, this.selectedSpeedBotPair); }
+    public String getSpeedBotCalibrationTabTitle() {
+        return (this.currentSpeedBotId != null && this.currentSpeedBotId > 0)
+            ? ("2. Calibración " + this.currentSpeedBotId + " (" + (this.selectedSpeedBotPair != null ? this.selectedSpeedBotPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedSpeedBotPair != null ? this.selectedSpeedBotPair : "") + ")");
+    }
+    public void onSpeedBotAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSpeedBotActiveCycles(); }
+
+    public void initSpeedBotState() {
+        loadUserSpeedBotList();
+        if (this.userSpeedBotList != null && !this.userSpeedBotList.isEmpty()) {
+            UserRatioDto target = this.userSpeedBotList.get(0);
+            for (UserRatioDto d : this.userSpeedBotList) {
+                if (this.selectedSpeedBotPair != null && this.selectedSpeedBotPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applySpeedBotDtoToForm(target);
+        }
+        loadSpeedBotActiveCycles();
+        analyzeSpeedBotPair();
+    }
+
+    private void applySpeedBotDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserSpeedBot = dto;
+        this.currentSpeedBotId = dto.getId();
+        this.speedBotExistsInDb = true;
+        this.selectedSpeedBotPair = dto.getNumerador();
+        this.speedBotTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "15min";
+        this.speedBotDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 60;
+        this.speedBotAtrMult = dto.getAtrMult() != null ? dto.getAtrMult() : 1.2;
+        this.speedBotBodyRatio = dto.getBodyRatio();
+        this.speedBotConfirmRatio = dto.getConfirmRatio();
+        this.speedBotMinRr = dto.getMinRr() != null ? dto.getMinRr() : 2.0;
+        this.speedBotOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.speedBotUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.speedBotUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserSpeedBotList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-speedbot/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            this.userSpeedBotList = parseGenericSingleStrategyList(resp);
+        } catch (Exception e) { log.warn("Error cargando userSPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void loadSpeedBotActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-speedbot/" + this.selectedAccountId, String.class);
+            this.speedBotActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.speedBotActiveTradesJson = "[]"; }
+    }
+
+    public void pollSpeedBotLive() {
+        if (!"SPEEDBOT".equals(this.activeStrategy)) return;
+        loadSpeedBotActiveCycles();
+    }
+
+    public void onSpeedBotRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applySpeedBotDtoToForm(event.getObject()); analyzeSpeedBotPair(); }
+    }
+
+    public void onSelectUserSpeedBot(UserRatioDto dto) {
+        if (dto == null) return;
+        applySpeedBotDtoToForm(dto);
+        this.activeSpeedBotAccordionIndex = "1";
+        analyzeSpeedBotPair();
+        loadSpeedBotActiveCycles();
+    }
+
+    public void onSpeedBotSymbolChange() {
+        this.speedBotExistsInDb = false; this.currentSpeedBotId = null;
+        if (this.userSpeedBotList != null && this.selectedSpeedBotPair != null) {
+            for (UserRatioDto d : this.userSpeedBotList) {
+                if (this.selectedSpeedBotPair.equalsIgnoreCase(d.getNumerador())) { applySpeedBotDtoToForm(d); break; }
+            }
+        }
+        analyzeSpeedBotPair();
+    }
+
+    public void onSpeedBotOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentSpeedBotId != null) p.put("id", this.currentSpeedBotId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedSpeedBotPair); p.put("operar", this.speedBotOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-speedbot/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSpeedBotList();
+        } catch (Exception e) { log.warn("Error toggle SPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void onSpeedBotOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-speedbot/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentSpeedBotId != null && this.currentSpeedBotId.equals(dto.getId())) this.speedBotOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserSpeedBotList();
+        } catch (Exception e) { log.warn("Error toggle fila SPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void saveUserSpeedBot() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedSpeedBotPair); p.put("temporalidad", this.speedBotTimeframe);
+            p.put("periodo", this.speedBotDaysBack); p.put("atrMult", this.speedBotAtrMult);
+            p.put("bodyRatio", this.speedBotBodyRatio); p.put("confirmRatio", this.speedBotConfirmRatio);
+            p.put("minRr", this.speedBotMinRr); p.put("operar", this.speedBotOperar);
+            p.put("usarBreakEven", this.speedBotUsarBreakEven); p.put("usarTSL", this.speedBotUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-speedbot/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentSpeedBotId = n.path("id").asInt();
+            this.speedBotExistsInDb = true;
+            loadUserSpeedBotList(); analyzeSpeedBotPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "SPEEDBOT Guardado", this.selectedSpeedBotPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error SPEEDBOT", e.getMessage()));
+        }
+    }
+
+    public void deleteUserSpeedBot(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-speedbot/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSpeedBotList();
+        } catch (Exception e) { log.warn("Error borrando SPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentSpeedBot() {
+        if (this.selectedUserSpeedBot != null) { deleteUserSpeedBot(this.selectedUserSpeedBot); this.selectedUserSpeedBot = null; this.currentSpeedBotId = null; this.speedBotExistsInDb = false; }
+    }
+
+    public void analyzeSpeedBotPair() {
+        try {
+            if (this.selectedSpeedBotPair == null || this.selectedSpeedBotPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedSpeedBotPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/speedbot/analysis/" + encSym
+                + "?timeframe=" + this.speedBotTimeframe + "&days=" + this.speedBotDaysBack
+                + "&atrMult=" + this.speedBotAtrMult + "&bodyRatio=" + this.speedBotBodyRatio
+                + "&confirmRatio=" + this.speedBotConfirmRatio + "&minRr=" + this.speedBotMinRr
+                + "&usarBreakEven=" + this.speedBotUsarBreakEven + "&usarTSL=" + this.speedBotUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.speedBotHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.speedBotStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.speedBotSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.speedBotActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.speedBotRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            this.speedBotBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(0.0); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); btList.add(td);
+                }
+            }
+            this.speedBotBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando SPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoSpeedBot() { calibrarAutoStrategy("SPEEDBOT"); }
+
+    public void closeSpeedBotManual(String sym) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("symbol", sym != null ? sym : this.selectedSpeedBotPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-speedbot/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSpeedBotList(); loadSpeedBotActiveCycles(); analyzeSpeedBotPair();
+        } catch (Exception e) { log.warn("Error cierre SPEEDBOT: {}", e.getMessage()); }
+    }
+
+    public void cerrarPosicionSpeedBotPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        closeSpeedBotManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSpeedBotPair);
     }
 
 }

@@ -45,6 +45,9 @@ STRATEGY_RISK_PROFILE = {
     "SILVERBULLET": ("Moderado", "#d97706", "#fffbeb", "#fde68a"),
     "QTREND": ("Moderado", "#d97706", "#fffbeb", "#fde68a"),
     "ICHIMOKU": ("Moderado", "#d97706", "#fffbeb", "#fde68a"),
+    "VWAP": ("Moderado", "#d97706", "#fffbeb", "#fde68a"),
+    "PATRON4H": ("Moderado", "#d97706", "#fffbeb", "#fde68a"),
+    "SPEEDBOT": ("Agresivo", "#dc2626", "#fef2f2", "#fecaca"),
 }
 
 SVG_RIDER = """<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="130 200 720 580" fill="#0d9488"><path d="M148,390h21v88h-21Z M148,501h21v88h-21Z M192,345h21v133h-21Z M192,501h21v133h-21Z M236,257h21v221h-21Z M236,501h21v221h-21Z M280,368h21v110h-21Z M280,501h21v110h-21Z M324,345h21v133h-21Z M324,501h21v133h-21Z M369,290h21v188h-21Z M369,501h21v188h-21Z M413,312h21v166h-21Z M413,501h21v166h-21Z M457,345h21v133h-21Z M457,501h21v133h-21Z M501,224h21v254h-21Z M501,501h21v254h-21Z M545,323h21v155h-21Z M545,501h21v155h-21Z M589,345h21v133h-21Z M589,501h21v133h-21Z M633,423h21v55h-21Z M633,501h21v55h-21Z M677,401h21v77h-21Z M677,501h21v77h-21Z M722,345h21v133h-21Z M722,501h21v133h-21Z M766,323h21v155h-21Z M766,501h21v155h-21Z M810,368h21v110h-21Z M810,501h21v110h-21Z"/></svg>"""
@@ -306,7 +309,7 @@ def buildStrategyGuideHtml(
         stratColors = {
             "RATIOS": "#0284c7", "RIDER": "#0d9488", "SNIPER": "#b47b2b",
             "BREAKOUT": "#ea580c", "SILVERBULLET": "#475569", "QTREND": "#7c3aed",
-            "ICHIMOKU": "#0891b2", "FOREX Manual": "#64748b",
+            "ICHIMOKU": "#0891b2", "VWAP": "#4f46e5", "PATRON4H": "#059669", "SPEEDBOT": "#e11d48", "FOREX Manual": "#64748b",
         }
         perfRowsHtml = []
         grandClosed = 0
@@ -518,6 +521,30 @@ def buildStrategyGuideHtml(
         <td>Nube Kumo + Doble Kumo HTF + Kijun-sen</td>
         <td>USD/JPY, EUR/USD, XAU/USD, XTI/USD, SPX500</td>
         <td>Stop dinámico en Kijun-sen + TSL</td>
+      </tr>
+      <tr>
+        <td><strong style="color:#4f46e5;">VWAP</strong></td>
+        <td>{_risk_pill('VWAP')}</td>
+        <td><span class="tag">5m/15m</span></td>
+        <td>EMA 9/21 + VWAP de Sesión + ADX &gt; 20 + Ruptura</td>
+        <td>XTI/USD, USD/MXN, GBP/USD, XAG/USD, AMD, BTC/USD</td>
+        <td>Stop en vela confirmación + BE 50% / TSL</td>
+      </tr>
+      <tr>
+        <td><strong style="color:#059669;">PATRON4H</strong></td>
+        <td>{_risk_pill('PATRON4H')}</td>
+        <td><span class="tag">1H/4H</span></td>
+        <td>Swing institucional: Desplazamiento + Fair Value Gap (FVG)</td>
+        <td>USD/CAD, GBP/CAD, EUR/GBP, EUR/USD, XAU/USD</td>
+        <td>Stop estructural ATR + BE 50% / TSL EMA21</td>
+      </tr>
+      <tr>
+        <td><strong style="color:#e11d48;">SPEEDBOT</strong></td>
+        <td>{_risk_pill('SPEEDBOT')}</td>
+        <td><span class="tag">5m/15m</span></td>
+        <td>Momentum de velas explosivas ATR + Body Ratio + Confirmación</td>
+        <td>NAS100, US30, XAG/USD, BTC/USD, GBP/USD</td>
+        <td>Stop en extremo de 2 velas + cierre viernes 15:30</td>
       </tr>
     </tbody>
   </table>
@@ -814,6 +841,9 @@ def _queryActiveStrategyCounts(db, accountIds: List[int]) -> Dict[str, int]:
         "SILVERBULLET": "userSILVERBULLET",
         "QTREND": "userQTREND",
         "ICHIMOKU": "userICHIMOKU",
+        "VWAP": "userVWAP",
+        "PATRON4H": "userPATRON4H",
+        "SPEEDBOT": "userSPEEDBOT",
     }
     counts: Dict[str, int] = {}
     for key, tbl in tableMap.items():
@@ -845,6 +875,12 @@ def _normalizeStrategyKey(raw: Optional[str]) -> Optional[str]:
         return "QTREND"
     if "ICHIMOKU" in s:
         return "ICHIMOKU"
+    if "VWAP" in s:
+        return "VWAP"
+    if "PATRON4H" in s or "PATRON" in s:
+        return "PATRON4H"
+    if "SPEEDBOT" in s or "SPEED" in s:
+        return "SPEEDBOT"
     return "FOREX Manual"
 
 
@@ -900,7 +936,7 @@ def _queryUserStrategyPerformance(
         elif stStatus == "OPEN":
             bucket["openOps"] += 1
 
-    orderRank = {"RATIOS": 1, "RIDER": 2, "SNIPER": 3, "BREAKOUT": 4, "SILVERBULLET": 5, "QTREND": 6, "ICHIMOKU": 7, "FOREX Manual": 8}
+    orderRank = {"RATIOS": 1, "RIDER": 2, "SNIPER": 3, "BREAKOUT": 4, "SILVERBULLET": 5, "QTREND": 6, "ICHIMOKU": 7, "VWAP": 8, "PATRON4H": 9, "SPEEDBOT": 10, "FOREX Manual": 11}
     result: Dict[int, List[Dict[str, Any]]] = {}
     for cidInt, stratDict in agg.items():
         items = list(stratDict.values())

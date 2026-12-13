@@ -152,7 +152,8 @@ def calculateSilverBulletAnalysis(
     usarFiltroHtf: bool = False,
     usarBreakEven: bool = True,
     initialCapital: float = 1000.0,
-    riskPct: float = 1.0
+    riskPct: float = 1.0,
+    modoEntrada: str = "SILVER_BULLET"
 ) -> Dict[str, Any]:
     """
     Motor de análisis y simulación histórica ICT Silver Bullet (fiel a Sentinel/core/SilverBullet.py).
@@ -308,68 +309,82 @@ def calculateSilverBulletAnalysis(
             if df_post.empty:
                 continue
 
+            modoNorm = str(modoEntrada or "SILVER_BULLET").strip().upper()
+            allowSb = modoNorm in ("SILVER_BULLET", "AMBOS")
+            allowImb = modoNorm in ("IMBALANCE_SESION", "IMBALANCE", "AMBOS")
+
             sweepInfo: Optional[Dict[str, Any]] = None
             sweepPosInDay: Optional[int] = None
-            for iPost in range(len(df_post)):
-                tsV = df_post.index[iPost]
-                posGlob = tsToPos[tsV]
-                adxV = float(adxArr[posGlob]) if not np.isnan(adxArr[posGlob]) else 25.0
-                if adxV < minAdxVal:
-                    continue
-                vLow = float(lowVals[posGlob])
-                vHigh = float(highVals[posGlob])
-                vClose = float(closeVals[posGlob])
+            if allowSb:
+                for iPost in range(len(df_post)):
+                    tsV = df_post.index[iPost]
+                    posGlob = tsToPos[tsV]
+                    adxV = float(adxArr[posGlob]) if not np.isnan(adxArr[posGlob]) else 25.0
+                    if adxV < minAdxVal:
+                        continue
+                    vLow = float(lowVals[posGlob])
+                    vHigh = float(highVals[posGlob])
+                    vClose = float(closeVals[posGlob])
 
-                # Sweep de mínimos -> sesgo LARGO (mecha rompe refLow, cierra dentro > refLow)
-                if vLow < refLow and vClose > refLow:
-                    sweepInfo = {
-                        "direction": "LARGO",
-                        "sweptLevel": round(refLow, 5),
-                        "extremePrice": round(vLow, 5),
-                        "time": tsV.isoformat(),
-                        "timeMs": int(tsV.timestamp() * 1000),
-                        "adx": round(adxV, 1)
-                    }
-                    sweepPosInDay = df_day.index.get_loc(tsV)
-                    break
+                    # Sweep de mínimos -> sesgo LARGO (mecha rompe refLow, cierra dentro > refLow)
+                    if vLow < refLow and vClose > refLow:
+                        sweepInfo = {
+                            "direction": "LARGO",
+                            "sweptLevel": round(refLow, 5),
+                            "extremePrice": round(vLow, 5),
+                            "time": tsV.isoformat(),
+                            "timeMs": int(tsV.timestamp() * 1000),
+                            "adx": round(adxV, 1)
+                        }
+                        sweepPosInDay = df_day.index.get_loc(tsV)
+                        break
 
-                # Sweep de máximos -> sesgo CORTO (mecha rompe refHigh, cierra dentro < refHigh)
-                if vHigh > refHigh and vClose < refHigh:
-                    sweepInfo = {
-                        "direction": "CORTO",
-                        "sweptLevel": round(refHigh, 5),
-                        "extremePrice": round(vHigh, 5),
-                        "time": tsV.isoformat(),
-                        "timeMs": int(tsV.timestamp() * 1000),
-                        "adx": round(adxV, 1)
-                    }
-                    sweepPosInDay = df_day.index.get_loc(tsV)
-                    break
+                    # Sweep de máximos -> sesgo CORTO (mecha rompe refHigh, cierra dentro < refHigh)
+                    if vHigh > refHigh and vClose < refHigh:
+                        sweepInfo = {
+                            "direction": "CORTO",
+                            "sweptLevel": round(refHigh, 5),
+                            "extremePrice": round(vHigh, 5),
+                            "time": tsV.isoformat(),
+                            "timeMs": int(tsV.timestamp() * 1000),
+                            "adx": round(adxV, 1)
+                        }
+                        sweepPosInDay = df_day.index.get_loc(tsV)
+                        break
 
+            isImbalanceMode = False
             if not sweepInfo or sweepPosInDay is None:
-                continue
+                if not allowImb:
+                    continue
+                isImbalanceMode = True
+                winInfoObj["status"] = f"IMBALANCE {wInfo['label']} · BUSCANDO FVG DIRECTO"
+                direction = "BOTH"
+                df_search = df_day[(df_day.index >= wStartLocal) & (df_day.index <= execEndLocal)]
+            else:
+                winInfoObj["sweep"] = sweepInfo
+                winInfoObj["status"] = f"SWEEP {sweepInfo['direction']} DETECTADO · BUSCANDO MSS + FVG"
+                direction = sweepInfo["direction"]
+                df_search = df_day.iloc[sweepPosInDay + 1:]
+                df_search = df_search[df_search.index <= execEndLocal]
 
-            winInfoObj["sweep"] = sweepInfo
-            winInfoObj["status"] = f"SWEEP {sweepInfo['direction']} DETECTADO · BUSCANDO MSS + FVG"
-            direction = sweepInfo["direction"]
-
-            # 2. Buscar MSS + FVG (3 velas) después del Sweep dentro de [sweep, execEndLocal)
-            df_search = df_day.iloc[sweepPosInDay + 1:]
-            df_search = df_search[df_search.index <= execEndLocal]
             if df_search.empty:
                 continue
 
             fvgInfo: Optional[Dict[str, Any]] = None
             fvgPosGlob: Optional[int] = None
             fvgPosInDay: Optional[int] = None
-            mssDone = False
+            mssDone = isImbalanceMode
 
             for tsS in df_search.index:
                 posG = tsToPos[tsS]
                 if posG < 6:
                     continue
                 cS = float(closeVals[posG])
-                # Verificar MSS en ventana de 5 velas previas (igual a Sentinel._detect_mss)
+                if isImbalanceMode:
+                    adxS = float(adxArr[posG]) if not np.isnan(adxArr[posG]) else 25.0
+                    if adxS < minAdxVal:
+                        continue
+                # Verificar MSS en ventana de 5 velas previas (solo en modo Silver Bullet)
                 if not mssDone:
                     if direction == "LARGO" and cS > float(np.max(highVals[posG - 5:posG])):
                         mssDone = True
@@ -392,19 +407,21 @@ def calculateSilverBulletAnalysis(
                 v3Low = float(lowVals[posG])
                 atrVal = float(atrArr[posG]) if not np.isnan(atrArr[posG]) and atrArr[posG] > 0 else max(refSize * 0.25, 1e-5)
 
-                if direction == "LARGO" and v3Low > v1High:
+                canBull = (direction in ("LARGO", "BOTH")) and (not usarFiltroHtf or np.isnan(ema200Arr[posG]) or cS >= float(ema200Arr[posG]))
+                canBear = (direction in ("CORTO", "BOTH")) and (not usarFiltroHtf or np.isnan(ema200Arr[posG]) or cS <= float(ema200Arr[posG]))
+
+                if canBull and v3Low > v1High:
+                    direction = "LARGO"
                     gapSize = v3Low - v1High
                     if (gapSize / max(cS, 1e-9)) >= fvgMinPctVal:
                         fvgTop = v3Low
                         fvgBot = v1High
-                        # Sentinel calculate_fvg_setup: entrada al 25% superior del gap
                         targetEntry = fvgTop - (gapSize * 0.25)
-                        slBase = min(v1Low, float(sweepInfo["extremePrice"]))
+                        slBase = min(v1Low, float(sweepInfo["extremePrice"])) if sweepInfo else v1Low
                         slPx = slBase - (atrVal * 0.10)
                         slDist = targetEntry - slPx
                         if slDist <= 0:
                             continue
-                        # TP estructural (swing high 20 velas previas) con tope 3.0*ATR y piso minRr
                         priorStart = max(0, posG - 20)
                         swingHigh = float(np.max(highVals[priorStart:posG + 1]))
                         tpCap = targetEntry + (atrVal * 3.0)
@@ -416,6 +433,7 @@ def calculateSilverBulletAnalysis(
                         fvgInfo = {
                             "type": "Bullish_FVG",
                             "direction": "LARGO",
+                            "mode": "IMBALANCE" if isImbalanceMode else "SILVER_BULLET",
                             "top": round(fvgTop, 5),
                             "bottom": round(fvgBot, 5),
                             "mid": round((fvgTop + fvgBot) / 2.0, 5),
@@ -433,14 +451,14 @@ def calculateSilverBulletAnalysis(
                         fvgPosInDay = df_day.index.get_loc(tsS)
                         break
 
-                elif direction == "CORTO" and v3High < v1Low:
+                elif canBear and v3High < v1Low:
+                    direction = "CORTO"
                     gapSize = v1Low - v3High
                     if (gapSize / max(cS, 1e-9)) >= fvgMinPctVal:
                         fvgTop = v1Low
                         fvgBot = v3High
-                        # Sentinel calculate_fvg_setup: entrada al 25% inferior del gap
                         targetEntry = fvgBot + (gapSize * 0.25)
-                        slBase = max(v1High, float(sweepInfo["extremePrice"]))
+                        slBase = max(v1High, float(sweepInfo["extremePrice"])) if sweepInfo else v1High
                         slPx = slBase + (atrVal * 0.10)
                         slDist = slPx - targetEntry
                         if slDist <= 0:
@@ -578,7 +596,7 @@ def calculateSilverBulletAnalysis(
                 "stopLoss": round(slPx, 5),
                 "takeProfit": round(tpPx, 5),
                 "rr": fvgInfo["rr"],
-                "adx": sweepInfo["adx"],
+                "adx": sweepInfo["adx"] if sweepInfo else round(curAdxVal, 1),
                 "exitReason": exitReason if exitPx is not None else None,
                 "exitPrice": round(exitPx, 5) if exitPx is not None else None,
                 "closeTime": exitTs.strftime("%Y-%m-%d %H:%M") if exitTs is not None else None,
@@ -711,13 +729,14 @@ def _getCachedSbAnalysis(
     minRr: float,
     maxRr: float,
     usarFiltroHtf: bool,
-    usarBreakEven: bool
+    usarBreakEven: bool,
+    modoEntrada: str = "SILVER_BULLET"
 ) -> Dict[str, Any]:
     lastTs = str(df.index[-1]) if (df is not None and not df.empty) else ""
     key = (
         symbol.upper(), timeframe.lower(), ventana, round(float(fvgMinPct), 6),
         round(float(minAdx), 2), round(float(minRr), 2), round(float(maxRr), 2),
-        bool(usarFiltroHtf), bool(usarBreakEven), lastTs
+        bool(usarFiltroHtf), bool(usarBreakEven), str(modoEntrada or "SILVER_BULLET").upper(), lastTs
     )
     now = time.time()
     with _sbCacheLock:
@@ -733,7 +752,8 @@ def _getCachedSbAnalysis(
         minRr=minRr,
         maxRr=maxRr,
         usarFiltroHtf=usarFiltroHtf,
-        usarBreakEven=usarBreakEven
+        usarBreakEven=usarBreakEven,
+        modoEntrada=modoEntrada
     )
     with _sbCacheLock:
         if len(_sbSignalsCache) > 128:
@@ -938,7 +958,8 @@ def evaluateSingleSilverBullet(dbSession, sbRecord: Dict[str, Any]) -> None:
         resAnalysis = _getCachedSbAnalysis(
             df=df, symbol=symbol, timeframe=timeframe, ventana=ventana,
             fvgMinPct=fvgMinPct, minAdx=minAdx, minRr=minRr, maxRr=maxRr,
-            usarFiltroHtf=usarFiltroHtf, usarBreakEven=usarBreakEven
+            usarFiltroHtf=usarFiltroHtf, usarBreakEven=usarBreakEven,
+            modoEntrada=str(sbRecord.get("modoEntrada") or "SILVER_BULLET")
         )
         signals = resAnalysis.get("signals", [])
         if not signals:
@@ -1042,7 +1063,8 @@ def processSilverBulletForAccount(idCuenta: int) -> None:
         sql = text("""
             SELECT s.id, s.idUsuario, s.idCuenta, s.symbol, s.Temporalidad, s.periodo,
                    s.ventana, s.fvgMinPct, s.minAdx, s.minRr, s.maxRr, s.usarFiltroHtf,
-                   s.operar, s.accionCierre, s.tipoCierre, s.usarBreakEven, s.usarTSL, s.multiplicadorRiesgo
+                   s.operar, s.accionCierre, s.tipoCierre, s.usarBreakEven, s.usarTSL, s.multiplicadorRiesgo,
+                   COALESCE(s.modoEntrada, 'SILVER_BULLET') AS modoEntrada
             FROM userSILVERBULLET s
             JOIN cuenta c ON s.idCuenta = c.idCuenta
             WHERE s.idCuenta = :idc AND (s.borrado = 0 OR s.borrado IS NULL) AND c.Activo = 1

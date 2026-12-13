@@ -255,7 +255,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Ventana ICT (NY):</label>
                                             <p:selectOneMenu id="sbVentanaSelect" value="#{dashboardBean.silverBulletVentana}"
@@ -268,6 +268,19 @@
                                                 <f:selectItem itemLabel="NY PM (14:00-15:00 NY)" itemValue="NY_PM" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
                                                     update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge"
+                                                    oncomplete="renderSilverBulletChart();" />
+                                            </p:selectOneMenu>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.85rem; font-weight: 700; color: #475569; display: block; margin-bottom: 3px;">Modo Entrada:</label>
+                                            <p:selectOneMenu id="sbModoEntradaSelect" value="#{dashboardBean.silverBulletModoEntrada}"
+                                                styleClass="aether-input"
+                                                style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
+                                                <f:selectItem itemLabel="Silver Bullet (Sweep+FVG)" itemValue="SILVER_BULLET" />
+                                                <f:selectItem itemLabel="Imbalance Sesión (NY/LDN)" itemValue="IMBALANCE_SESION" />
+                                                <f:selectItem itemLabel="Ambos (Automático)" itemValue="AMBOS" />
+                                                <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
+                                                    update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData :aetherForm:silverBulletTabView:sbHeaderWindowBadge :aetherForm:silverBulletTabView:sbLegendParamsBadge :aetherForm:silverBulletTabView:sbBtTradesTable"
                                                     oncomplete="renderSilverBulletChart();" />
                                             </p:selectOneMenu>
                                         </div>

@@ -167,7 +167,7 @@ def get_strategy_risk_bucket(strategy: str) -> str:
     s = str(strategy or "").strip().upper()
     if "RATIO" in s or "COBERTURA" in s:
         return "CONSERVADOR"
-    if "SNIPER" in s or "BREAKOUT" in s:
+    if "SNIPER" in s or "BREAKOUT" in s or "SPEEDBOT" in s:
         return "AGRESIVO"
     return "MODERADO"
 

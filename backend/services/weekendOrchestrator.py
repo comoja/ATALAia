@@ -1096,6 +1096,8 @@ async def dispatchCalibrationChangesSummaryViaTelegram(since_dt: datetime = None
         ("QTREND",       "userQTREND",       "symbol"),
         ("ICHIMOKU",     "userICHIMOKU",     "symbol"),
         ("VWAP",         "userVWAP",         "symbol"),
+        ("PATRON4H",     "userPATRON4H",     "symbol"),
+        ("SPEEDBOT",     "userSPEEDBOT",     "symbol"),
     ]
 
     db = SessionLocal()

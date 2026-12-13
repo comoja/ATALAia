@@ -322,6 +322,7 @@ class UserSilverBullet(Base):
     tipoCierre = Column(String(20), default="Estructural")
     usarBreakEven = Column(Boolean, default=True)
     usarTSL = Column(Boolean, default=False)
+    modoEntrada = Column(String(25), default="SILVER_BULLET", nullable=False)
     multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
     origen = Column(String(20), default="MANUAL", nullable=False)
     estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
@@ -383,6 +384,68 @@ class UserVwap(Base):
     minAdx = Column(Float, default=20.0, nullable=False)
     minRr = Column(Float, default=2.0, nullable=False)
     maxCrossAge = Column(Integer, default=12, nullable=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserPatron4h(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia PATRON4H
+    (Swing institucional 4H con Desplazamiento + Fair Value Gap de Sentinel).
+    """
+    __tablename__ = "userPATRON4H"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserPatron4hSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="4h")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    fvgMinPct = Column(Float, default=0.0001, nullable=False)
+    displacementPct = Column(Float, default=0.0005, nullable=False)
+    atrMult = Column(Float, default=1.5, nullable=False)
+    minRr = Column(Float, default=1.5, nullable=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserSpeedBot(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia SPEEDBOT
+    (Momentum de velas explosivas institucionales ATR + Body Ratio + Confirmación).
+    """
+    __tablename__ = "userSPEEDBOT"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserSpeedBotSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="15min")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    atrMult = Column(Float, default=1.2, nullable=False)
+    bodyRatio = Column(Float, default=0.75, nullable=False)
+    confirmRatio = Column(Float, default=0.30, nullable=False)
+    minRr = Column(Float, default=2.0, nullable=False)
     operar = Column(Boolean, default=False)
     borrado = Column(Boolean, default=False, nullable=False)
     accionCierre = Column(String(20), default="Continua")

@@ -695,30 +695,32 @@ def _worker_silverbullet_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]
 
     top_cores.sort(key=lambda x: x[0], reverse=True)
     for _, vent, fvg_p, adx_v, rr_v in top_cores[:6]:
-        for htf in (False, True):
-            for be in (True, False):
-                if (not htf) and be:
-                    continue
-                tested += 1
-                res = calculateSilverBulletAnalysis(
-                    df=df, symbol=symbol, ventana=vent, fvgMinPct=fvg_p,
-                    minAdx=adx_v, minRr=rr_v, maxRr=max(3.0, rr_v + 1.0),
-                    usarFiltroHtf=htf, usarBreakEven=be,
-                )
-                m = res.get("metrics", {})
-                pnl = float(m.get("netProfit", 0.0) or 0.0)
-                tr = int(m.get("totalTrades", 0) or 0)
-                pf = float(m.get("profitFactor", 0.0) or 0.0)
-                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
-                    best_item = {
-                        "pnl": pnl, "trades": tr, "pf": pf,
-                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
-                        "cfg": {
-                            "temporalidad": tf, "periodo": days, "ventana": vent,
-                            "fvgMinPct": fvg_p, "minAdx": adx_v, "minRr": rr_v,
-                            "maxRr": max(3.0, rr_v + 1.0), "usarFiltroHtf": htf, "usarBreakEven": be,
-                        },
-                    }
+        for modo_e in ("SILVER_BULLET", "IMBALANCE_SESION", "AMBOS"):
+            for htf in (False, True):
+                for be in (True, False):
+                    if modo_e == "SILVER_BULLET" and (not htf) and be:
+                        continue
+                    tested += 1
+                    res = calculateSilverBulletAnalysis(
+                        df=df, symbol=symbol, ventana=vent, fvgMinPct=fvg_p,
+                        minAdx=adx_v, minRr=rr_v, maxRr=max(3.0, rr_v + 1.0),
+                        usarFiltroHtf=htf, usarBreakEven=be, modoEntrada=modo_e,
+                    )
+                    m = res.get("metrics", {})
+                    pnl = float(m.get("netProfit", 0.0) or 0.0)
+                    tr = int(m.get("totalTrades", 0) or 0)
+                    pf = float(m.get("profitFactor", 0.0) or 0.0)
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days, "ventana": vent,
+                                "fvgMinPct": fvg_p, "minAdx": adx_v, "minRr": rr_v,
+                                "maxRr": max(3.0, rr_v + 1.0), "usarFiltroHtf": htf, "usarBreakEven": be,
+                                "modoEntrada": modo_e,
+                            },
+                        }
     return tested, best_item
 
 
@@ -1081,7 +1083,150 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
         return calibrate_ichimoku(**kwargs)
     if s in ("VWAP", "VWAPPULSE"):
         return calibrate_vwap(**kwargs)
+    if s in ("PATRON4H", "PATRON"):
+        return calibrate_patron4h(**kwargs)
+    if s in ("SPEEDBOT", "SPEED"):
+        return calibrate_speedbot(**kwargs)
     return {"status": "ERROR", "message": f"Estrategia no soportada: {strategy}"}
+
+
+def _worker_patron4h_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microPatron4h import calculatePatron4hAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=2500)
+    if df is None or df.empty or len(df) < 35:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for fvg_pct in (0.00005, 0.0001, 0.0002):
+        for disp_pct in (0.0003, 0.0005, 0.001):
+            for atr_m in (1.2, 1.5, 2.0):
+                for min_rr in (1.2, 1.5, 2.0, 2.5):
+                    for use_be in (True, False):
+                        tested += 1
+                        res = calculatePatron4hAnalysis(
+                            df=df, symbol=symbol, timeframe=tf,
+                            fvgMinPct=fvg_pct, displacementPct=disp_pct,
+                            atrMult=atr_m, minRr=min_rr,
+                            usarBreakEven=use_be, usarTSL=False,
+                            initialCapital=capital, riskPct=1.0,
+                        )
+                        m = res.get("backtestMetrics") or {}
+                        trades = int(m.get("totalTrades") or 0)
+                        if trades < 3:
+                            continue
+                        pnl = float(m.get("netProfit") or 0.0)
+                        pf = float(m.get("profitFactor") or 0.0)
+                        if best_item is None or _is_better_candidate(
+                            pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                        ):
+                            best_item = {
+                                "pnl": pnl, "trades": trades, "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf, "periodo": days,
+                                    "fvgMinPct": fvg_pct, "displacementPct": disp_pct,
+                                    "atrMult": atr_m, "minRr": min_rr,
+                                    "usarBreakEven": use_be, "usarTSL": False,
+                                },
+                            }
+    return tested, best_item
+
+
+def calibrate_patron4h(
+    symbol: str,
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    timeframes = ["30min", "1h", "4h"]
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_patron4h_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "PATRON4H", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar PATRON4H en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    return {
+        "status": "success", "strategy": "PATRON4H", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
+def _worker_speedbot_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSpeedBot import calculateSpeedBotAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=3000)
+    if df is None or df.empty or len(df) < 50:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for atr_m in (1.0, 1.2, 1.5, 1.8):
+        for body_r in (0.65, 0.75, 0.80):
+            for conf_r in (0.30, 0.45, 0.60):
+                for min_rr in (1.5, 2.0, 2.5):
+                    for use_be in (True, False):
+                        tested += 1
+                        res = calculateSpeedBotAnalysis(
+                            df=df, symbol=symbol, timeframe=tf,
+                            atrMult=atr_m, bodyRatio=body_r, confirmRatio=conf_r,
+                            minRr=min_rr, usarBreakEven=use_be, usarTSL=False,
+                            initialCapital=capital, riskPct=1.0,
+                        )
+                        m = res.get("backtestMetrics") or {}
+                        trades = int(m.get("totalTrades") or 0)
+                        if trades < 3:
+                            continue
+                        pnl = float(m.get("netProfit") or 0.0)
+                        pf = float(m.get("profitFactor") or 0.0)
+                        if best_item is None or _is_better_candidate(
+                            pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                        ):
+                            best_item = {
+                                "pnl": pnl, "trades": trades, "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf, "periodo": days,
+                                    "atrMult": atr_m, "bodyRatio": body_r,
+                                    "confirmRatio": conf_r, "minRr": min_rr,
+                                    "usarBreakEven": use_be, "usarTSL": False,
+                                },
+                            }
+    return tested, best_item
+
+
+def calibrate_speedbot(
+    symbol: str,
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    timeframes = ["5min", "15min", "30min", "1h"]
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_speedbot_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "SPEEDBOT", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar SPEEDBOT en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    return {
+        "status": "success", "strategy": "SPEEDBOT", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
 
 
 def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Optional[List[int]] = None) -> Dict[str, Any]:
@@ -1100,6 +1245,8 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
         "QTREND": "QTREND", "QT": "QTREND",
         "ICHIMOKU": "ICHIMOKU", "ICHI": "ICHIMOKU",
         "VWAP": "VWAP", "VWAPPULSE": "VWAP",
+        "PATRON4H": "PATRON4H", "PATRON": "PATRON4H",
+        "SPEEDBOT": "SPEEDBOT", "SPEED": "SPEEDBOT",
     }
     strat = alias_map.get(s_raw, s_raw)
     t0 = time.time()
@@ -1172,6 +1319,8 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
             "QTREND": ("userQTREND", "QTrend", "%QTREND%"),
             "ICHIMOKU": ("userICHIMOKU", "Ichimoku", "%ICHIMOKU%"),
             "VWAP": ("userVWAP", "VWAP", "%VWAP%"),
+            "PATRON4H": ("userPATRON4H", "PATRON4H", "%PATRON4H%"),
+            "SPEEDBOT": ("userSPEEDBOT", "SPEEDBOT", "%SPEEDBOT%"),
         }.get(strat)
         if not tbl_info:
             return {"strategy": strat, "calibrated": 0, "updated": 0, "skippedOpen": 0}
@@ -1263,13 +1412,14 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                     db.execute(text("""
                         UPDATE userSILVERBULLET SET Temporalidad = :tf, periodo = :per, ventana = :vent,
                             fvgMinPct = :fvg, minAdx = :adx, minRr = :rr, maxRr = :mrr,
-                            usarFiltroHtf = :htf, usarBreakEven = :be, fechaRecomendacion = NOW()
+                            usarFiltroHtf = :htf, usarBreakEven = :be, modoEntrada = :me, fechaRecomendacion = NOW()
                         WHERE id = :rid
                     """), {
                         "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
                         "vent": best["ventana"], "fvg": float(best["fvgMinPct"]), "adx": float(best["minAdx"]),
                         "rr": float(best["minRr"]), "mrr": float(best["maxRr"]),
                         "htf": 1 if best.get("usarFiltroHtf") else 0, "be": 1 if best.get("usarBreakEven") else 0,
+                        "me": str(best.get("modoEntrada") or "SILVER_BULLET").upper(),
                         "rid": r["id"],
                     })
                 elif strat == "QTREND":
@@ -1312,6 +1462,32 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "be": 1 if best.get("usarBreakEven") else 0,
                         "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
                     })
+                elif strat == "PATRON4H":
+                    db.execute(text("""
+                        UPDATE userPATRON4H SET Temporalidad = :tf, periodo = :per, fvgMinPct = :fvg,
+                            displacementPct = :disp, atrMult = :am, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "fvg": float(best["fvgMinPct"]), "disp": float(best["displacementPct"]),
+                        "am": float(best["atrMult"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
+                    })
+                elif strat == "SPEEDBOT":
+                    db.execute(text("""
+                        UPDATE userSPEEDBOT SET Temporalidad = :tf, periodo = :per, atrMult = :am,
+                            bodyRatio = :br, confirmRatio = :cr, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "am": float(best["atrMult"]), "br": float(best["bodyRatio"]),
+                        "cr": float(best["confirmRatio"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
+                    })
                 updated_rows += 1
         db.commit()
 
@@ -1321,7 +1497,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     # y agregar automáticamente las ganadoras (con operar=1 y estadoRecomendacion='NUEVA')
     # únicamente en las cuentas piloto configuradas (#2 JCLNMRLS y #12 AAA test).
     discovered_added = 0
-    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP"):
+    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT"):
         try:
             disc_res = discover_and_add_winning_symbols_for_accounts(
                 strategy_key=strat,
@@ -1370,6 +1546,8 @@ def discover_and_add_winning_symbols_for_accounts(
         "QTREND": "QTREND", "QT": "QTREND",
         "ICHIMOKU": "ICHIMOKU", "ICHI": "ICHIMOKU",
         "VWAP": "VWAP", "VWAPPULSE": "VWAP",
+        "PATRON4H": "PATRON4H", "PATRON": "PATRON4H",
+        "SPEEDBOT": "SPEEDBOT", "SPEED": "SPEEDBOT",
     }
     strat = alias_map.get(strat, strat)
     tbl_map = {
@@ -1380,6 +1558,8 @@ def discover_and_add_winning_symbols_for_accounts(
         "QTREND": "userQTREND",
         "ICHIMOKU": "userICHIMOKU",
         "VWAP": "userVWAP",
+        "PATRON4H": "userPATRON4H",
+        "SPEEDBOT": "userSPEEDBOT",
     }
     tbl = tbl_map.get(strat)
     if not tbl:
@@ -1662,6 +1842,62 @@ def discover_and_add_winning_symbols_for_accounts(
                                 multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
                                 origen, estadoRecomendacion, fechaRecomendacion)
                             VALUES (:uid, :cid, :sym, :tf, :per, :ef, :es, :ap, :ma, :rr, :mca, :be, :tsl,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "PATRON4H":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "fvg": float(best["fvgMinPct"]), "disp": float(best["displacementPct"]),
+                        "am": float(best["atrMult"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userPATRON4H SET Temporalidad=:tf, periodo=:per, fvgMinPct=:fvg,
+                                displacementPct=:disp, atrMult=:am, minRr=:rr, usarBreakEven=:be,
+                                usarTSL=:tsl, operar=:op, borrado=0, origen='OPTIMIZADOR',
+                                estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userPATRON4H (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                fvgMinPct, displacementPct, atrMult, minRr, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :fvg, :disp, :am, :rr, :be, :tsl,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "SPEEDBOT":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "am": float(best["atrMult"]), "br": float(best["bodyRatio"]),
+                        "cr": float(best["confirmRatio"]), "rr": float(best["minRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userSPEEDBOT SET Temporalidad=:tf, periodo=:per, atrMult=:am,
+                                bodyRatio=:br, confirmRatio=:cr, minRr=:rr, usarBreakEven=:be,
+                                usarTSL=:tsl, operar=:op, borrado=0, origen='OPTIMIZADOR',
+                                estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userSPEEDBOT (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                atrMult, bodyRatio, confirmRatio, minRr, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :am, :br, :cr, :rr, :be, :tsl,
                                 1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
                         """), p)
 
