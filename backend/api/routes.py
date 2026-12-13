@@ -13929,22 +13929,21 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
     symbol = str(payload.get("symbol") or "").strip()
     pairA = str(payload.get("pairA") or "").strip()
     pairB = str(payload.get("pairB") or "").strip()
-    days = int(payload.get("days") or (180 if s in ("RATIO", "RATIOS", "RIDER", "CART") else 60))
     autoSave = bool(payload.get("autoSave", True))
 
-    kwargs: Dict[str, Any] = {"days": days, "idCuenta": idCuenta}
+    # Misma firma exacta que run_saturday_calibration_for_strategy() para garantizar 100% paridad:
+    # - RATIO: usa los periodos en pantalla (default 180) y sin idCuenta (capital estándar)
+    # - Resto de estrategias: solo symbol (defaults fijos de ventana, capital estándar y horario)
+    kwargs: Dict[str, Any] = {}
     if s in ("RATIO", "RATIOS"):
+        days = int(payload.get("days") or 180)
+        if days <= 0:
+            days = 180
         kwargs["pairA"] = pairA
         kwargs["pairB"] = pairB
-        kwargs["emaRapida"] = int(payload.get("emaRapida") or 2)
-        kwargs["emaLenta"] = int(payload.get("emaLenta") or 20)
+        kwargs["days"] = days
     else:
         kwargs["symbol"] = symbol
-        if s in ("RIDER", "CART", "SNIPER"):
-            if payload.get("horaInicio"):
-                kwargs["horaInicio"] = str(payload["horaInicio"])
-            if payload.get("horaFin"):
-                kwargs["horaFin"] = str(payload["horaFin"])
 
     res = calibrate_strategy(s, **kwargs)
     if res.get("status") != "success":
@@ -13963,7 +13962,8 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         db.execute(text("""
                             UPDATE user_ratios
                             SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
-                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
+                                fechaRecomendacion = NOW()
                             WHERE id = :rid AND idCuenta = :idc
                         """), {
                             "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
@@ -13976,7 +13976,8 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         db.execute(text("""
                             UPDATE user_ratios
                             SET Temporalidad = :tf, periodo = :per, tipoEntrada = :te,
-                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud
+                                tipoCierre = :tc, cierreDivergencia = :cd, umbralDiferencia = :ud,
+                                fechaRecomendacion = NOW()
                             WHERE idCuenta = :idc AND numerador = :pA AND denominador = :pB AND (borrado = 0 OR borrado IS NULL)
                         """), {
                             "tf": best["temporalidad"], "per": int(best.get("periodo", days)),
@@ -14005,7 +14006,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         UPDATE userCART
                         SET Temporalidad = :tf, periodo = :per, EMALenta = :el, carWindow = :cw,
                             emaSugerida = :es, carMultiplier = :cm, salirBreakeven = :be,
-                            usarTSL = :tsl, filtroHorario = :fh, esperarCierreVela = :ecv
+                            usarTSL = :tsl, filtroHorario = :fh, esperarCierreVela = :ecv, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14025,7 +14026,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                     db.execute(text(f"""
                         UPDATE userSNIPER
                         SET Temporalidad = :tf, periodo = :per, minConfidence = :mc, minRr = :rr,
-                            maxRr = :mrr, usarBreakEven = :be, usarTSL = :tsl, filtroHorario = :fh
+                            maxRr = :mrr, usarBreakEven = :be, usarTSL = :tsl, filtroHorario = :fh, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14047,7 +14048,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         UPDATE userBREAKOUT
                         SET Temporalidad = :tf, periodo = :per, sesion = :ses, horaInicio = :hi,
                             duracionRangoMin = :dur, horaFin = :hf, minRr = :rr,
-                            usarEma200 = :ema, usarImpulseMacd = :imp, modoEntrada = :me
+                            usarEma200 = :ema, usarImpulseMacd = :imp, modoEntrada = :me, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14067,7 +14068,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                     db.execute(text(f"""
                         UPDATE userSILVERBULLET
                         SET Temporalidad = :tf, periodo = :per, ventana = :vent, fvgMinPct = :fvg,
-                            minAdx = :adx, minRr = :rr, maxRr = :mrr, usarFiltroHtf = :htf, usarBreakEven = :be
+                            minAdx = :adx, minRr = :rr, maxRr = :mrr, usarFiltroHtf = :htf, usarBreakEven = :be, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14087,7 +14088,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                     db.execute(text(f"""
                         UPDATE userQTREND
                         SET Temporalidad = :tf, periodo = :per, supertrendPeriod = :stp, supertrendMultiplier = :stm,
-                            qtrendFast = :qf, qtrendSlow = :qs, minRr = :rr, usarFiltroAtr = :fatr, usarBreakEven = :be
+                            qtrendFast = :qf, qtrendSlow = :qs, minRr = :rr, usarFiltroAtr = :fatr, usarBreakEven = :be, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
@@ -14109,7 +14110,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         UPDATE userICHIMOKU
                         SET Temporalidad = :tf, periodo = :per, tenkanPeriod = :tp, kijunPeriod = :kp,
                             senkouPeriod = :sp, minRr = :rr, usarFiltroHtf = :htf, usarFiltroBb = :bb,
-                            usarBreakEven = :be, usarTSL = :tsl
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True

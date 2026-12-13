@@ -15246,6 +15246,7 @@ public class DashboardBean implements Serializable {
                 if (bp.has("minRr")) this.breakoutMinRr = bp.path("minRr").asDouble(this.breakoutMinRr);
                 if (bp.has("usarEma200")) this.breakoutUsarEma200 = bp.path("usarEma200").asBoolean(this.breakoutUsarEma200);
                 if (bp.has("usarImpulseMacd")) this.breakoutUsarImpulseMacd = bp.path("usarImpulseMacd").asBoolean(this.breakoutUsarImpulseMacd);
+                if (bp.has("modoEntrada")) this.breakoutModoEntrada = bp.path("modoEntrada").asText(this.breakoutModoEntrada);
                 analyzeBreakoutPair();
                 if (savedToDb) loadUserBreakoutList();
             } else if ("SILVERBULLET".equals(s)) {

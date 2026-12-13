@@ -1212,4 +1212,338 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
         db.commit()
 
     logger.info(f"🏆 [SaturdayCalib] {strat}: {calibrated_count} emisoras calibradas | {updated_rows} registros actualizados | {skipped_open} omitidos por trade abierto ({time.time()-t0:.1f}s)")
-    return {"strategy": strat, "calibrated": calibrated_count, "updated": updated_rows, "skippedOpen": skipped_open, "elapsedSec": round(time.time() - t0, 2)}
+
+    # Fase de descubrimiento sabatino: evaluar emisoras faltantes del universo FOREX.com
+    # y agregar automáticamente las ganadoras (con operar=1 y estadoRecomendacion='NUEVA')
+    # únicamente en las cuentas piloto configuradas (#2 JCLNMRLS y #10005 AAA test).
+    discovered_added = 0
+    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU"):
+        try:
+            disc_res = discover_and_add_winning_symbols_for_accounts(
+                strategy_key=strat,
+                target_account_ids=AUTO_DISCOVER_ACCOUNT_IDS,
+                activate=True,
+            )
+            discovered_added = int(disc_res.get("added", 0))
+        except Exception as exDisc:
+            logger.warning(f"⚠️ [SaturdayDiscover] Error en descubrimiento {strat}: {exDisc}")
+
+    return {
+        "strategy": strat,
+        "calibrated": calibrated_count,
+        "updated": updated_rows,
+        "skippedOpen": skipped_open,
+        "discoveredAdded": discovered_added,
+        "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
+AUTO_DISCOVER_ACCOUNT_IDS: List[int] = [2, 10005]  # #2 JCLNMRLS y #10005 AAA test
+DISCOVER_MIN_TRADES: int = 10
+DISCOVER_MIN_WINRATE: float = 50.0
+DISCOVER_MIN_PNL: float = 500.0
+
+
+def discover_and_add_winning_symbols_for_accounts(
+    strategy_key: str,
+    target_account_ids: Optional[List[int]] = None,
+    activate: bool = True,
+) -> Dict[str, Any]:
+    """
+    Evalúa todas las emisoras operables del catálogo (FOREX.com internacional) que aún no estén
+    activas en `target_account_ids` para la estrategia dada. Si una emisora cumple los criterios
+    de calidad (totalTrades >= 10, winRate >= 50%, netProfit >= $500), la agrega (o reactiva si
+    estaba borrada) con sus parámetros óptimos, `operar = 1` (si activate=True),
+    `origen = 'OPTIMIZADOR'` y `estadoRecomendacion = 'NUEVA'`.
+    """
+    t0 = time.time()
+    strat = (strategy_key or "").strip().upper().replace("MICRO", "").replace(" ", "").replace("_", "")
+    alias_map = {
+        "RIDER": "RIDER", "CART": "RIDER",
+        "SNIPER": "SNIPER",
+        "BREAKOUT": "BREAKOUT", "BREAKOUTNY": "BREAKOUT",
+        "SILVERBULLET": "SILVERBULLET", "SB": "SILVERBULLET",
+        "QTREND": "QTREND", "QT": "QTREND",
+        "ICHIMOKU": "ICHIMOKU", "ICHI": "ICHIMOKU",
+    }
+    strat = alias_map.get(strat, strat)
+    tbl_map = {
+        "RIDER": "userCART",
+        "SNIPER": "userSNIPER",
+        "BREAKOUT": "userBREAKOUT",
+        "SILVERBULLET": "userSILVERBULLET",
+        "QTREND": "userQTREND",
+        "ICHIMOKU": "userICHIMOKU",
+    }
+    tbl = tbl_map.get(strat)
+    if not tbl:
+        return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
+
+    acc_ids = [int(a) for a in (target_account_ids or AUTO_DISCOVER_ACCOUNT_IDS)]
+    if not acc_ids:
+        return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
+
+    db = SessionLocal()
+    evaluated = 0
+    added_rows = 0
+    added_syms: List[str] = []
+    try:
+        # Propietario (idUsuario) de cada cuenta objetivo
+        acc_list_str = ",".join(str(a) for a in acc_ids)
+        owner_rows = db.execute(text(
+            f"SELECT idCuenta, idUsuario FROM usuarioCuenta WHERE idCuenta IN ({acc_list_str})"
+        )).fetchall()
+        owner_map = {int(r[0]): int(r[1]) for r in owner_rows}
+
+        # Universo operable en FOREX.com (excluye acciones BMV MXN y alias XAGUSD01)
+        univ_syms = [
+            str(r[0]).strip()
+            for r in db.execute(text("""
+                SELECT symbol FROM symbols
+                WHERE idForex IS NOT NULL AND idForex > 0
+                  AND (activoSentinel = 1 OR activoRatio = 1)
+                  AND COALESCE(quote_currency, '') != 'MXN'
+                  AND symbol != 'XAGUSD01'
+                ORDER BY symbol ASC
+            """)).fetchall()
+        ]
+
+        # Mapa de símbolos ya presentes (activos vs borrados) por cuenta
+        existing_rows = db.execute(text(
+            f"SELECT id, idCuenta, symbol, borrado FROM `{tbl}` WHERE idCuenta IN ({acc_list_str})"
+        )).mappings().all()
+
+        active_by_acc: Dict[int, set] = {a: set() for a in acc_ids}
+        deleted_by_acc: Dict[int, Dict[str, int]] = {a: {} for a in acc_ids}
+        for er in existing_rows:
+            cid = int(er["idCuenta"])
+            sk = str(er["symbol"] or "").strip().upper()
+            if not er["borrado"]:
+                active_by_acc.setdefault(cid, set()).add(sk)
+            elif sk not in active_by_acc.get(cid, set()):
+                deleted_by_acc.setdefault(cid, {})[sk] = int(er["id"])
+
+        # Solo evaluar símbolos que falten en al menos una cuenta objetivo
+        candidates = [
+            sym for sym in univ_syms
+            if any(sym.upper() not in active_by_acc[a] for a in acc_ids)
+        ]
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+    if not candidates:
+        return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
+
+    op_val = 1 if activate else 0
+    for sym in candidates:
+        evaluated += 1
+        res = calibrate_strategy(strat, symbol=sym)
+        if res.get("status") != "success":
+            continue
+        m = res.get("metrics") or {}
+        trades_cnt = int(m.get("totalTrades") or 0)
+        wr_val = float(m.get("winRate") or 0.0)
+        pnl_val = float(m.get("netProfit") or 0.0)
+        if trades_cnt < DISCOVER_MIN_TRADES or wr_val < DISCOVER_MIN_WINRATE or pnl_val < DISCOVER_MIN_PNL:
+            continue
+
+        best = res["bestParams"]
+        sym_added_any = False
+        db_w = SessionLocal()
+        try:
+            for cid in acc_ids:
+                if sym.upper() in active_by_acc[cid]:
+                    continue
+                uid = owner_map.get(cid, 1)
+                del_id = deleted_by_acc.get(cid, {}).get(sym.upper())
+                db = db_w
+
+                if strat == "RIDER":
+                    cw = int(best["carWindow"])
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "cw": cw, "cm": float(best["carMultiplier"]),
+                        "be": 1 if best.get("salirBreakeven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0,
+                        "fh": 1 if best.get("filtroHorario") else 0,
+                        "ecv": 1 if best.get("esperarCierreVela") else 0,
+                        "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userCART SET Temporalidad=:tf, periodo=:per, EMALenta=:cw, carWindow=:cw,
+                                emaSugerida=:cw, carMultiplier=:cm, salirBreakeven=:be, usarTSL=:tsl,
+                                filtroHorario=:fh, esperarCierreVela=:ecv, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userCART (idUsuario, idCuenta, symbol, Temporalidad, periodo, EMARapida, EMALenta,
+                                carWindow, emaSugerida, carMultiplier, salirBreakeven, usarTSL, filtroHorario,
+                                horaInicio, horaFin, esperarCierreVela, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, 2, :cw, :cw, :cw, :cm, :be, :tsl, :fh,
+                                '08:00', '16:00', :ecv, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "SNIPER":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "mc": float(best["minConfidence"]), "rr": float(best["minRr"]), "mrr": float(best["maxRr"]),
+                        "be": 1 if best.get("usarBreakEven") else 0, "tsl": 1 if best.get("usarTSL") else 0,
+                        "fh": 1 if best.get("filtroHorario") else 0, "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userSNIPER SET Temporalidad=:tf, periodo=:per, minConfidence=:mc, minRr=:rr,
+                                maxRr=:mrr, usarBreakEven=:be, usarTSL=:tsl, filtroHorario=:fh, operar=:op,
+                                borrado=0, origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userSNIPER (idUsuario, idCuenta, symbol, Temporalidad, periodo, minConfidence,
+                                minRr, maxRr, usarBreakEven, usarTSL, filtroHorario, horaInicio, horaFin,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :mc, :rr, :mrr, :be, :tsl, :fh, '08:00', '16:00',
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "BREAKOUT":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "ses": best["sesion"], "hi": best["horaInicio"], "dur": int(best["duracionRangoMin"]),
+                        "hf": best["horaFin"], "rr": float(best["minRr"]),
+                        "ema": 1 if best.get("usarEma200") else 0, "imp": 1 if best.get("usarImpulseMacd") else 0,
+                        "me": str(best.get("modoEntrada") or "OB_RETEST").upper(), "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userBREAKOUT SET Temporalidad=:tf, periodo=:per, sesion=:ses, horaInicio=:hi,
+                                duracionRangoMin=:dur, horaFin=:hf, minRr=:rr, usarEma200=:ema, usarImpulseMacd=:imp,
+                                modoEntrada=:me, operar=:op, borrado=0, origen='OPTIMIZADOR',
+                                estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userBREAKOUT (idUsuario, idCuenta, symbol, Temporalidad, periodo, sesion,
+                                horaInicio, duracionRangoMin, horaFin, minRr, maxRr, usarEma200, usarImpulseMacd,
+                                modoEntrada, usarBreakEven, usarTSL, cuerpoVelaMin, multiplicadorRiesgo,
+                                operar, borrado, accionCierre, tipoCierre, origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :ses, :hi, :dur, :hf, :rr, 3.0, :ema, :imp,
+                                :me, 1, 0, 0.4, 1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "SILVERBULLET":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "vent": best["ventana"], "fvg": float(best["fvgMinPct"]), "adx": float(best["minAdx"]),
+                        "rr": float(best["minRr"]), "mrr": float(best["maxRr"]),
+                        "htf": 1 if best.get("usarFiltroHtf") else 0, "be": 1 if best.get("usarBreakEven") else 0,
+                        "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userSILVERBULLET SET Temporalidad=:tf, periodo=:per, ventana=:vent, fvgMinPct=:fvg,
+                                minAdx=:adx, minRr=:rr, maxRr=:mrr, usarFiltroHtf=:htf, usarBreakEven=:be,
+                                operar=:op, borrado=0, origen='OPTIMIZADOR', estadoRecomendacion='NUEVA',
+                                fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userSILVERBULLET (idUsuario, idCuenta, symbol, Temporalidad, periodo, ventana,
+                                fvgMinPct, minAdx, minRr, maxRr, usarFiltroHtf, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :vent, :fvg, :adx, :rr, :mrr, :htf, :be, 0,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "QTREND":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "stp": int(best["supertrendPeriod"]), "stm": float(best["supertrendMultiplier"]),
+                        "qf": int(best["qtrendFast"]), "qs": int(best["qtrendSlow"]), "rr": float(best["minRr"]),
+                        "fatr": 1 if best.get("usarFiltroAtr") else 0, "be": 1 if best.get("usarBreakEven") else 0,
+                        "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userQTREND SET Temporalidad=:tf, periodo=:per, supertrendPeriod=:stp,
+                                supertrendMultiplier=:stm, qtrendFast=:qf, qtrendSlow=:qs, minRr=:rr,
+                                usarFiltroAtr=:fatr, usarBreakEven=:be, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userQTREND (idUsuario, idCuenta, symbol, Temporalidad, periodo, supertrendPeriod,
+                                supertrendMultiplier, qtrendFast, qtrendSlow, minRr, maxCrossAge, usarFiltroAtr,
+                                usarBreakEven, usarTSL, multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :stp, :stm, :qf, :qs, :rr, 6, :fatr, :be, 0,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "ICHIMOKU":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "tp": int(best["tenkanPeriod"]), "kp": int(best["kijunPeriod"]), "sp": int(best["senkouPeriod"]),
+                        "rr": float(best["minRr"]), "htf": 1 if best.get("usarFiltroHtf") else 0,
+                        "bb": 1 if best.get("usarFiltroBb") else 0, "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userICHIMOKU SET Temporalidad=:tf, periodo=:per, tenkanPeriod=:tp, kijunPeriod=:kp,
+                                senkouPeriod=:sp, minRr=:rr, usarFiltroHtf=:htf, usarFiltroBb=:bb, usarBreakEven=:be,
+                                usarTSL=:tsl, operar=:op, borrado=0, origen='OPTIMIZADOR', estadoRecomendacion='NUEVA',
+                                fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userICHIMOKU (idUsuario, idCuenta, symbol, Temporalidad, periodo, tenkanPeriod,
+                                kijunPeriod, senkouPeriod, displacement, minRr, usarFiltroHtf, usarFiltroBb,
+                                usarBreakEven, usarTSL, multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :tp, :kp, :sp, 26, :rr, :htf, :bb, :be, :tsl,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                added_rows += 1
+                sym_added_any = True
+            if sym_added_any:
+                added_syms.append(f"{sym} (WR={wr_val:.0f}%, PnL=${pnl_val:,.0f})")
+                db_w.commit()
+        finally:
+            try:
+                db_w.close()
+            except Exception:
+                pass
+
+    logger.info(
+        f"✨ [SaturdayDiscover] {strat}: {evaluated} candidatas evaluadas | "
+        f"{len(added_syms)} ganadoras agregadas ({added_rows} filas, operar={op_val}) en cuentas {acc_ids} "
+        f"({time.time()-t0:.1f}s) -> {added_syms}"
+    )
+    return {"strategy": strat, "evaluated": evaluated, "added": added_rows, "symbols": added_syms, "elapsedSec": round(time.time() - t0, 2)}

@@ -1076,12 +1076,149 @@ async def dispatchPersonalizedPdfsViaTelegram(accountPlans: List[Dict[str, Any]]
     return sent_count
 
 
+async def dispatchCalibrationChangesSummaryViaTelegram(since_dt: datetime = None) -> int:
+    """
+    Envía a cada usuario activo por Telegram un resumen consolidado de las emisoras
+    AGREGADAS (✨ nuevas del optimizador) y MODIFICADAS (recalibradas) durante el
+    proceso sabatino en sus cuentas.
+    """
+    from datetime import timedelta
+    if since_dt is None:
+        since_dt = datetime.now() - timedelta(hours=3)
+    since_str = since_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    TABLES = [
+        ("RATIOS",       "user_ratios",      "CONCAT(numerador, ' / ', denominador)"),
+        ("RIDER",        "userCART",         "symbol"),
+        ("SNIPER",       "userSNIPER",       "symbol"),
+        ("BREAKOUT",     "userBREAKOUT",     "symbol"),
+        ("SILVERBULLET", "userSILVERBULLET", "symbol"),
+        ("QTREND",       "userQTREND",       "symbol"),
+        ("ICHIMOKU",     "userICHIMOKU",     "symbol"),
+    ]
+
+    db = SessionLocal()
+    sent_count = 0
+    try:
+        users = db.execute(text("""
+            SELECT idUsuario, username, nombre, apellidoPaterno
+            FROM usuario
+            WHERE status = 1
+            ORDER BY idUsuario ASC
+        """)).fetchall()
+
+        for u in users:
+            idU, usr, uNom, uApe = u
+            fullName = f"{uNom} {uApe}".strip() if uNom and uApe else usr
+            userAccs = db.execute(text("""
+                SELECT c.idCuenta, c.Nombre, c.idGrupoMsg
+                FROM usuarioCuenta uc
+                JOIN cuenta c ON c.idCuenta = uc.idCuenta
+                WHERE uc.idUsuario = :u AND uc.activo = 1 AND c.Activo = 1
+                ORDER BY c.idCuenta ASC
+            """), {"u": idU}).fetchall()
+            if not userAccs:
+                continue
+
+            chat_map = {}
+            acc_names = {}
+            for cid, cName, chat in userAccs:
+                acc_names[int(cid)] = cName
+                if chat and str(chat).strip() and str(chat).strip() != "-1003763086164":
+                    cs = str(chat).strip()
+                    if cs not in chat_map:
+                        chat_map[cs] = int(cid)
+            if not chat_map:
+                continue
+
+            acc_ids_sql = ",".join(str(int(r[0])) for r in userAccs)
+            lines = [
+                f"🧭 <b>ATALA.ia · Resumen de Calibración Sabatina</b>",
+                f"Usuario: <b>{fullName}</b> ({datetime.now().strftime('%Y-%m-%d %H:%M')})",
+                ""
+            ]
+
+            total_added = 0
+            total_modified = 0
+            per_acc_blocks: Dict[int, List[str]] = {}
+
+            for strat_lbl, tbl, sym_expr in TABLES:
+                rows = db.execute(text(f"""
+                    SELECT idCuenta, {sym_expr} AS par, Temporalidad, operar, origen, estadoRecomendacion,
+                           createdAt, fechaRecomendacion
+                    FROM `{tbl}`
+                    WHERE idCuenta IN ({acc_ids_sql})
+                      AND (borrado = 0 OR borrado IS NULL)
+                      AND fechaRecomendacion >= :since
+                    ORDER BY idCuenta ASC, par ASC
+                """), {"since": since_str}).mappings().all()
+
+                if not rows:
+                    continue
+
+                by_acc: Dict[int, Dict[str, List[str]]] = {}
+                for r in rows:
+                    cid = int(r["idCuenta"])
+                    par = str(r["par"] or "")
+                    tf = str(r["Temporalidad"] or "")
+                    op_icon = "🟢" if r["operar"] else "⚪"
+                    is_new = (
+                        str(r.get("origen") or "").upper() == "OPTIMIZADOR"
+                        and str(r.get("estadoRecomendacion") or "").upper() == "NUEVA"
+                        and r.get("createdAt") is not None
+                        and r["createdAt"] >= since_dt
+                    )
+                    bucket = "added" if is_new else "modified"
+                    by_acc.setdefault(cid, {"added": [], "modified": []})[bucket].append(f"{op_icon}{par}({tf})")
+
+                for cid, b in by_acc.items():
+                    parts = []
+                    if b["added"]:
+                        total_added += len(b["added"])
+                        parts.append(f"✨ <b>+{len(b['added'])} nuevas:</b> {', '.join(b['added'])}")
+                    if b["modified"]:
+                        total_modified += len(b["modified"])
+                        mod_preview = ", ".join(b["modified"][:10])
+                        if len(b["modified"]) > 10:
+                            mod_preview += f" (+{len(b['modified'])-10} más)"
+                        parts.append(f"🔧 <b>{len(b['modified'])} calibradas:</b> {mod_preview}")
+                    if parts:
+                        per_acc_blocks.setdefault(cid, []).append(f"  • <b>{strat_lbl}</b>: " + " | ".join(parts))
+
+            if total_added == 0 and total_modified == 0:
+                continue
+
+            lines.append(f"📊 Total: <b>{total_added} agregada(s)</b> · <b>{total_modified} calibrada(s)</b>")
+            lines.append("<i>(🟢=Operar ON · ⚪=Operar OFF)</i>")
+            for cid in sorted(per_acc_blocks.keys()):
+                lines.append(f"\n🏦 <b>#{cid} {acc_names.get(cid, '')}</b>")
+                lines.extend(per_acc_blocks[cid])
+
+            msg = "\n".join(lines)
+            if len(msg) > 3950:
+                msg = msg[:3900] + "\n\n<i>... (resumen truncado por longitud)</i>"
+
+            for chat_str, acc_id_send in chat_map.items():
+                try:
+                    await alertaInmediata(acc_id_send, msg, prioridad=True)
+                    sent_count += 1
+                    await asyncio.sleep(1.0)
+                    logger.info(f"📱 Resumen de calibración enviado a {fullName} ({chat_str})")
+                except Exception as exSend:
+                    logger.error(f"❌ Error enviando resumen calibración a {fullName} ({chat_str}): {exSend}")
+    finally:
+        db.close()
+
+    return sent_count
+
+
 def runFullWeekendPipeline(force: bool = False) -> None:
     """
     Ejecuta en secuencia estricta el pipeline sabatino completo recorriendo dinámicamente
     TODAS las estrategias descubiertas por strategyRegistry (sin hardcode).
     """
     startTs = time.time()
+    pipelineStartDt = datetime.now()
     strategies = discoverStrategies()
     totalSteps = len(strategies) + 4
 
@@ -1113,7 +1250,9 @@ def runFullWeekendPipeline(force: bool = False) -> None:
     logger.info(f"\n▶ PASO {stepAcc}/{totalSteps}: Asignación y Blindaje de Margen por Cuenta...")
     accountPlans = []
     try:
-        accountPlans = optimizeAllAccounts(applyToDb=True)
+        # applyToDb=False: las tablas user* ya fueron calibradas por el motor único strategyCalibrator (Pasos 1..N)
+        # para garantizar 100% paridad entre el proceso sabatino y el botón Calibrar individual.
+        accountPlans = optimizeAllAccounts(applyToDb=False)
     except Exception as e:
         logger.error(f"Error en paso {stepAcc} (accountPortfolioOptimizer): {e}")
 
@@ -1138,6 +1277,13 @@ def runFullWeekendPipeline(force: bool = False) -> None:
         )
     except Exception as e:
         logger.error(f"Error despachando Guía Institucional de Estrategias: {e}")
+
+    logger.info("\n▶ PASO FINAL: Despacho de Resumen de Emisoras Agregadas y Recalibradas por Usuario...")
+    try:
+        chgSent = asyncio.run(dispatchCalibrationChangesSummaryViaTelegram(since_dt=pipelineStartDt))
+        logger.info(f"✅ Resumen de cambios de calibración enviado: {chgSent} envíos Telegram.")
+    except Exception as e:
+        logger.error(f"Error enviando resumen de cambios de calibración: {e}")
 
     elapsed = time.time() - startTs
     logger.info("==========================================================================")
