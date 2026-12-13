@@ -3163,6 +3163,29 @@
                 border-left: 4px solid #7c3aed !important;
             }
 
+            /* --- ESTRATEGIA 8: VWAP (INDIGO / EMA 9/21 + VWAP + ADX #4f46e5) --- */
+            .strategy-bar-vwap {
+                border-left: 8px solid #4f46e5 !important;
+                background: linear-gradient(90deg, rgba(79, 70, 229, 0.16) 0%, rgba(79, 70, 229, 0.04) 30%, var(--bg-surface) 100%) !important;
+                box-shadow: 0 3px 12px rgba(79, 70, 229, 0.18) !important;
+            }
+
+            #strategyVwapWrapper {
+                border-top: 3.5px solid #4f46e5 !important;
+                border-radius: 14px !important;
+                box-shadow: 0 -2px 10px rgba(79, 70, 229, 0.14) !important;
+                transition: all 0.25s ease !important;
+            }
+
+            #strategyVwapWrapper .ui-tabs .ui-tabs-nav {
+                border-left: 5px solid #4f46e5 !important;
+                background: rgba(79, 70, 229, 0.04) !important;
+            }
+
+            #strategyVwapWrapper .ui-accordion .ui-accordion-header.ui-state-active {
+                border-left: 4px solid #4f46e5 !important;
+            }
+
             /* --- ESTRATEGIA 7: ICHIMOKU (OCEAN TEAL / NUBE KUMO #0891b2) --- */
             .strategy-bar-ichimoku {
                 border-left: 8px solid #0891b2 !important;
@@ -3356,7 +3379,7 @@
             <h:panelGroup id="strategyBarWrap" layout="block" style="width: 100%;">
             <h:inputHidden id="activeStrategyHidden" value="#{dashboardBean.activeStrategy}" />
             <div id="strategySelectorBar"
-                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : 'strategy-bar-ratios')))))}"
+                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : (dashboardBean.activeStrategy eq 'VWAP' ? 'strategy-bar-vwap' : 'strategy-bar-ratios'))))))}"
                 style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 64px; min-height: 64px; max-height: 64px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
                 <div style="display: flex; align-items: center; gap: 8px; height: 100%; flex-shrink: 0;">
                     <h:panelGroup id="globalUserSelectorGroup" layout="block" rendered="#{securityBean.admin}"
@@ -3454,6 +3477,22 @@
                         </svg>
                     </p:commandLink>
 
+                    <!-- RUBRO M: VWAP -->
+                    <p:commandLink id="btnStratVwap" action="#{dashboardBean.selectStrategy('VWAP')}"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
+                        onclick="switchStrategyView('VWAP', true);" oncomplete="switchStrategyView('VWAP', false);"
+                        title="🟡 VWAP: EMA 9/21 + VWAP de Sesión + ADX Momentum (15min)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'VWAP' ? 'background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(79, 70, 229, 0.45), 0 2px 4px rgba(67, 56, 202, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #4f46e5; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #4f46e5; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"
+                            style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
+                            <polyline points="3 17 9 11 13 15 21 7" />
+                            <path d="M3 12c4 1 8-2 18-1" stroke-width="1.6" stroke-dasharray="3 2" />
+                            <circle cx="21" cy="7" r="1.5" fill="currentColor" />
+                        </svg>
+                    </p:commandLink>
+
                     <!-- RUBRO A: SNIPER -->
                     <p:commandLink id="btnStratSniper" action="#{dashboardBean.selectStrategy('SNIPER')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
@@ -3528,6 +3567,11 @@
                 <h:panelGroup id="stratPanelIchimoku" layout="block" style="display: contents;" rendered="#{dashboardBean.activeStrategy eq 'ICHIMOKU'}">
                     <ui:include src="/ichimoku.xhtml" />
                 </h:panelGroup>
+
+                <!-- ESTRATEGIA 8: VWAP (EMA 9/21 + VWAP de Sesión + ADX Momentum) -->
+                <h:panelGroup id="stratPanelVwap" layout="block" style="display: contents;" rendered="#{dashboardBean.activeStrategy eq 'VWAP'}">
+                    <ui:include src="/vwap.xhtml" />
+                </h:panelGroup>
             </h:panelGroup>
 
             <script>
@@ -3540,7 +3584,8 @@
                     'BREAKOUT': 'breakoutLivePollWidget',
                     'SILVERBULLET': 'silverBulletLivePollWidget',
                     'QTREND': 'qtrendLivePollWidget',
-                    'ICHIMOKU': 'ichimokuLivePollWidget'
+                    'ICHIMOKU': 'ichimokuLivePollWidget',
+                    'VWAP': 'vwapLivePollWidget'
                 };
                 Object.keys(pollMap).forEach(function (key) {
                     try {
@@ -3570,6 +3615,7 @@
                 var isSilverBullet = (s === 'SILVERBULLET');
                 var isQTrend = (s === 'QTREND');
                 var isIchimoku = (s === 'ICHIMOKU');
+                var isVwap = (s === 'VWAP');
                 syncStrategyLivePolls(s);
 
                 var rWrap = document.getElementById('strategyRatiosWrapper');
@@ -3579,16 +3625,17 @@
                 var sbWrap = document.getElementById('strategySilverBulletWrapper');
                 var qtWrap = document.getElementById('strategyQTrendWrapper');
                 var icWrap = document.getElementById('strategyIchimokuWrapper');
+                var vwWrap = document.getElementById('strategyVwapWrapper');
                 var bar = document.getElementById('strategySelectorBar');
                 var barIcon = document.getElementById('activeStrategyBarIcon');
                 var badge = document.getElementById('activeStrategyBadge');
 
                 if (bar) {
-                    bar.classList.remove('strategy-bar-ratios', 'strategy-bar-cart', 'strategy-bar-sniper', 'strategy-bar-breakout', 'strategy-bar-silverbullet', 'strategy-bar-qtrend', 'strategy-bar-ichimoku');
-                    bar.classList.add(isCart ? 'strategy-bar-cart' : (isSniper ? 'strategy-bar-sniper' : (isBreakout ? 'strategy-bar-breakout' : (isSilverBullet ? 'strategy-bar-silverbullet' : (isQTrend ? 'strategy-bar-qtrend' : (isIchimoku ? 'strategy-bar-ichimoku' : 'strategy-bar-ratios'))))));
+                    bar.classList.remove('strategy-bar-ratios', 'strategy-bar-cart', 'strategy-bar-sniper', 'strategy-bar-breakout', 'strategy-bar-silverbullet', 'strategy-bar-qtrend', 'strategy-bar-ichimoku', 'strategy-bar-vwap');
+                    bar.classList.add(isCart ? 'strategy-bar-cart' : (isSniper ? 'strategy-bar-sniper' : (isBreakout ? 'strategy-bar-breakout' : (isSilverBullet ? 'strategy-bar-silverbullet' : (isQTrend ? 'strategy-bar-qtrend' : (isIchimoku ? 'strategy-bar-ichimoku' : (isVwap ? 'strategy-bar-vwap' : 'strategy-bar-ratios')))))));
                 }
                 if (barIcon) {
-                    barIcon.style.color = isCart ? '#0d9488' : (isSniper ? '#b47b2b' : (isBreakout ? '#ea580c' : (isSilverBullet ? '#475569' : (isQTrend ? '#7c3aed' : (isIchimoku ? '#0891b2' : '#0284c7')))));
+                    barIcon.style.color = isCart ? '#0d9488' : (isSniper ? '#b47b2b' : (isBreakout ? '#ea580c' : (isSilverBullet ? '#475569' : (isQTrend ? '#7c3aed' : (isIchimoku ? '#0891b2' : (isVwap ? '#4f46e5' : '#0284c7'))))));
                 }
                 if (badge) {
                     if (isCart) {
@@ -3609,6 +3656,9 @@
                     } else if (isIchimoku) {
                         badge.style.background = 'rgba(8, 145, 178, 0.15)'; badge.style.color = '#0e7490'; badge.style.border = '1.5px solid #0891b2';
                         badge.innerHTML = '<i class="pi pi-cloud" style="font-size: 0.95rem;"></i><span>ESTRATEGIA ACTIVA: <b>ICHIMOKU</b></span>';
+                    } else if (isVwap) {
+                        badge.style.background = 'rgba(79, 70, 229, 0.15)'; badge.style.color = '#4338ca'; badge.style.border = '1.5px solid #4f46e5';
+                        badge.innerHTML = '<i class="pi pi-chart-line" style="font-size: 0.95rem;"></i><span>ESTRATEGIA ACTIVA: <b>VWAP</b></span>';
                     } else {
                         badge.style.background = 'rgba(2, 132, 199, 0.15)'; badge.style.color = '#0369a1'; badge.style.border = '1.5px solid #0284c7';
                         badge.innerHTML = '<span style="display:inline-block;width:22px;height:16px;-webkit-mask:url(\'' + (window._atalaiaContextPath || '/ATALA.ia') + '/resources/images/ratio.png\') no-repeat center / contain;mask:url(\'' + (window._atalaiaContextPath || '/ATALA.ia') + '/resources/images/ratio.png\') no-repeat center / contain;background-color:currentColor;vertical-align:middle;margin-right:6px;"></span><span>ESTRATEGIA ACTIVA: <b>RATIOS</b></span>';
@@ -3621,15 +3671,17 @@
                     else if (isSilverBullet) showActiveModule('SILVER BULLET (ICT FVG · 5m)', 'pi pi-star');
                     else if (isQTrend) showActiveModule('QTREND (SuperTrend + EMAs · 15m)', 'pi pi-chart-line');
                     else if (isIchimoku) showActiveModule('ICHIMOKU (Nube Kumo · 15m)', 'pi pi-cloud');
+                    else if (isVwap) showActiveModule('VWAP (EMA 9/21 + ADX · 15m)', 'pi pi-chart-line');
                     else showActiveModule('RATIOS (2 Pares)', 'pi pi-percentage');
                 }
-                if (rWrap) rWrap.style.display = (!isCart && !isSniper && !isBreakout && !isSilverBullet && !isQTrend && !isIchimoku) ? 'flex' : 'none';
+                if (rWrap) rWrap.style.display = (!isCart && !isSniper && !isBreakout && !isSilverBullet && !isQTrend && !isIchimoku && !isVwap) ? 'flex' : 'none';
                 if (cWrap) cWrap.style.display = isCart ? 'flex' : 'none';
                 if (sWrap) sWrap.style.display = isSniper ? 'flex' : 'none';
                 if (bWrap) bWrap.style.display = isBreakout ? 'flex' : 'none';
                 if (sbWrap) sbWrap.style.display = isSilverBullet ? 'flex' : 'none';
                 if (qtWrap) qtWrap.style.display = isQTrend ? 'flex' : 'none';
                 if (icWrap) icWrap.style.display = isIchimoku ? 'flex' : 'none';
+                if (vwWrap) vwWrap.style.display = isVwap ? 'flex' : 'none';
 
                 if (!skipRender) {
                     var doRender = function () {
@@ -3647,6 +3699,9 @@
                             if (typeof renderQTrendChart === 'function') renderQTrendChart();
                         } else if (isIchimoku) {
                             if (typeof renderIchimokuChart === 'function') renderIchimokuChart(false);
+                        } else if (isVwap) {
+                            if (typeof renderVwapChart === 'function') renderVwapChart(false);
+                            if (typeof renderVwapActivePositions === 'function') renderVwapActivePositions();
                         } else {
                             if (typeof renderAetherChart === 'function') renderAetherChart();
                         }
@@ -3657,7 +3712,7 @@
                         setTimeout(doRender, 80);
                     }
                     setTimeout(function () {
-                        var activeWrap = isCart ? cWrap : (isSniper ? sWrap : (isBreakout ? bWrap : (isSilverBullet ? sbWrap : (isQTrend ? qtWrap : (isIchimoku ? icWrap : rWrap)))));
+                        var activeWrap = isCart ? cWrap : (isSniper ? sWrap : (isBreakout ? bWrap : (isSilverBullet ? sbWrap : (isQTrend ? qtWrap : (isIchimoku ? icWrap : (isVwap ? vwWrap : rWrap))))));
                         if (activeWrap && activeWrap.style.display !== 'none') {
                             var cvs = activeWrap.querySelector('canvas');
                             if (cvs && (cvs.width === 0 || cvs.height === 0)) {
@@ -5769,7 +5824,8 @@
                         'BREAKOUTNY':   { widget: 'breakoutTabViewWidget',     sync: 'syncBreakoutChartPlacement' },
                         'SILVERBULLET': { widget: 'silverBulletTabViewWidget', sync: 'syncSilverBulletChartPlacement' },
                         'QTREND':       { widget: 'qtrendTabViewWidget',       sync: 'syncQTrendChartPlacement' },
-                        'ICHIMOKU':     { widget: 'ichimokuTabViewWidget',     sync: 'syncIchimokuChartPlacement' }
+                        'ICHIMOKU':     { widget: 'ichimokuTabViewWidget',     sync: 'syncIchimokuChartPlacement' },
+                        'VWAP':         { widget: 'vwapTabViewWidget',         sync: 'syncVwapChartPlacement' }
                     };
                     var cfg = map[s] || map['RATIOS'];
                     try {

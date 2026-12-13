@@ -2976,6 +2976,8 @@ public class DashboardBean implements Serializable {
                     loadUserQTrendList();
                 } else if ("ICHIMOKU".equals(strat)) {
                     loadUserIchimokuList();
+                } else if ("VWAP".equals(strat)) {
+                    loadUserVwapList();
                 }
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('dlgCopiarEstrategia').hide();");
@@ -3756,6 +3758,15 @@ public class DashboardBean implements Serializable {
         private Integer qtrendFast = 11;
         private Integer qtrendSlow = 26;
         private Integer maxCrossAge = 3;
+        private Integer emaFast = 9;
+        private Integer emaSlow = 21;
+        private Integer adxPeriod = 14;
+        public Integer getEmaFast() { return emaFast != null ? emaFast : 9; }
+        public void setEmaFast(Integer emaFast) { this.emaFast = emaFast; }
+        public Integer getEmaSlow() { return emaSlow != null ? emaSlow : 21; }
+        public void setEmaSlow(Integer emaSlow) { this.emaSlow = emaSlow; }
+        public Integer getAdxPeriod() { return adxPeriod != null ? adxPeriod : 14; }
+        public void setAdxPeriod(Integer adxPeriod) { this.adxPeriod = adxPeriod; }
         private Boolean usarFiltroAtr = true;
 
         public Integer getSupertrendPeriod() { return supertrendPeriod != null ? supertrendPeriod : 10; }
@@ -4193,6 +4204,9 @@ public class DashboardBean implements Serializable {
             case "ICHIMOKU":
                 list = this.userIchimokuList;
                 break;
+            case "VWAP":
+                list = this.userVwapList;
+                break;
             default:
                 list = java.util.Collections.emptyList();
         }
@@ -4588,6 +4602,8 @@ public class DashboardBean implements Serializable {
             initQTrendState();
         } else if ("ICHIMOKU".equals(this.activeStrategy)) {
             initIchimokuState();
+        } else if ("VWAP".equals(this.activeStrategy)) {
+            initVwapState();
         }
     }
 
@@ -5980,6 +5996,8 @@ public class DashboardBean implements Serializable {
             initQTrendState();
         } else if ("ICHIMOKU".equals(this.activeStrategy)) {
             initIchimokuState();
+        } else if ("VWAP".equals(this.activeStrategy)) {
+            initVwapState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -6031,6 +6049,8 @@ public class DashboardBean implements Serializable {
             initQTrendState();
         } else if ("ICHIMOKU".equals(this.activeStrategy)) {
             initIchimokuState();
+        } else if ("VWAP".equals(this.activeStrategy)) {
+            initVwapState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -8435,6 +8455,10 @@ public class DashboardBean implements Serializable {
         } else if ("ICHIMOKU".equals(this.activeStrategy)) {
             java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserIchimokuList, UI_IO_EXECUTOR);
             java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadIchimokuActiveCycles, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+        } else if ("VWAP".equals(this.activeStrategy)) {
+            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserVwapList, UI_IO_EXECUTOR);
+            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadVwapActiveCycles, UI_IO_EXECUTOR);
             java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             if (this.selectedUserIchimoku != null) {
                 onSelectUserIchimoku(this.selectedUserIchimoku);
@@ -14937,6 +14961,7 @@ public class DashboardBean implements Serializable {
             case "SILVERBULLET": return silverBulletBtMetrics;
             case "QTREND": return qtrendBtMetrics;
             case "ICHIMOKU": return ichimokuBtMetrics;
+            case "VWAP": return vwapBtMetrics;
             default: return null;
         }
     }
@@ -15101,6 +15126,8 @@ public class DashboardBean implements Serializable {
                 return hasOpenTradeInList(this.userQTrendList, this.selectedQTrendPair);
             case "ICHIMOKU":
                 return hasOpenTradeInList(this.userIchimokuList, this.selectedIchimokuPair);
+            case "VWAP":
+                return hasOpenTradeInList(this.userVwapList, this.selectedVwapPair);
             default:
                 return false;
         }
@@ -15181,6 +15208,12 @@ public class DashboardBean implements Serializable {
                 body.put("days", this.ichimokuDaysBack > 0 ? this.ichimokuDaysBack : 60);
                 if (this.selectedUserIchimoku != null && this.selectedUserIchimoku.getId() != null) {
                     body.put("recordId", this.selectedUserIchimoku.getId());
+                }
+            } else if ("VWAP".equals(s)) {
+                body.put("symbol", this.selectedVwapPair);
+                body.put("days", this.vwapDaysBack > 0 ? this.vwapDaysBack : 60);
+                if (this.selectedUserVwap != null && this.selectedUserVwap.getId() != null) {
+                    body.put("recordId", this.selectedUserVwap.getId());
                 }
             }
 
@@ -15283,6 +15316,19 @@ public class DashboardBean implements Serializable {
                 if (bp.has("usarTSL")) this.ichimokuUsarTSL = bp.path("usarTSL").asBoolean(this.ichimokuUsarTSL);
                 analyzeIchimokuPair();
                 if (savedToDb) loadUserIchimokuList();
+            } else if ("VWAP".equals(s)) {
+                if (bp.has("temporalidad")) this.vwapTimeframe = bp.path("temporalidad").asText(this.vwapTimeframe);
+                if (bp.has("periodo")) this.vwapDaysBack = bp.path("periodo").asInt(this.vwapDaysBack);
+                if (bp.has("emaFast")) this.vwapEmaFast = bp.path("emaFast").asInt(this.vwapEmaFast);
+                if (bp.has("emaSlow")) this.vwapEmaSlow = bp.path("emaSlow").asInt(this.vwapEmaSlow);
+                if (bp.has("adxPeriod")) this.vwapAdxPeriod = bp.path("adxPeriod").asInt(this.vwapAdxPeriod);
+                if (bp.has("minAdx")) this.vwapMinAdx = bp.path("minAdx").asDouble(this.vwapMinAdx);
+                if (bp.has("minRr")) this.vwapMinRr = bp.path("minRr").asDouble(this.vwapMinRr);
+                if (bp.has("maxCrossAge")) this.vwapMaxCrossAge = bp.path("maxCrossAge").asInt(this.vwapMaxCrossAge);
+                if (bp.has("usarBreakEven")) this.vwapUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.vwapUsarBreakEven);
+                if (bp.has("usarTSL")) this.vwapUsarTSL = bp.path("usarTSL").asBoolean(this.vwapUsarTSL);
+                analyzeVwapPair();
+                if (savedToDb) loadUserVwapList();
             }
 
             String saveNote = savedToDb ? "Guardado automáticamente en BD."
@@ -15305,6 +15351,438 @@ public class DashboardBean implements Serializable {
                 new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
                     "Error en Calibración", ex.getMessage()));
         }
+    }
+
+
+    // =========================================================================
+    // ESTRATEGIA 8: VWAP (EMA 9/21 + VWAP de Sesión + ADX Momentum)
+    // =========================================================================
+    private List<UserRatioDto> userVwapList = new ArrayList<>();
+    private UserRatioDto selectedUserVwap;
+    private Integer currentVwapId;
+    private boolean vwapExistsInDb = false;
+    private String selectedVwapPair = "AMD";
+    private String vwapTimeframe = "15min";
+    private int vwapDaysBack = 60;
+    private int vwapEmaFast = 9;
+    private int vwapEmaSlow = 21;
+    private int vwapAdxPeriod = 14;
+    private double vwapMinAdx = 20.0;
+    private double vwapMinRr = 2.0;
+    private int vwapMaxCrossAge = 12;
+    private boolean vwapOperar = false;
+    private boolean vwapUsarBreakEven = true;
+    private boolean vwapUsarTSL = false;
+    private String vwapAccionCierre = "Continua";
+    private String vwapTipoCierre = "Estructural";
+    private String vwapAccordionActiveIndex = "0,1";
+    private String vwapHistoryJson = "[]";
+    private String vwapStateJson = "{}";
+    private String vwapSignalsJson = "[]";
+    private String vwapActiveTradesJson = "[]";
+    private String vwapRealTradesJson = "[]";
+    private List<SignalTradeDto> vwapBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto vwapBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserVwapList() { return userVwapList; }
+    public void setUserVwapList(List<UserRatioDto> userVwapList) { this.userVwapList = userVwapList; }
+    public UserRatioDto getSelectedUserVwap() { return selectedUserVwap; }
+    public void setSelectedUserVwap(UserRatioDto selectedUserVwap) { this.selectedUserVwap = selectedUserVwap; }
+    public Integer getCurrentVwapId() { return currentVwapId; }
+    public boolean isVwapExistsInDb() { return vwapExistsInDb; }
+    public String getSelectedVwapPair() { return selectedVwapPair; }
+    public void setSelectedVwapPair(String selectedVwapPair) { this.selectedVwapPair = selectedVwapPair; }
+    public String getVwapTimeframe() { return vwapTimeframe; }
+    public void setVwapTimeframe(String vwapTimeframe) { this.vwapTimeframe = vwapTimeframe; }
+    public int getVwapDaysBack() { return vwapDaysBack; }
+    public void setVwapDaysBack(int vwapDaysBack) { this.vwapDaysBack = vwapDaysBack; }
+    public int getVwapEmaFast() { return vwapEmaFast; }
+    public void setVwapEmaFast(int vwapEmaFast) { this.vwapEmaFast = vwapEmaFast; }
+    public int getVwapEmaSlow() { return vwapEmaSlow; }
+    public void setVwapEmaSlow(int vwapEmaSlow) { this.vwapEmaSlow = vwapEmaSlow; }
+    public int getVwapAdxPeriod() { return vwapAdxPeriod; }
+    public void setVwapAdxPeriod(int vwapAdxPeriod) { this.vwapAdxPeriod = vwapAdxPeriod; }
+    public double getVwapMinAdx() { return vwapMinAdx; }
+    public void setVwapMinAdx(double vwapMinAdx) { this.vwapMinAdx = vwapMinAdx; }
+    public double getVwapMinRr() { return vwapMinRr; }
+    public void setVwapMinRr(double vwapMinRr) { this.vwapMinRr = vwapMinRr; }
+    public int getVwapMaxCrossAge() { return vwapMaxCrossAge; }
+    public void setVwapMaxCrossAge(int vwapMaxCrossAge) { this.vwapMaxCrossAge = vwapMaxCrossAge; }
+    public boolean isVwapOperar() { return vwapOperar; }
+    public void setVwapOperar(boolean vwapOperar) { this.vwapOperar = vwapOperar; }
+    public boolean isVwapUsarBreakEven() { return vwapUsarBreakEven; }
+    public void setVwapUsarBreakEven(boolean vwapUsarBreakEven) { this.vwapUsarBreakEven = vwapUsarBreakEven; }
+    public boolean isVwapUsarTSL() { return vwapUsarTSL; }
+    public void setVwapUsarTSL(boolean vwapUsarTSL) { this.vwapUsarTSL = vwapUsarTSL; }
+    public String getVwapAccionCierre() { return vwapAccionCierre; }
+    public void setVwapAccionCierre(String vwapAccionCierre) { this.vwapAccionCierre = vwapAccionCierre; }
+    public String getVwapTipoCierre() { return vwapTipoCierre; }
+    public void setVwapTipoCierre(String vwapTipoCierre) { this.vwapTipoCierre = vwapTipoCierre; }
+    public String getVwapAccordionActiveIndex() { return vwapAccordionActiveIndex; }
+    public void setVwapAccordionActiveIndex(String vwapAccordionActiveIndex) { this.vwapAccordionActiveIndex = vwapAccordionActiveIndex; }
+    public String getVwapHistoryJson() { return vwapHistoryJson; }
+    public String getVwapStateJson() { return vwapStateJson; }
+    public String getVwapSignalsJson() { return vwapSignalsJson; }
+    public String getVwapActiveTradesJson() { return vwapActiveTradesJson; }
+    public String getVwapRealTradesJson() { return vwapRealTradesJson; }
+    public List<SignalTradeDto> getVwapBtTradesList() { return vwapBtTradesList; }
+    public SignalBacktestMetricsDto getVwapBtMetrics() { return vwapBtMetrics; }
+
+    public boolean isVwapHasActivePosition() {
+        if (this.selectedVwapPair == null || this.selectedVwapPair.trim().isEmpty()) return false;
+        if (this.userVwapList != null) {
+            String cleanSel = this.selectedVwapPair.replace("/", "").replace("_", "").trim().toUpperCase();
+            for (UserRatioDto dto : this.userVwapList) {
+                if (dto != null && dto.getNumerador() != null) {
+                    String cs = dto.getNumerador().replace("/", "").replace("_", "").trim().toUpperCase();
+                    if (cleanSel.equals(cs) && dto.getOpenTrades() > 0) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public void initVwapState() {
+        loadUserVwapList();
+        if (this.userVwapList != null && !this.userVwapList.isEmpty()) {
+            UserRatioDto target = this.userVwapList.get(0);
+            if (this.selectedVwapPair != null) {
+                for (UserRatioDto d : this.userVwapList) {
+                    if (this.selectedVwapPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+                }
+            }
+            applyVwapDtoToForm(target);
+        }
+        loadVwapActiveCycles();
+        analyzeVwapPair();
+    }
+
+    private void applyVwapDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserVwap = dto;
+        this.currentVwapId = dto.getId();
+        this.vwapExistsInDb = true;
+        this.selectedVwapPair = dto.getNumerador();
+        this.vwapTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "15min";
+        this.vwapDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 60;
+        this.vwapEmaFast = dto.getEmaFast();
+        this.vwapEmaSlow = dto.getEmaSlow();
+        this.vwapAdxPeriod = dto.getAdxPeriod();
+        this.vwapMinAdx = dto.getMinAdx();
+        this.vwapMinRr = dto.getMinRr() != null ? dto.getMinRr() : 2.0;
+        this.vwapMaxCrossAge = dto.getMaxCrossAge();
+        this.vwapOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.vwapUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.vwapUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+        this.vwapAccionCierre = dto.getAccionCierre() != null ? dto.getAccionCierre() : "Continua";
+        this.vwapTipoCierre = dto.getTipoCierre() != null ? dto.getTipoCierre() : "Estructural";
+    }
+
+    public void loadUserVwapList() {
+        try {
+            Integer userId = getEffectiveUserId();
+            Integer effAccId = this.selectedAccountId;
+            if (userId == null || effAccId == null) return;
+            String url = backendUrl + "/api/v1/user-vwap/" + userId + "?idCuenta=" + effAccId;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            List<UserRatioDto> list = new ArrayList<>();
+            if (resp != null && !resp.isEmpty()) {
+                JsonNode arr = SHARED_MAPPER.readTree(resp);
+                if (arr.isArray()) {
+                    for (JsonNode n : arr) {
+                        UserRatioDto dto = new UserRatioDto();
+                        dto.setId(n.path("id").asInt());
+                        dto.setNumerador(n.path("symbol").asText(""));
+                        dto.setTemporalidad(n.path("temporalidad").asText("15min"));
+                        dto.setPeriodo(n.path("periodo").asInt(60));
+                        dto.setEmaFast(n.path("emaFast").asInt(9));
+                        dto.setEmaSlow(n.path("emaSlow").asInt(21));
+                        dto.setAdxPeriod(n.path("adxPeriod").asInt(14));
+                        dto.setMinAdx(n.path("minAdx").asDouble(20.0));
+                        dto.setMinRr(n.path("minRr").asDouble(2.0));
+                        dto.setMaxCrossAge(n.path("maxCrossAge").asInt(12));
+                        dto.setOperar(n.path("operar").asBoolean(false));
+                        dto.setUsarBreakEven(n.path("usarBreakEven").asBoolean(true));
+                        dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
+                        dto.setAccionCierre(n.path("accionCierre").asText("Continua"));
+                        dto.setTipoCierre(n.path("tipoCierre").asText("Estructural"));
+                        dto.setOrigen(n.path("origen").asText("MANUAL"));
+                        dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
+                        dto.setOpenTrades(n.path("openTrades").asInt(0));
+                        dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setWinningTrades(n.path("winningTrades").asInt(0));
+                        dto.setWinRate(n.path("winRate").asDouble(0.0));
+                        dto.setNetProfit(n.path("netProfit").asDouble(0.0));
+                        dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
+                        dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
+                        dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
+                        list.add(dto);
+                    }
+                }
+            }
+            this.userVwapList = list;
+        } catch (Exception e) {
+            log.warn("Error cargando lista userVWAP: {}", e.getMessage());
+        }
+    }
+
+    public void loadVwapActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String url = backendUrl + "/api/v1/trades/active-summary-vwap/" + this.selectedAccountId;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            this.vwapActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) {
+            this.vwapActiveTradesJson = "[]";
+        }
+    }
+
+    public void pollVwapLive() {
+        if (!"VWAP".equals(this.activeStrategy)) return;
+        loadVwapActiveCycles();
+    }
+
+    public void onVwapRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) {
+            applyVwapDtoToForm(event.getObject());
+            analyzeVwapPair();
+        }
+    }
+
+    public void onVwapSymbolChange() {
+        this.vwapExistsInDb = false;
+        this.currentVwapId = null;
+        if (this.userVwapList != null && this.selectedVwapPair != null) {
+            for (UserRatioDto d : this.userVwapList) {
+                if (this.selectedVwapPair.equalsIgnoreCase(d.getNumerador())) {
+                    applyVwapDtoToForm(d);
+                    break;
+                }
+            }
+        }
+        analyzeVwapPair();
+    }
+
+    public void onVwapOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (this.currentVwapId != null) payload.put("id", this.currentVwapId);
+            payload.put("idCuenta", this.selectedAccountId);
+            payload.put("symbol", this.selectedVwapPair);
+            payload.put("operar", this.vwapOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-vwap/update-operar", new org.springframework.http.HttpEntity<>(payload, h), String.class);
+            loadUserVwapList();
+        } catch (Exception e) {
+            log.warn("Error toggle VWAP operar: {}", e.getMessage());
+        }
+    }
+
+    public void onVwapOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("id", dto.getId());
+            payload.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-vwap/update-operar", new org.springframework.http.HttpEntity<>(payload, h), String.class);
+            if (this.currentVwapId != null && this.currentVwapId.equals(dto.getId())) {
+                this.vwapOperar = Boolean.TRUE.equals(dto.getOperar());
+            }
+            loadUserVwapList();
+        } catch (Exception e) {
+            log.warn("Error toggle fila VWAP operar: {}", e.getMessage());
+        }
+    }
+
+    public void saveUserVwap() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("idUsuario", getEffectiveUserId());
+            payload.put("idCuenta", this.selectedAccountId);
+            payload.put("symbol", this.selectedVwapPair);
+            payload.put("temporalidad", this.vwapTimeframe);
+            payload.put("periodo", this.vwapDaysBack);
+            payload.put("emaFast", this.vwapEmaFast);
+            payload.put("emaSlow", this.vwapEmaSlow);
+            payload.put("adxPeriod", this.vwapAdxPeriod);
+            payload.put("minAdx", this.vwapMinAdx);
+            payload.put("minRr", this.vwapMinRr);
+            payload.put("maxCrossAge", this.vwapMaxCrossAge);
+            payload.put("operar", this.vwapOperar);
+            payload.put("usarBreakEven", this.vwapUsarBreakEven);
+            payload.put("usarTSL", this.vwapUsarTSL);
+            payload.put("accionCierre", this.vwapAccionCierre);
+            payload.put("tipoCierre", this.vwapTipoCierre);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = SHARED_REST_TEMPLATE.postForEntity(
+                backendUrl + "/api/v1/user-vwap/guardar", new org.springframework.http.HttpEntity<>(payload, h), String.class
+            );
+            JsonNode n = SHARED_MAPPER.readTree(resp.getBody());
+            if (n.has("id")) this.currentVwapId = n.path("id").asInt();
+            this.vwapExistsInDb = true;
+            loadUserVwapList();
+            analyzeVwapPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                    "VWAP Guardado", this.selectedVwapPair + " (" + this.vwapTimeframe + ") actualizado y recalculado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error VWAP", e.getMessage()));
+        }
+    }
+
+    public void deleteUserVwap(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-vwap/borrar", new org.springframework.http.HttpEntity<>(payload, h), String.class);
+            loadUserVwapList();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "Eliminado", dto.getNumerador() + " quitado de VWAP."));
+        } catch (Exception e) {
+            log.warn("Error borrando VWAP: {}", e.getMessage());
+        }
+    }
+
+    public void analyzeVwapPair() {
+        try {
+            if (this.selectedVwapPair == null || this.selectedVwapPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedVwapPair, "UTF-8").replace("%2F", "/");
+            StringBuilder url = new StringBuilder(backendUrl)
+                .append("/api/v1/vwap/analysis/").append(encSym)
+                .append("?timeframe=").append(this.vwapTimeframe != null ? this.vwapTimeframe : "15min")
+                .append("&days=").append(this.vwapDaysBack > 0 ? this.vwapDaysBack : 60)
+                .append("&emaFast=").append(this.vwapEmaFast)
+                .append("&emaSlow=").append(this.vwapEmaSlow)
+                .append("&adxPeriod=").append(this.vwapAdxPeriod)
+                .append("&minAdx=").append(this.vwapMinAdx)
+                .append("&minRr=").append(this.vwapMinRr)
+                .append("&maxCrossAge=").append(this.vwapMaxCrossAge)
+                .append("&usarBreakEven=").append(this.vwapUsarBreakEven)
+                .append("&usarTSL=").append(this.vwapUsarTSL);
+            if (this.selectedAccountId != null) url.append("&idCuenta=").append(this.selectedAccountId);
+
+            String resp = SHARED_REST_TEMPLATE.getForObject(url.toString(), String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+
+            this.vwapHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.vwapStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.vwapSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.vwapActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.vwapRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            JsonNode bm = root.path("backtestMetrics");
+            m.setTotalTrades(bm.path("totalTrades").asInt(0));
+            m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0));
+            m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0));
+            m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0));
+            m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            this.vwapBtMetrics = m;
+
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText(""));
+                    td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText(""));
+                    td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0));
+                    td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vPnl = tn.path("pnlUsd").asDouble(0.0);
+                    td.setPnl(vPnl);
+                    td.setIsWin(vPnl >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText(""));
+                    btList.add(td);
+                }
+            }
+            this.vwapBtTradesList = btList;
+        } catch (Exception e) {
+            log.warn("Error analizando VWAP ({}): {}", this.selectedVwapPair, e.getMessage());
+        }
+    }
+
+    public void calibrarAutoVwap() {
+        calibrarAutoStrategy("VWAP");
+    }
+
+    public void closeVwapManual(String sym) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("symbol", sym != null ? sym : this.selectedVwapPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            OPTIMIZER_REST_TEMPLATE.postForEntity(
+                backendUrl + "/api/v1/trades/close-vwap/" + this.selectedAccountId,
+                new org.springframework.http.HttpEntity<>(payload, h), String.class
+            );
+            loadUserVwapList();
+            loadVwapActiveCycles();
+            analyzeVwapPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "Cierre VWAP", "Posición cerrada correctamente."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre VWAP", e.getMessage()));
+        }
+    }
+
+    private int activeVwapTabIndex = 0;
+    private String activeVwapAccordionIndex = "0";
+
+    public int getActiveVwapTabIndex() { return activeVwapTabIndex; }
+    public void setActiveVwapTabIndex(int activeVwapTabIndex) { this.activeVwapTabIndex = activeVwapTabIndex; }
+    public String getActiveVwapAccordionIndex() { return activeVwapAccordionIndex; }
+    public void setActiveVwapAccordionIndex(String activeVwapAccordionIndex) { this.activeVwapAccordionIndex = activeVwapAccordionIndex; }
+
+    public String getVwapCalibrationTabTitle() {
+        return (this.currentVwapId != null && this.currentVwapId > 0)
+                ? ("2. Calibración " + this.currentVwapId + " (" + (this.selectedVwapPair != null ? this.selectedVwapPair : "") + ")")
+                : ("2. Calibración (" + (this.selectedVwapPair != null ? this.selectedVwapPair : "") + ")");
+    }
+
+    public void onVwapAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) {
+        loadVwapActiveCycles();
+    }
+
+    public void onSelectUserVwap(UserRatioDto dto) {
+        if (dto == null) return;
+        applyVwapDtoToForm(dto);
+        this.activeVwapAccordionIndex = "1";
+        analyzeVwapPair();
+        loadVwapActiveCycles();
+    }
+
+    public void borrarCurrentVwap() {
+        if (this.selectedUserVwap != null) {
+            deleteUserVwap(this.selectedUserVwap);
+            this.selectedUserVwap = null;
+            this.currentVwapId = null;
+            this.vwapExistsInDb = false;
+        }
+    }
+
+    public void cerrarPosicionVwapPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        closeVwapManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedVwapPair);
     }
 
 }

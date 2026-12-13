@@ -1,3 +1,4 @@
+import pytz
 from fastapi.responses import StreamingResponse
 import io
 import os
@@ -14114,6 +14115,27 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
+                elif s in ("VWAP", "VWAPPULSE"):
+                    where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
+                    params = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "ef": int(best.get("emaFast", 9)), "es": int(best.get("emaSlow", 21)),
+                        "ap": int(best.get("adxPeriod", 14)), "ma": float(best.get("minAdx", 20.0)),
+                        "rr": float(best.get("minRr", 2.0)), "mca": int(best.get("maxCrossAge", 12)),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0,
+                        "idc": int(idCuenta), "sym": symbol
+                    }
+                    if recordId:
+                        params["rid"] = int(recordId)
+                    db.execute(text(f"""
+                        UPDATE userVWAP
+                        SET Temporalidad = :tf, periodo = :per, emaFast = :ef, emaSlow = :es,
+                            adxPeriod = :ap, minAdx = :ma, minRr = :rr, maxCrossAge = :mca,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE {where_sql}
+                    """), params)
+                    saved_to_db = True
                 db.commit()
             except Exception as eSave:
                 db.rollback()
@@ -14198,6 +14220,10 @@ def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_
                 INSERT INTO userICHIMOKU (idUsuario, idCuenta, symbol, Temporalidad, periodo, tenkanPeriod, kijunPeriod, senkouPeriod, displacement, minRr, usarFiltroHtf, usarFiltroBb, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
                 VALUES (:uid, :idc, :sym, '15min', 60, 9, 26, 52, 26, 1.5, 1, 0, 0, 0, 'Continua', 'Tolerante', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
             """),
+            "VWAP": ("userVWAP", """
+                INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 9, 21, 14, 20.0, 2.0, 12, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
         }
         if s not in table_map:
             raise HTTPException(status_code=400, detail=f"Estrategia no soportada: {s}")
@@ -14220,9 +14246,376 @@ def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ==============================================================================
+# ESTRATEGIA VWAP (EMA 9/21 + VWAP de Sesión + ADX Momentum)
+# ==============================================================================
+
+@router.get("/user-vwap/buscar")
+def buscarUserVwap(idUsuario: int, symbol: str, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    try:
+        sql = """
+            SELECT id, idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                   emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge,
+                   operar, accionCierre, tipoCierre, usarBreakEven, usarTSL,
+                   multiplicadorRiesgo, origen, estadoRecomendacion, fechaRecomendacion
+            FROM userVWAP
+            WHERE idUsuario = :u AND symbol = :s AND (borrado = 0 OR borrado IS NULL)
+        """
+        params: Dict[str, Any] = {"u": idUsuario, "s": symbol}
+        if idCuenta is not None:
+            sql += " AND idCuenta = :idc"
+            params["idc"] = idCuenta
+        sql += " ORDER BY id DESC LIMIT 1"
+        row = db.execute(text(sql), params).mappings().first()
+        if not row:
+            return {"found": False}
+        d = dict(row)
+        d["found"] = True
+        d["operar"] = bool(d.get("operar"))
+        d["usarBreakEven"] = bool(d.get("usarBreakEven"))
+        d["usarTSL"] = bool(d.get("usarTSL"))
+        if d.get("fechaRecomendacion"):
+            d["fechaRecomendacion"] = str(d["fechaRecomendacion"])
+        return d
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/user-vwap/{idUsuario}")
+def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    try:
+        sql = """
+            SELECT id, idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                   emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge,
+                   operar, accionCierre, tipoCierre, usarBreakEven, usarTSL,
+                   multiplicadorRiesgo, origen, estadoRecomendacion, fechaRecomendacion, createdAt
+            FROM userVWAP
+            WHERE idUsuario = :u AND (borrado = 0 OR borrado IS NULL)
+        """
+        params: Dict[str, Any] = {"u": idUsuario}
+        if idCuenta is not None:
+            sql += " AND idCuenta = :idc"
+            params["idc"] = idCuenta
+        sql += " ORDER BY symbol ASC"
+        rows = db.execute(text(sql), params).mappings().all()
+
+        # Métricas semanales (Dom-Sáb)
+        weekly_map: Dict[str, Dict[str, Any]] = {}
+        if idCuenta is not None:
+            now_dt = datetime.now()
+            days_since_sun = (now_dt.weekday() + 1) % 7
+            week_start = (now_dt - timedelta(days=days_since_sun)).replace(hour=0, minute=0, second=0, microsecond=0)
+            w_rows = db.execute(text("""
+                SELECT symbol,
+                       SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS openCnt,
+                       SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) AS closedCnt,
+                       SUM(CASE WHEN status = 'CLOSED' AND pnl > 0 THEN 1 ELSE 0 END) AS winCnt,
+                       SUM(CASE WHEN status = 'CLOSED' THEN COALESCE(pnl, 0) ELSE 0 END) AS closedPnl,
+                       SUM(COALESCE(margin_used, 0)) AS totalMrg
+                FROM trades
+                WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%' AND openTime >= :ws
+                GROUP BY symbol
+            """), {"idc": idCuenta, "ws": week_start}).mappings().all()
+            for wr in w_rows:
+                weekly_map[str(wr["symbol"]).upper()] = dict(wr)
+
+        out = []
+        for r in rows:
+            sym = str(r["symbol"])
+            wm = weekly_map.get(sym.upper()) or {}
+            open_cnt = int(wm.get("openCnt") or 0)
+            closed_cnt = int(wm.get("closedCnt") or 0)
+            win_cnt = int(wm.get("winCnt") or 0)
+            net_pnl = round(float(wm.get("closedPnl") or 0.0), 2)
+            tot_mrg = round(float(wm.get("totalMrg") or 0.0), 2)
+            pnl_pct = round((net_pnl / tot_mrg) * 100.0, 2) if tot_mrg > 0 else 0.0
+            win_rate = round((win_cnt / closed_cnt) * 100.0, 1) if closed_cnt > 0 else 0.0
+            out.append({
+                "id": int(r["id"]),
+                "idUsuario": int(r["idUsuario"]),
+                "idCuenta": int(r["idCuenta"]),
+                "symbol": sym,
+                "temporalidad": str(r["Temporalidad"] or "15min"),
+                "periodo": int(r["periodo"] or 60),
+                "emaFast": int(r["emaFast"] or 9),
+                "emaSlow": int(r["emaSlow"] or 21),
+                "adxPeriod": int(r["adxPeriod"] or 14),
+                "minAdx": float(r["minAdx"] or 20.0),
+                "minRr": float(r["minRr"] or 2.0),
+                "maxCrossAge": int(r["maxCrossAge"] or 12),
+                "operar": bool(r["operar"]),
+                "accionCierre": str(r["accionCierre"] or "Continua"),
+                "tipoCierre": str(r["tipoCierre"] or "Estructural"),
+                "usarBreakEven": bool(r["usarBreakEven"]),
+                "usarTSL": bool(r["usarTSL"]),
+                "multiplicadorRiesgo": float(r["multiplicadorRiesgo"] or 1.0),
+                "origen": str(r["origen"] or "MANUAL"),
+                "estadoRecomendacion": str(r["estadoRecomendacion"] or "MANUAL"),
+                "fechaRecomendacion": str(r["fechaRecomendacion"]) if r.get("fechaRecomendacion") else "",
+                "openTrades": open_cnt,
+                "closedTrades": closed_cnt,
+                "winningTrades": win_cnt,
+                "winRate": win_rate,
+                "netProfit": net_pnl,
+                "totalWeekMargin": tot_mrg,
+                "pnlPct": pnl_pct,
+                "compatible": True,
+                "incompatibleReason": "",
+            })
+        return out
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/user-vwap/guardar")
+def guardarUserVwap(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    try:
+        idUsuario = int(payload.get("idUsuario") or 1)
+        idCuenta = int(payload.get("idCuenta") or 0)
+        symbol = str(payload.get("symbol") or "").strip()
+        if not idCuenta or not symbol:
+            raise HTTPException(status_code=400, detail="idCuenta y symbol son obligatorios.")
+        p = {
+            "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+            "tf": str(payload.get("temporalidad") or payload.get("Temporalidad") or "15min"),
+            "per": int(payload.get("periodo") or 60),
+            "ef": int(payload.get("emaFast") or 9),
+            "es": int(payload.get("emaSlow") or 21),
+            "ap": int(payload.get("adxPeriod") or 14),
+            "ma": float(payload.get("minAdx") if payload.get("minAdx") is not None else 20.0),
+            "rr": float(payload.get("minRr") if payload.get("minRr") is not None else 2.0),
+            "mca": int(payload.get("maxCrossAge") or 12),
+            "op": 1 if payload.get("operar") else 0,
+            "ac": str(payload.get("accionCierre") or "Continua"),
+            "tc": str(payload.get("tipoCierre") or "Estructural"),
+            "be": 1 if payload.get("usarBreakEven", True) else 0,
+            "tsl": 1 if payload.get("usarTSL", False) else 0,
+            "mr": float(payload.get("multiplicadorRiesgo") or 1.0),
+        }
+        ex = db.execute(text("SELECT id FROM userVWAP WHERE idCuenta = :idc AND symbol = :sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+        if ex:
+            p["id"] = int(ex[0])
+            db.execute(text("""
+                UPDATE userVWAP
+                SET Temporalidad=:tf, periodo=:per, emaFast=:ef, emaSlow=:es, adxPeriod=:ap,
+                    minAdx=:ma, minRr=:rr, maxCrossAge=:mca, operar=:op, borrado=0,
+                    accionCierre=:ac, tipoCierre=:tc, usarBreakEven=:be, usarTSL=:tsl,
+                    multiplicadorRiesgo=:mr
+                WHERE id=:id
+            """), p)
+            rid = p["id"]
+        else:
+            res = db.execute(text("""
+                INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast, emaSlow,
+                    adxPeriod, minAdx, minRr, maxCrossAge, operar, borrado, accionCierre, tipoCierre,
+                    usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, :tf, :per, :ef, :es, :ap, :ma, :rr, :mca, :op, 0, :ac, :tc,
+                    :be, :tsl, :mr, 'MANUAL', 'MANUAL', NOW())
+            """), p)
+            rid = res.lastrowid
+        db.commit()
+        return {"status": "success", "id": rid}
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
 
+
+@router.post("/user-vwap/borrar")
+def borrarUserVwap(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if not rid:
+        raise HTTPException(status_code=400, detail="id obligatorio")
+    db.execute(text("UPDATE userVWAP SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-vwap/update-operar")
+def updateOperarUserVwap(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userVWAP SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    else:
+        db.execute(text("UPDATE userVWAP SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload.get("idCuenta") or 0), "sym": str(payload.get("symbol") or "")})
+    db.commit()
+    return {"status": "success", "operar": bool(op)}
+
+
+@router.get("/trades/active-summary-vwap/{idCuenta}")
+def getActiveSummaryVwap(idCuenta: int, db: Session = Depends(get_db)):
+    rows = db.execute(text("""
+        SELECT idTrade, symbol, setup, direction, size, entryPrice, stopLoss, takeProfit,
+               isBreakEven, margin_used, pnl, openTime, candleTime, status, ticketId
+        FROM trades
+        WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%' AND status = 'OPEN'
+        ORDER BY idTrade ASC
+    """), {"idc": idCuenta}).mappings().fetchall()
+    return _enrich_single_strategy_open_trades(db, idCuenta, rows)
+
+
+@router.post("/trades/close-vwap/{idCuenta}")
+def closeVwapManual(idCuenta: int, payload: Dict[str, Any], db: Session = Depends(get_db)):
+    from backend.services.trade_executor import execute_single_asset_close
+    symbol = str(payload.get("symbol") or "").strip()
+    idTrade = payload.get("idTrade")
+    sql = "SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%' AND status = 'OPEN'"
+    params: Dict[str, Any] = {"idc": idCuenta}
+    if idTrade:
+        sql += " AND idTrade = :idt"
+        params["idt"] = int(idTrade)
+    elif symbol:
+        sql += " AND (symbol = :sym OR setup = :sym)"
+        params["sym"] = symbol
+    rows = db.execute(text(sql), params).mappings().fetchall()
+    if not rows:
+        return {"status": "error", "message": "No se encontraron posiciones VWAP abiertas."}
+    closed = 0
+    errors = []
+    for tr in rows:
+        live = get_broker_live_price(tr["symbol"], idCuenta=idCuenta, db=db, direction=tr["direction"]) or float(tr["entryPrice"] or 0.0)
+        res = execute_single_asset_close(db, idCuenta, dict(tr), "VWAP", live, "Cierre Manual VWAP")
+        if res.get("success"):
+            closed += 1
+        else:
+            errors.append(res.get("error"))
+    if errors and closed == 0:
+        return {"status": "error", "message": "; ".join(str(e) for e in errors)}
+    return {"status": "success", "closed": closed}
+
+
+@router.get("/vwap/analysis/{symbol:path}")
+async def getVwapAnalysis(
+    symbol: str,
+    timeframe: str = "15min",
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    emaFast: Optional[int] = None,
+    emaSlow: Optional[int] = None,
+    adxPeriod: Optional[int] = None,
+    minAdx: Optional[float] = None,
+    minRr: Optional[float] = None,
+    maxCrossAge: Optional[int] = None,
+    usarBreakEven: Optional[bool] = None,
+    usarTSL: Optional[bool] = None,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory, calculateVwapAnalysis
+    from backend.core.market_hours import is_market_open_at as _is_mo_vw
+
+    tf_lower = (timeframe or "15min").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(10, int(days or 60)), limit=2500)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+
+    efVal = int(emaFast or 9)
+    esVal = int(emaSlow or 21)
+    apVal = int(adxPeriod or 14)
+    maVal = float(minAdx if minAdx is not None else 20.0)
+    rrVal = float(minRr if minRr is not None else 2.0)
+    mcaVal = int(maxCrossAge or 12)
+    beVal = bool(True if usarBreakEven is None else usarBreakEven)
+    tslVal = bool(False if usarTSL is None else usarTSL)
+
+    accountCap = 1000.0
+    if idCuenta:
+        cRow = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta = :idc"), {"idc": idCuenta}).fetchone()
+        if cRow and cRow[0] and float(cRow[0]) > 0:
+            accountCap = float(cRow[0])
+
+    calcResult = await asyncio.to_thread(
+        calculateVwapAnalysis,
+        df=df, symbol=symbol, timeframe=tf_lower,
+        emaFast=efVal, emaSlow=esVal, adxPeriod=apVal, minAdx=maVal,
+        minRr=rrVal, maxCrossAge=mcaVal, usarBreakEven=beVal, usarTSL=tslVal,
+        initialCapital=accountCap, riskPct=1.0,
+    )
+
+    liveLen = min(360, len(df))
+    df_live = df.tail(liveLen)
+    ind = calcResult.get("indicators", {})
+    efList = (ind.get("emaFast", []) or [])[-liveLen:]
+    esList = (ind.get("emaSlow", []) or [])[-liveLen:]
+    vwList = (ind.get("vwap", []) or [])[-liveLen:]
+    adxList = (ind.get("adx", []) or [])[-liveLen:]
+
+    localTz = pytz.timezone("America/Mexico_City")
+    historyList = []
+    for pos_i, (idx, row) in enumerate(df_live.iterrows()):
+        ts_str = idx.strftime("%Y-%m-%d %H:%M") if hasattr(idx, "strftime") else str(idx)
+        time_ms = None
+        if hasattr(idx, "timestamp"):
+            time_ms = int((localTz.localize(idx) if getattr(idx, "tzinfo", None) is None else idx).timestamp() * 1000)
+        historyList.append({
+            "datetime": ts_str,
+            "timeMs": time_ms,
+            "open": round(float(row["open"]), 5),
+            "high": round(float(row["high"]), 5),
+            "low": round(float(row["low"]), 5),
+            "close": round(float(row["close"]), 5),
+            "volume": float(row.get("volume", 0.0) or 0.0),
+            "marketOpen": bool(_is_mo_vw(symbol, ts_str)),
+            "emaFast": efList[pos_i] if pos_i < len(efList) else None,
+            "emaSlow": esList[pos_i] if pos_i < len(esList) else None,
+            "vwap": vwList[pos_i] if pos_i < len(vwList) else None,
+            "adx": adxList[pos_i] if pos_i < len(adxList) else None,
+        })
+
+    currentPx = float(df["close"].iloc[-1])
+    activeTrade = None
+    activeTradesList = []
+    realTradesList = []
+    if idCuenta:
+        openRows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, stopLoss, takeProfit, isBreakEven,
+                   margin_used, pnl, openTime, candleTime, status, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%'
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+              AND status = 'OPEN'
+            ORDER BY idTrade ASC
+        """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        activeTradesList = _enrich_single_strategy_open_trades(db, idCuenta, openRows, fallback_px=currentPx)
+        if activeTradesList:
+            activeTrade = activeTradesList[0]
+
+        rtRows = db.execute(text("""
+            SELECT idTrade, symbol, direction, size, entryPrice, exitPrice, stopLoss, takeProfit,
+                   pnl, openTime, closeTime, status, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%'
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+            ORDER BY idTrade DESC LIMIT 30
+        """), {"idc": idCuenta, "sym": symbol}).mappings().fetchall()
+        for rt in rtRows:
+            realTradesList.append({
+                "idTrade": int(rt["idTrade"]),
+                "direction": str(rt["direction"] or ""),
+                "size": float(rt["size"] or 0.0),
+                "entryPrice": float(rt["entryPrice"] or 0.0),
+                "exitPrice": float(rt["exitPrice"]) if rt["exitPrice"] is not None else None,
+                "stopLoss": float(rt["stopLoss"]) if rt["stopLoss"] is not None else None,
+                "takeProfit": float(rt["takeProfit"]) if rt["takeProfit"] is not None else None,
+                "pnl": float(rt["pnl"] or 0.0),
+                "openTime": rt["openTime"].strftime("%Y-%m-%d %H:%M") if rt.get("openTime") else "",
+                "closeTime": rt["closeTime"].strftime("%Y-%m-%d %H:%M") if rt.get("closeTime") else "",
+                "status": str(rt["status"] or ""),
+            })
+
+    return {
+        "status": "success",
+        "symbol": symbol,
+        "timeframe": tf_lower,
+        "history": historyList,
+        "signals": calcResult.get("signals", []),
+        "backtestTrades": calcResult.get("backtestTrades", []),
+        "backtestMetrics": calcResult.get("backtestMetrics", {}),
+        "currentState": calcResult.get("currentState", {}),
+        "activeTrade": activeTrade,
+        "activeTrades": activeTradesList,
+        "realTrades": realTradesList,
+    }
 

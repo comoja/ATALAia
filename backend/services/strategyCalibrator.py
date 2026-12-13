@@ -977,6 +977,92 @@ def calibrate_ichimoku(
     }
 
 
+def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory, calculateVwapAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=3500)
+    if df is None or df.empty or len(df) < 60:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for ef, es in ((7, 18), (9, 21), (12, 26)):
+        for min_adx in (18.0, 20.0, 25.0):
+            for min_rr in (1.5, 2.0, 2.5):
+                for use_be in (True, False):
+                    for use_tsl in (False, True):
+                        tested += 1
+                        res = calculateVwapAnalysis(
+                            df=df, symbol=symbol, timeframe=tf,
+                            emaFast=ef, emaSlow=es, adxPeriod=14,
+                            minAdx=min_adx, minRr=min_rr, maxCrossAge=12,
+                            usarBreakEven=use_be, usarTSL=use_tsl,
+                            initialCapital=capital, riskPct=1.0,
+                        )
+                        m = res.get("backtestMetrics") or {}
+                        trades = int(m.get("totalTrades") or 0)
+                        if trades < 3:
+                            continue
+                        pnl = float(m.get("netProfit") or 0.0)
+                        pf = float(m.get("profitFactor") or 0.0)
+                        if best_item is None or _is_better_candidate(
+                            pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                        ):
+                            best_item = {
+                                "pnl": pnl,
+                                "trades": trades,
+                                "pf": pf,
+                                "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                                "cfg": {
+                                    "temporalidad": tf,
+                                    "periodo": days,
+                                    "emaFast": ef,
+                                    "emaSlow": es,
+                                    "adxPeriod": 14,
+                                    "minAdx": min_adx,
+                                    "minRr": min_rr,
+                                    "maxCrossAge": 12,
+                                    "usarBreakEven": use_be,
+                                    "usarTSL": use_tsl,
+                                },
+                            }
+    return tested, best_item
+
+
+def calibrate_vwap(
+    symbol: str,
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    timeframes = ["5min", "15min", "30min", "1h", "4h"]
+    tasks = [(symbol, tf, days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_vwap_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+
+    if not best_cfg:
+        return {
+            "status": "ERROR",
+            "strategy": "VWAP",
+            "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar VWAP en {symbol}.",
+            "testedCount": tested,
+            "elapsedSec": round(time.time() - t0, 2),
+        }
+
+    return {
+        "status": "success",
+        "strategy": "VWAP",
+        "symbol": symbol,
+        "bestParams": best_cfg,
+        "metrics": best_metrics,
+        "testedCount": tested,
+        "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
 def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
     s = (strategy or "").strip().upper().replace(" ", "").replace("_", "")
     if s in ("RATIO", "RATIOS"):
@@ -993,6 +1079,8 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
         return calibrate_qtrend(**kwargs)
     if s in ("ICHIMOKU", "ICHI"):
         return calibrate_ichimoku(**kwargs)
+    if s in ("VWAP", "VWAPPULSE"):
+        return calibrate_vwap(**kwargs)
     return {"status": "ERROR", "message": f"Estrategia no soportada: {strategy}"}
 
 
@@ -1011,6 +1099,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
         "SILVERBULLET": "SILVERBULLET", "SB": "SILVERBULLET",
         "QTREND": "QTREND", "QT": "QTREND",
         "ICHIMOKU": "ICHIMOKU", "ICHI": "ICHIMOKU",
+        "VWAP": "VWAP", "VWAPPULSE": "VWAP",
     }
     strat = alias_map.get(s_raw, s_raw)
     t0 = time.time()
@@ -1082,6 +1171,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
             "SILVERBULLET": ("userSILVERBULLET", "SilverBullet", "%SILVER%"),
             "QTREND": ("userQTREND", "QTrend", "%QTREND%"),
             "ICHIMOKU": ("userICHIMOKU", "Ichimoku", "%ICHIMOKU%"),
+            "VWAP": ("userVWAP", "VWAP", "%VWAP%"),
         }.get(strat)
         if not tbl_info:
             return {"strategy": strat, "calibrated": 0, "updated": 0, "skippedOpen": 0}
@@ -1208,6 +1298,20 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "bb": 1 if best.get("usarFiltroBb") else 0, "be": 1 if best.get("usarBreakEven") else 0,
                         "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
                     })
+                elif strat == "VWAP":
+                    db.execute(text("""
+                        UPDATE userVWAP SET Temporalidad = :tf, periodo = :per, emaFast = :ef,
+                            emaSlow = :es, adxPeriod = :ap, minAdx = :ma, minRr = :rr,
+                            maxCrossAge = :mca, usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "ef": int(best["emaFast"]), "es": int(best["emaSlow"]),
+                        "ap": int(best.get("adxPeriod", 14)), "ma": float(best["minAdx"]),
+                        "rr": float(best["minRr"]), "mca": int(best.get("maxCrossAge", 12)),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
+                    })
                 updated_rows += 1
         db.commit()
 
@@ -1215,9 +1319,9 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
 
     # Fase de descubrimiento sabatino: evaluar emisoras faltantes del universo FOREX.com
     # y agregar automáticamente las ganadoras (con operar=1 y estadoRecomendacion='NUEVA')
-    # únicamente en las cuentas piloto configuradas (#2 JCLNMRLS y #10005 AAA test).
+    # únicamente en las cuentas piloto configuradas (#2 JCLNMRLS y #12 AAA test).
     discovered_added = 0
-    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU"):
+    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP"):
         try:
             disc_res = discover_and_add_winning_symbols_for_accounts(
                 strategy_key=strat,
@@ -1238,7 +1342,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     }
 
 
-AUTO_DISCOVER_ACCOUNT_IDS: List[int] = [2, 10005]  # #2 JCLNMRLS y #10005 AAA test
+AUTO_DISCOVER_ACCOUNT_IDS: List[int] = [2, 12]  # #2 JCLNMRLS y #12 AAA test
 DISCOVER_MIN_TRADES: int = 10
 DISCOVER_MIN_WINRATE: float = 50.0
 DISCOVER_MIN_PNL: float = 500.0
@@ -1265,6 +1369,7 @@ def discover_and_add_winning_symbols_for_accounts(
         "SILVERBULLET": "SILVERBULLET", "SB": "SILVERBULLET",
         "QTREND": "QTREND", "QT": "QTREND",
         "ICHIMOKU": "ICHIMOKU", "ICHI": "ICHIMOKU",
+        "VWAP": "VWAP", "VWAPPULSE": "VWAP",
     }
     strat = alias_map.get(strat, strat)
     tbl_map = {
@@ -1274,6 +1379,7 @@ def discover_and_add_winning_symbols_for_accounts(
         "SILVERBULLET": "userSILVERBULLET",
         "QTREND": "userQTREND",
         "ICHIMOKU": "userICHIMOKU",
+        "VWAP": "userVWAP",
     }
     tbl = tbl_map.get(strat)
     if not tbl:
@@ -1527,6 +1633,35 @@ def discover_and_add_winning_symbols_for_accounts(
                                 usarBreakEven, usarTSL, multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
                                 origen, estadoRecomendacion, fechaRecomendacion)
                             VALUES (:uid, :cid, :sym, :tf, :per, :tp, :kp, :sp, 26, :rr, :htf, :bb, :be, :tsl,
+                                1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "VWAP":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "ef": int(best["emaFast"]), "es": int(best["emaSlow"]),
+                        "ap": int(best.get("adxPeriod", 14)), "ma": float(best["minAdx"]),
+                        "rr": float(best["minRr"]), "mca": int(best.get("maxCrossAge", 12)),
+                        "be": 1 if best.get("usarBreakEven") else 0,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db.execute(text("""
+                            UPDATE userVWAP SET Temporalidad=:tf, periodo=:per, emaFast=:ef, emaSlow=:es,
+                                adxPeriod=:ap, minAdx=:ma, minRr=:rr, maxCrossAge=:mca, usarBreakEven=:be,
+                                usarTSL=:tsl, operar=:op, borrado=0, origen='OPTIMIZADOR',
+                                estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db.execute(text("""
+                            INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast,
+                                emaSlow, adxPeriod, minAdx, minRr, maxCrossAge, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :ef, :es, :ap, :ma, :rr, :mca, :be, :tsl,
                                 1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
                         """), p)
 
