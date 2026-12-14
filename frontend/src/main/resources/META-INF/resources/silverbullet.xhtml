@@ -149,7 +149,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSilverBullet}"
                                     rowKey="#{usb.id}" emptyMessage="No hay emisoras registradas en SILVER BULLET"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not usb.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{usb.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSilverBulletRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserSilverBulletSelected();" />
@@ -173,16 +173,15 @@
                                             #{usb.formattedPlaPct}
                                         </span>
                                     </p:column>
+                                    <p:column headerText="$" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{usb.formattedPlaUsd}"
+                                            style="#{usb.plaUsdStyle}"
+                                            title="#{usb.plaBadgeTooltip}" />
+                                    </p:column>
                                     <p:column headerText="Ventana" style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
                                             style="font-size: 0.80rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(71, 85, 105, 0.12); color: #334155; border: 1px solid #cbd5e1; display: inline-block; line-height: 1.1;">
                                             #{usb.ventanaShort}
-                                        </span>
-                                    </p:column>
-                                    <p:column headerText="R:R" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.80rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(79, 70, 229, 0.10); color: #4338ca; border: 1px solid #c7d2fe; display: inline-block; line-height: 1.1;">
-                                            #{usb.minRr}:1
                                         </span>
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
@@ -597,77 +596,49 @@
                         style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
-                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;">
-                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #334155;">Tasa de Acierto (Win Rate)</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #1e293b;">#{dashboardBean.silverBulletBtMetrics.formattedWinRate}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.silverBulletBtMetrics.winningTrades} W / #{dashboardBean.silverBulletBtMetrics.losingTrades} L</span>
-                        </div>
-                        <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #166534;">Profit Factor</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #16a34a;">#{dashboardBean.silverBulletBtMetrics.formattedProfitFactor}</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Esperanza Matemática</span>
-                        </div>
-                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #334155;">PnL Neto Estimado</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #{dashboardBean.silverBulletBtMetrics.netProfit >= 0 ? '#16a34a' : '#dc2626'};">
-                                $#{dashboardBean.silverBulletBtMetrics.formattedNetProfit} USD
+                    <div style="background: #ffffff; border-radius: 8px; border: 1px solid #cbd5e1; padding: 8px 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 10px;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); border-radius: 8px; padding: 8px 12px; border-bottom: 2px solid #94a3b8;">
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span style="font-weight: 900; font-size: 1.18rem; color: #1e293b;">Estrategia SILVER BULLET</span>
+                                <span style="color: #1e293b; background: #ffffff; border: 1.5px solid #94a3b8; padding: 3px 10px; border-radius: 6px; font-weight: 900; font-size: 1.10rem;">#{dashboardBean.selectedSilverBulletPair}</span>
+                                <span style="background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; padding: 3px 9px; border-radius: 6px; font-size: 0.96rem; font-weight: 700;">#{dashboardBean.silverBulletTimeframe} (#{dashboardBean.silverBulletDaysBack}d)</span>
                             </div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.silverBulletBtMetrics.totalTrades} Operaciones</span>
-                        </div>
-                        <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #991b1b;">Max Drawdown</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #dc2626;">-#{dashboardBean.silverBulletBtMetrics.formattedMaxDrawdown}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Control de Pérdida</span>
-                        </div>
-                    </div>
-
-                    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                            <span style="font-weight: 800; font-size: 1.12rem; color: #334155; display: inline-flex; align-items: center; gap: 6px;">
-                                <img src="#{request.contextPath}/resources/images/silverbullet.png" alt="SB" style="width: 20px; height: 20px; object-fit: contain;" />
-                                Optimizador ICT SILVER BULLET
+                            <span style="background: #ffffff; color: #1e293b; border: 1px solid #94a3b8; padding: 3px 9px; border-radius: 8px; font-weight: 800; font-size: 0.96rem;">
+                                <i class="pi pi-wallet" style="margin-right: 4px;"></i>Capital Cuenta (#{dashboardBean.selectedAccountName}): $#{dashboardBean.silverBulletBtMetrics.formattedInitialCapital} USD
                             </span>
-                            <p:commandButton value="⚡ Re-analizar Universo" icon="pi pi-refresh"
-                                actionListener="#{dashboardBean.optimizarTodosSilverBullet}" process="@this"
-                                update=":aetherForm:silverBulletTabView:sbOptTable :aetherForm:growl"
-                                style="font-size: 0.82rem; padding: 4px 10px; background: #334155; border-color: #1e293b; color: #fff; font-weight: 700;" />
                         </div>
-
-                        <p:dataTable id="sbOptTable" value="#{dashboardBean.silverBulletOptimizerList}" var="sbo"
-                            styleClass="aether-table-compact" scrollable="true" scrollHeight="250px"
-                            emptyMessage="Pulsa '⚡ Re-analizar Universo' para evaluar todas las emisoras en SILVER BULLET.">
-                            <p:column headerText="Emisora" style="width: 14%;">
-                                <span style="font-weight: 800; color: #0f172a;">#{sbo.symbol}</span>
-                            </p:column>
-                            <p:column headerText="Recomendación" style="width: 18%; text-align: center;">
-                                <span style="font-weight: 800; font-size: 0.82rem; padding: 3px 8px; border-radius: 6px; #{sbo.recomendada ? 'background: #dcfce7; color: #166534; border: 1px solid #86efac;' : ('NEUTRAL' eq sbo.recommendation ? 'background: #fef9c3; color: #854d0e; border: 1px solid #fde047;' : 'background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;')}">
-                                    #{sbo.recommendation} #{sbo.recomendada ? '⭐' : ''}
-                                </span>
-                            </p:column>
-                            <p:column headerText="Ventana" style="width: 14%; text-align: center;">
-                                <span style="font-weight: 700; color: #334155;">#{sbo.ventana}</span>
-                            </p:column>
-                            <p:column headerText="ADX / R:R" style="width: 12%; text-align: center;">
-                                <span style="font-weight: 700; color: #4338ca;">≥#{sbo.minAdx} / #{sbo.minRr}:1</span>
-                            </p:column>
-                            <p:column headerText="Win Rate" style="width: 10%; text-align: center;">
-                                <span style="font-weight: 800; color: #{sbo.winRate >= 50 ? '#16a34a' : '#334155'};">#{sbo.winRate}%</span>
-                            </p:column>
-                            <p:column headerText="PF" style="width: 10%; text-align: center;">
-                                <span style="font-weight: 800; color: #{sbo.profitFactor >= 1.3 ? '#16a34a' : '#334155'};">#{sbo.profitFactor}</span>
-                            </p:column>
-                            <p:column headerText="PnL" style="width: 12%; text-align: right;">
-                                <span style="font-weight: 800; color: #{sbo.netProfit >= 0 ? '#16a34a' : '#dc2626'};">$#{sbo.netProfit}</span>
-                            </p:column>
-                            <p:column headerText="Acción" style="width: 10%; text-align: center;">
-                                <p:commandButton icon="pi pi-check" value="Aplicar"
-                                    actionListener="#{dashboardBean.aplicarRecomendacionSilverBullet(sbo)}" process="@this"
-                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion :aetherForm:growl"
-                                    oncomplete="renderSilverBulletChart();" styleClass="ui-button-success ui-button-sm"
-                                    style="font-size: 0.78rem; padding: 2px 8px;" />
-                            </p:column>
-                        </p:dataTable>
+                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
+                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.silverBulletBtMetrics.formattedOperatedDays} días</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.silverBulletDaysBack}d</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
+                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.silverBulletBtMetrics.formattedTotalTrades} Trades</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.silverBulletBtMetrics.winningTrades} W / #{dashboardBean.silverBulletBtMetrics.losingTrades} L</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.silverBulletBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.silverBulletBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.silverBulletBtMetrics.formattedTotalReturnPct}%</span>
+                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.silverBulletBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.silverBulletBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.silverBulletBtMetrics.formattedNetProfit} USD</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.silverBulletBtMetrics.formattedFinalCapital}</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.silverBulletBtMetrics.formattedInitialCapital}</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.silverBulletBtMetrics.formattedWinRate}%</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.silverBulletBtMetrics.formattedProfitFactor}</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
+                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.silverBulletBtMetrics.formattedCapitalDisminuido}</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.silverBulletBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.silverBulletBtMetrics.formattedMinCapital}</span>
+                            </div>
+                        </div>
                     </div>
 
                     <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
@@ -675,34 +646,42 @@
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados (#{dashboardBean.selectedSilverBulletPair})
                         </span>
                         <p:dataTable id="sbBtTradesTable" value="#{dashboardBean.silverBulletBtTradesList}" var="bt"
-                            scrollable="true" scrollHeight="220px" styleClass="aether-table-compact"
+                            scrollable="true" scrollHeight="380px" styleClass="aether-table-compact"
                             emptyMessage="Sin operaciones simuladas registradas en el periodo.">
-                            <p:column headerText="Dirección" style="width: 11%; text-align: center;">
-                                <span style="font-weight: 800; padding: 2px 8px; border-radius: 4px; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
+                            <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; padding: 2px 6px; border-radius: 4px; font-size: 0.78rem; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
                                     #{bt.direction}
                                 </span>
                             </p:column>
-                            <p:column headerText="Fecha Entrada" style="width: 19%; text-align: center;">
-                                <span style="font-weight: 700; color: #0f172a;">#{bt.entryDate}</span>
+                            <p:column headerText="Fecha Entrada" style="width: 13%; text-align: center;">
+                                <span style="font-weight: 700; color: #0f172a; font-size: 0.82rem;">#{bt.entryDate}</span>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Entrada" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Px Cierre" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Cierre" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.exitPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Pips" style="width: 12%; text-align: right;">
-                                <span style="font-weight: 800; color: #{bt.pipsA >= 0 ? '#16a34a' : '#dc2626'};">
-                                    #{bt.pipsA >= 0 ? '+' : ''}#{bt.pipsA}
-                                </span>
+                            <p:column headerText="Volumen" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0f172a;">#{bt.formattedUnitsA}</span>
+                                <div style="font-size: 0.72rem; color: #64748b;">Mrg: $#{bt.formattedAllocatedCapital}</div>
                             </p:column>
-                            <p:column headerText="PnL (USD)" style="width: 13%; text-align: right;">
+                            <p:column headerText="Cap. Disminuido ($)" style="width: 11%; text-align: right;">
+                                <span style="font-weight: 800; color: #b45309;">$#{bt.formattedAvailableCapital}</span>
+                            </p:column>
+                            <p:column headerText="Retorno %" style="width: 8%; text-align: right;">
+                                <span style="font-weight: 800; color: #{bt.returnPct >= 0 ? '#16a34a' : '#dc2626'};">#{bt.returnPct >= 0 ? '+' : ''}#{bt.formattedReturnPct}%</span>
+                            </p:column>
+                            <p:column headerText="PnL ($)" style="width: 10%; text-align: right;">
                                 <span style="font-weight: 900; color: #{bt.pnl >= 0 ? '#16a34a' : '#dc2626'};">
                                     #{bt.pnl >= 0 ? '+$' : '-$'}<h:outputText value="#{bt.pnl lt 0 ? -bt.pnl : bt.pnl}"><f:convertNumber pattern="#,##0.00" /></h:outputText>
                                 </span>
                             </p:column>
-                            <p:column headerText="Motivo" style="width: 17%; text-align: center;">
-                                <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            <p:column headerText="Cap. Acum. ($)" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0284c7;">$#{bt.formattedAccumCapital}</span>
+                            </p:column>
+                            <p:column headerText="Motivo" style="width: 10%; text-align: center;">
+                                <span style="font-weight: 700; font-size: 0.76rem; color: #64748b;">#{bt.exitReason}</span>
                             </p:column>
                         </p:dataTable>
                     </div>
@@ -1628,8 +1607,8 @@
         function closeSilverBulletSingleTrade(symbol, idTrade) {
             if (typeof rcCloseSilverBulletTrade === 'function') {
                 rcCloseSilverBulletTrade([
-                    { name: 'symbol', value: symbol || '' },
-                    { name: 'idTrade', value: idTrade ? String(idTrade) : '' }
+                    { name: 'closeSymbol', value: symbol || '' },
+                    { name: 'closeIdTrade', value: idTrade ? String(idTrade) : '' }
                 ]);
             }
         }

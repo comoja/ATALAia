@@ -170,7 +170,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserCart}"
                                     rowKey="#{uc.id}" emptyMessage="No hay pares RIDER registrados" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not uc.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{uc.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onCartRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserCartSelected();" />
                                     <p:column headerText="ID" styleClass="atalaia-col-id">
@@ -201,9 +201,10 @@
                                             #{uc.formattedPlaPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="TF" style="text-align: center; padding: 1px 1px !important;">
-                                        <h:outputText value="#{uc.temporalidad}"
-                                            style="font-size: 0.85rem; font-weight: 700;" />
+                                    <p:column headerText="$" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{uc.formattedPlaUsd}"
+                                            style="#{uc.plaUsdStyle}"
+                                            title="#{uc.plaBadgeTooltip}" />
                                     </p:column>
                                     <p:column headerText="CAR" style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"

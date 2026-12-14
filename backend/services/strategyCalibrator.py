@@ -520,8 +520,13 @@ def calibrate_sniper(
 # =============================================================================
 def _worker_breakout_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
     symbol, tf, days, capital = args
-    from backend.services.microBreakout import fetchBreakoutCandlesHistory, calculateBreakoutRangeAndSignals
+    from backend.services.microBreakout import (
+        fetchBreakoutCandlesHistory,
+        calculateBreakoutRangeAndSignals,
+        is_directional_tsl_asset,
+    )
     from backend.services.microBreakoutOptimizer import classifyBreakoutAsset
+    auto_tsl = is_directional_tsl_asset(symbol)
 
     df = fetchBreakoutCandlesHistory(symbol, timeframe=tf, days=days, limit=3000)
     if df is None or df.empty or len(df) < 50:
@@ -565,7 +570,7 @@ def _worker_breakout_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
                             df=df, symbol=symbol, sesion=ses, horaInicio=h_ini,
                             duracionRangoMin=dur, horaFin=h_fin, minRr=rr,
                             usarEma200=True, usarImpulseMacd=True, cuerpoVelaMin=0.60,
-                            modoEntrada=modo,
+                            modoEntrada=modo, usarTSL=auto_tsl,
                         )
                         m = res.get("metrics", {})
                         pnl = float(m.get("netProfit", 0.0) or 0.0)
@@ -580,38 +585,40 @@ def _worker_breakout_tf(args: Tuple) -> Tuple[int, Optional[Dict[str, Any]]]:
                                     "temporalidad": tf, "periodo": days, "sesion": ses,
                                     "horaInicio": h_ini, "duracionRangoMin": dur, "horaFin": h_fin,
                                     "minRr": rr, "usarEma200": True, "usarImpulseMacd": True,
-                                    "cuerpoVelaMin": 0.60, "modoEntrada": modo,
+                                    "cuerpoVelaMin": 0.60, "modoEntrada": modo, "usarTSL": auto_tsl,
                                 },
                             }
 
     top_cores.sort(key=lambda x: x[0], reverse=True)
+    tsl_opts = (True,) if auto_tsl else (False, True)
     for _, ses, h_ini, h_fin, dur, rr, modo in top_cores[:6]:
         for ema in (True, False):
             for imp in (True, False):
-                if ema and imp:
-                    continue
-                tested += 1
-                res = calculateBreakoutRangeAndSignals(
-                    df=df, symbol=symbol, sesion=ses, horaInicio=h_ini,
-                    duracionRangoMin=dur, horaFin=h_fin, minRr=rr,
-                    usarEma200=ema, usarImpulseMacd=imp, cuerpoVelaMin=0.60,
-                    modoEntrada=modo,
-                )
-                m = res.get("metrics", {})
-                pnl = float(m.get("netProfit", 0.0) or 0.0)
-                tr = int(m.get("totalTrades", 0) or 0)
-                pf = float(m.get("profitFactor", 0.0) or 0.0)
-                if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
-                    best_item = {
-                        "pnl": pnl, "trades": tr, "pf": pf,
-                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
-                        "cfg": {
-                            "temporalidad": tf, "periodo": days, "sesion": ses,
-                            "horaInicio": h_ini, "duracionRangoMin": dur, "horaFin": h_fin,
-                            "minRr": rr, "usarEma200": ema, "usarImpulseMacd": imp,
-                            "cuerpoVelaMin": 0.60, "modoEntrada": modo,
-                        },
-                    }
+                for tsl in tsl_opts:
+                    if ema and imp and tsl == auto_tsl:
+                        continue
+                    tested += 1
+                    res = calculateBreakoutRangeAndSignals(
+                        df=df, symbol=symbol, sesion=ses, horaInicio=h_ini,
+                        duracionRangoMin=dur, horaFin=h_fin, minRr=rr,
+                        usarEma200=ema, usarImpulseMacd=imp, cuerpoVelaMin=0.60,
+                        modoEntrada=modo, usarTSL=tsl,
+                    )
+                    m = res.get("metrics", {})
+                    pnl = float(m.get("netProfit", 0.0) or 0.0)
+                    tr = int(m.get("totalTrades", 0) or 0)
+                    pf = float(m.get("profitFactor", 0.0) or 0.0)
+                    if best_item is None or _is_better_candidate(pnl, tr, pf, best_item["pnl"], best_item["trades"], best_item["pf"]):
+                        best_item = {
+                            "pnl": pnl, "trades": tr, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days, "sesion": ses,
+                                "horaInicio": h_ini, "duracionRangoMin": dur, "horaFin": h_fin,
+                                "minRr": rr, "usarEma200": ema, "usarImpulseMacd": imp,
+                                "cuerpoVelaMin": 0.60, "modoEntrada": modo, "usarTSL": tsl,
+                            },
+                        }
     return tested, best_item
 
 
@@ -1398,7 +1405,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                     db.execute(text("""
                         UPDATE userBREAKOUT SET Temporalidad = :tf, periodo = :per, sesion = :ses, horaInicio = :hi,
                             duracionRangoMin = :dur, horaFin = :hf, minRr = :rr, usarEma200 = :ema,
-                            usarImpulseMacd = :imp, modoEntrada = :me, fechaRecomendacion = NOW()
+                            usarImpulseMacd = :imp, modoEntrada = :me, usarTSL = :tsl, fechaRecomendacion = NOW()
                         WHERE id = :rid
                     """), {
                         "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
@@ -1406,6 +1413,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "hf": best["horaFin"], "rr": float(best["minRr"]),
                         "ema": 1 if best.get("usarEma200") else 0, "imp": 1 if best.get("usarImpulseMacd") else 0,
                         "me": str(best.get("modoEntrada") or "OB_RETEST").upper(),
+                        "tsl": 1 if best.get("usarTSL") else 0,
                         "rid": r["id"],
                     })
                 elif strat == "SILVERBULLET":
@@ -1640,8 +1648,13 @@ def discover_and_add_winning_symbols_for_accounts(
         sym_added_any = False
         db_w = SessionLocal()
         try:
+            from backend.api.routes import check_account_capital_for_symbol
             for cid in acc_ids:
                 if sym.upper() in active_by_acc[cid]:
+                    continue
+                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db_w, cid, sym)
+                if not can_aff:
+                    logger.info(f"⛔ [SaturdayDiscover] {strat} omitió {sym} en Cuenta #{cid}: {cap_rsn}")
                     continue
                 uid = owner_map.get(cid, 1)
                 del_id = deleted_by_acc.get(cid, {}).get(sym.upper())

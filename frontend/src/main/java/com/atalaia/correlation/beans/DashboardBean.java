@@ -347,6 +347,25 @@ public class DashboardBean implements Serializable {
         private Integer marginCappedCycles = 0;
         private Integer totalStoppedEntries = 0;
         private Double totalCommission = 0.0;
+        private Double capitalDisminuido = 0.0;
+        private Double minCapital = 0.0;
+        private Integer operatedDays = 0;
+
+        public Double getCapitalDisminuido() { return capitalDisminuido != null ? capitalDisminuido : 0.0; }
+        public void setCapitalDisminuido(Double capitalDisminuido) { this.capitalDisminuido = capitalDisminuido; }
+        public Double getMinCapital() { return minCapital != null ? minCapital : 0.0; }
+        public void setMinCapital(Double minCapital) { this.minCapital = minCapital; }
+        public Integer getOperatedDays() { return operatedDays != null ? operatedDays : 0; }
+        public void setOperatedDays(Integer operatedDays) { this.operatedDays = operatedDays; }
+        public String getFormattedCapitalDisminuido() {
+            return String.format(java.util.Locale.US, "%,.2f", capitalDisminuido != null ? capitalDisminuido : 0.0);
+        }
+        public String getFormattedMinCapital() {
+            return String.format(java.util.Locale.US, "%,.2f", minCapital != null ? minCapital : 0.0);
+        }
+        public String getFormattedOperatedDays() {
+            return String.format(java.util.Locale.US, "%,d", operatedDays != null ? operatedDays : 0);
+        }
 
         public Double getAvgReturnPerCycle() { return avgReturnPerCycle != null ? avgReturnPerCycle : 0.0; }
         public void setAvgReturnPerCycle(Double avgReturnPerCycle) { this.avgReturnPerCycle = avgReturnPerCycle; }
@@ -2899,14 +2918,38 @@ public class DashboardBean implements Serializable {
             }
 
             this.initialSourceItems = new ArrayList<>(sourceList);
+            this.initialTargetItems = new ArrayList<>(targetList);
+            this.transferredToTarget = new ArrayList<>();
             this.pickListEstrategia = new DualListModel<>(sourceList, targetList);
             log.info("PickList cargado: Origen ({})={}, Destino ({})={}",
                     this.selectedCuentaOrigenId, sourceList.size(), this.selectedAccountId, targetList.size());
         } catch (Exception e) {
             log.error("Error al construir picklist para estrategia: {}", e.getMessage(), e);
             this.initialSourceItems = new ArrayList<>();
+            this.initialTargetItems = new ArrayList<>();
+            this.transferredToTarget = new ArrayList<>();
             this.pickListEstrategia = new DualListModel<>(new ArrayList<>(), new ArrayList<>());
         }
+    }
+
+    private List<String> initialTargetItems = new ArrayList<>();
+    private List<String> transferredToTarget = new ArrayList<>();
+
+    public void onPickListTransfer(org.primefaces.event.TransferEvent event) {
+        if (event == null || event.getItems() == null) return;
+        for (Object obj : event.getItems()) {
+            if (obj == null) continue;
+            String val = String.valueOf(obj);
+            if (event.isAdd()) {
+                if (!this.transferredToTarget.contains(val)) {
+                    this.transferredToTarget.add(val);
+                }
+            } else if (event.isRemove()) {
+                this.transferredToTarget.remove(val);
+            }
+        }
+        log.info("PickList transfer ({}): items={}, acumuladosParaCopiar={}",
+                event.isAdd() ? "ADD" : "REMOVE", event.getItems(), this.transferredToTarget);
     }
 
     public void ejecutarCopiaParametrizaciones() {
@@ -2926,14 +2969,18 @@ public class DashboardBean implements Serializable {
                 return;
             }
 
-            // Determinar qué items fueron trasladados desde Origen hacia Destino
+            // Determinar ÚNICAMENTE los items trasladados explícitamente desde Origen hacia Destino.
+            // (Nunca usar initialSource - currentSource: si currentSource llegara vacío, copiaría toda la lista.)
             List<String> itemsACopiar = new ArrayList<>();
-            List<String> currentSource = (this.pickListEstrategia != null && this.pickListEstrategia.getSource() != null)
-                    ? this.pickListEstrategia.getSource() : new ArrayList<>();
-
-            for (String item : this.initialSourceItems) {
-                if (!currentSource.contains(item)) {
-                    itemsACopiar.add(item);
+            if (this.transferredToTarget != null && !this.transferredToTarget.isEmpty()) {
+                itemsACopiar.addAll(this.transferredToTarget);
+            } else {
+                List<String> currentTarget = (this.pickListEstrategia != null && this.pickListEstrategia.getTarget() != null)
+                        ? this.pickListEstrategia.getTarget() : new ArrayList<>();
+                for (String item : currentTarget) {
+                    if (!this.initialTargetItems.contains(item) && !itemsACopiar.contains(item)) {
+                        itemsACopiar.add(item);
+                    }
                 }
             }
 
@@ -3595,6 +3642,18 @@ public class DashboardBean implements Serializable {
         public Boolean getCompatible() { return compatible != null ? compatible : true; }
         public boolean isCompatible() { return compatible == null || compatible; }
         public void setCompatible(Boolean compatible) { this.compatible = compatible; }
+        private Boolean insufficientCapital = false;
+        private String insufficientCapitalReason = "";
+        public Boolean getInsufficientCapital() { return insufficientCapital != null ? insufficientCapital : false; }
+        public boolean isInsufficientCapital() { return Boolean.TRUE.equals(insufficientCapital); }
+        public void setInsufficientCapital(Boolean insufficientCapital) { this.insufficientCapital = insufficientCapital; }
+        public String getInsufficientCapitalReason() { return insufficientCapitalReason != null ? insufficientCapitalReason : ""; }
+        public void setInsufficientCapitalReason(String insufficientCapitalReason) { this.insufficientCapitalReason = insufficientCapitalReason; }
+        public String getSec1RowStyleClass() {
+            if (!Boolean.TRUE.equals(this.compatible)) return "atalaia-row-incompatible";
+            if (Boolean.TRUE.equals(this.insufficientCapital)) return "atalaia-row-insufficient-capital";
+            return "";
+        }
         public String getIncompatibleReason() { return incompatibleReason != null ? incompatibleReason : ""; }
         public void setIncompatibleReason(String incompatibleReason) { this.incompatibleReason = incompatibleReason; }
 
@@ -3606,6 +3665,23 @@ public class DashboardBean implements Serializable {
             if (!isHasWeeklyActivity() || pnlPct == null) return "0.0%";
             String sign = pnlPct > 0 ? "+" : "";
             return sign + String.format(java.util.Locale.US, "%.1f%%", pnlPct);
+        }
+
+        public String getFormattedPlaUsd() {
+            if (!isHasWeeklyActivity()) return "$0";
+            double np = getNetProfit();
+            if (Math.abs(np) < 0.005) return "$0";
+            String sign = np > 0 ? "+" : "-";
+            return sign + "$" + String.format(java.util.Locale.US, "%,.2f", Math.abs(np));
+        }
+
+        public String getPlaUsdStyle() {
+            String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; ";
+            if (!isHasWeeklyActivity()) return base + "color: #64748b;";
+            double np = getNetProfit();
+            if (np > 0.005) return base + "color: #059669;";
+            if (np < -0.005) return base + "color: #dc2626;";
+            return base + "color: #475569;";
         }
 
         public boolean isPlaAlert() {
@@ -6237,6 +6313,8 @@ public class DashboardBean implements Serializable {
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
                         if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
                         if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
                         if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
@@ -8916,6 +8994,8 @@ public class DashboardBean implements Serializable {
                         if (item.has("pnlPct") && !item.get("pnlPct").isNull()) dto.setPnlPct(item.get("pnlPct").asDouble());
                         if (item.has("totalWeekMargin") && !item.get("totalWeekMargin").isNull()) dto.setTotalWeekMargin(item.get("totalWeekMargin").asDouble());
                         if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
                         if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
@@ -10020,6 +10100,8 @@ public class DashboardBean implements Serializable {
                         dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
                         dto.setCompatible(item.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
@@ -11990,6 +12072,8 @@ public class DashboardBean implements Serializable {
                         dto.setPnlPct(item.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(item.path("totalWeekMargin").asDouble(0.0));
                         dto.setCompatible(item.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
@@ -12274,8 +12358,11 @@ public class DashboardBean implements Serializable {
                             st.setEntryPriceA(tn.path("entryPrice").asDouble(0.0));
                             st.setExitPriceA(tn.path("exitPrice").asDouble(0.0));
                             st.setPipsA(tn.path("pnlPips").asDouble(0.0));
-                            st.setIsWin(tn.path("isWin").asBoolean(true));
+                            double bPnl = tn.path("pnl").asDouble(0.0);
+                            st.setPnl(bPnl);
+                            st.setIsWin(tn.path("isWin").asBoolean(bPnl >= 0.0));
                             st.setExitReason(tn.path("exitReason").asText(""));
+                            applyStandardBtTradeFields(st, tn);
                             tList.add(st);
                         }
                     }
@@ -12290,7 +12377,7 @@ public class DashboardBean implements Serializable {
                     m.setProfitFactor(mNode.path("profitFactor").asDouble(0.0));
                     m.setNetProfit(mNode.path("netProfit").asDouble(0.0));
                     m.setMaxDrawdown(mNode.path("maxDrawdownPct").asDouble(0.0));
-                    m.setFinalCapital(mNode.path("finalBalance").asDouble(1000.0));
+                    applyStandardBtCapitalMetrics(m, mNode, this.breakoutBtInitialCapital);
                     this.breakoutBtMetrics = m;
                 }
             }
@@ -12672,8 +12759,14 @@ public class DashboardBean implements Serializable {
     public void cerrarPosicionBreakoutPorParam() {
         java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
         String sym = params.get("closeSymbol");
+        if (sym == null || sym.trim().isEmpty()) sym = params.get("symbol");
         String idStr = params.get("closeIdTrade");
+        if (idStr == null || idStr.trim().isEmpty()) idStr = params.get("idTrade");
         Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        if ((sym == null || sym.trim().isEmpty()) && idTr == null) {
+            log.warn("Bloqueado cierre individual BREAKOUT sin symbol ni idTrade para evitar cierre masivo.");
+            return;
+        }
         dispatchStrategyManualClose("/api/v1/trades/close-breakout/", "BREAKOUT", sym, idTr, () -> {
             loadUserBreakoutList();
             loadBreakoutActiveCycles();
@@ -13002,6 +13095,8 @@ public class DashboardBean implements Serializable {
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -13174,6 +13269,7 @@ public class DashboardBean implements Serializable {
                             st.setPnl(tradePnl);
                             st.setIsWin(tradePnl >= 0.0);
                             st.setExitReason(tn.path("exitReason").asText(""));
+                            applyStandardBtTradeFields(st, tn);
                             tList.add(st);
                         }
                     }
@@ -13188,6 +13284,7 @@ public class DashboardBean implements Serializable {
                     bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
                     bm.setNetProfit(m.path("netProfit").asDouble(0.0));
                     bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    applyStandardBtCapitalMetrics(bm, m, null);
                     this.silverBulletBtMetrics = bm;
                 }
             }
@@ -13430,8 +13527,14 @@ public class DashboardBean implements Serializable {
     public void cerrarPosicionSilverBulletPorParam() {
         java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
         String sym = params.get("closeSymbol");
+        if (sym == null || sym.trim().isEmpty()) sym = params.get("symbol");
         String idStr = params.get("closeIdTrade");
+        if (idStr == null || idStr.trim().isEmpty()) idStr = params.get("idTrade");
         Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        if ((sym == null || sym.trim().isEmpty()) && idTr == null) {
+            log.warn("Bloqueado cierre individual SILVER BULLET sin symbol ni idTrade para evitar cierre masivo.");
+            return;
+        }
         dispatchStrategyManualClose("/api/v1/trades/close-silverbullet/", "SILVER BULLET", sym, idTr, () -> {
             loadUserSilverBulletList();
             loadSilverBulletActiveCycles();
@@ -13701,6 +13804,8 @@ public class DashboardBean implements Serializable {
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -13852,6 +13957,7 @@ public class DashboardBean implements Serializable {
                             st.setPnl(tradePnl);
                             st.setIsWin(tradePnl >= 0.0);
                             st.setExitReason(tn.path("exitReason").asText(""));
+                            applyStandardBtTradeFields(st, tn);
                             tList.add(st);
                         }
                     }
@@ -13866,6 +13972,7 @@ public class DashboardBean implements Serializable {
                     bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
                     bm.setNetProfit(m.path("netProfit").asDouble(0.0));
                     bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    applyStandardBtCapitalMetrics(bm, m, null);
                     this.qtrendBtMetrics = bm;
                 }
             }
@@ -14398,6 +14505,8 @@ public class DashboardBean implements Serializable {
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -14549,6 +14658,7 @@ public class DashboardBean implements Serializable {
                             st.setPnl(tradePnl);
                             st.setIsWin(tradePnl >= 0.0);
                             st.setExitReason(tn.path("exitReason").asText(""));
+                            applyStandardBtTradeFields(st, tn);
                             tList.add(st);
                         }
                     }
@@ -14563,6 +14673,7 @@ public class DashboardBean implements Serializable {
                     bm.setProfitFactor(m.path("profitFactor").asDouble(0.0));
                     bm.setNetProfit(m.path("netProfit").asDouble(0.0));
                     bm.setMaxDrawdown(m.path("maxDrawdownPct").asDouble(0.0));
+                    applyStandardBtCapitalMetrics(bm, m, null);
                     this.ichimokuBtMetrics = bm;
                 }
             }
@@ -14778,8 +14889,14 @@ public class DashboardBean implements Serializable {
     public void cerrarPosicionIchimokuPorParam() {
         java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance().getExternalContext().getRequestParameterMap();
         String sym = params.get("closeSymbol");
+        if (sym == null || sym.trim().isEmpty()) sym = params.get("symbol");
         String idStr = params.get("closeIdTrade");
+        if (idStr == null || idStr.trim().isEmpty()) idStr = params.get("idTrade");
         Integer idTr = (idStr != null && !idStr.trim().isEmpty()) ? Integer.valueOf(idStr.trim()) : null;
+        if ((sym == null || sym.trim().isEmpty()) && idTr == null) {
+            log.warn("Bloqueado cierre individual ICHIMOKU sin symbol ni idTrade para evitar cierre masivo.");
+            return;
+        }
         dispatchStrategyManualClose("/api/v1/trades/close-ichimoku/", "ICHIMOKU", sym, idTr, () -> {
             loadUserIchimokuList();
             loadIchimokuActiveCycles();
@@ -15624,6 +15741,8 @@ public class DashboardBean implements Serializable {
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         list.add(dto);
                     }
@@ -15802,6 +15921,7 @@ public class DashboardBean implements Serializable {
             m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
             m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0));
             m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
             this.vwapBtMetrics = m;
 
             List<SignalTradeDto> btList = new ArrayList<>();
@@ -15814,10 +15934,11 @@ public class DashboardBean implements Serializable {
                     td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
                     td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0));
                     td.setPipsA(tn.path("pipsA").asDouble(0.0));
-                    double vPnl = tn.path("pnlUsd").asDouble(0.0);
+                    double vPnl = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0));
                     td.setPnl(vPnl);
                     td.setIsWin(vPnl >= 0.0);
                     td.setExitReason(tn.path("exitReason").asText(""));
+                    applyStandardBtTradeFields(td, tn);
                     btList.add(td);
                 }
             }
@@ -15898,6 +16019,36 @@ public class DashboardBean implements Serializable {
     // =========================================================================
     // REUSABLE PARSER + ESTRATEGIAS 9 (PATRON4H) Y 10 (SPEEDBOT)
     // =========================================================================
+    private void applyStandardBtTradeFields(SignalTradeDto st, JsonNode tn) {
+        if (st == null || tn == null) return;
+        st.setUnitsA((int) Math.round(tn.path("units").asDouble(tn.path("unitsA").asDouble(0.0))));
+        st.setAllocatedCapital(tn.path("allocatedCapital").asDouble(0.0));
+        st.setAvailableCapital(tn.path("availableCapital").asDouble(0.0));
+        st.setReturnPct(tn.path("returnPct").asDouble(0.0));
+        st.setAccumCapital(tn.path("accumCapital").asDouble(0.0));
+    }
+
+    private void applyStandardBtCapitalMetrics(SignalBacktestMetricsDto m, JsonNode mNode, Double fallbackCap) {
+        if (m == null || mNode == null) return;
+        double cap = mNode.path("initialCapital").asDouble(fallbackCap != null && fallbackCap > 0 ? fallbackCap : 1000.0);
+        if (cap <= 0) cap = 1000.0;
+        double net = mNode.path("netProfit").asDouble(m.getNetProfit() != null ? m.getNetProfit() : 0.0);
+        double fin = mNode.has("finalCapital") ? mNode.path("finalCapital").asDouble(cap + net)
+                : mNode.path("finalBalance").asDouble(cap + net);
+        double retPct = mNode.has("totalReturnPct") ? mNode.path("totalReturnPct").asDouble(cap > 0 ? (net / cap * 100.0) : 0.0)
+                : (cap > 0 ? (net / cap * 100.0) : 0.0);
+        double capDism = mNode.path("capitalDisminuido").asDouble(0.0);
+        double minCap = mNode.has("minCapital") ? mNode.path("minCapital").asDouble(Math.max(0.0, cap - capDism))
+                : Math.max(0.0, cap - capDism);
+        int opDays = mNode.path("operatedDays").asInt(0);
+        m.setInitialCapital(cap);
+        m.setFinalCapital(fin);
+        m.setTotalReturnPct(retPct);
+        m.setCapitalDisminuido(capDism);
+        m.setMinCapital(minCap);
+        m.setOperatedDays(opDays);
+    }
+
     private void sortSec1ByPlaDescThenAlpha(List<UserRatioDto> list) {
         if (list == null || list.size() <= 1) return;
         list.sort((a, b) -> {
@@ -15941,6 +16092,8 @@ public class DashboardBean implements Serializable {
                         dto.setTotalWeekMargin(n.path("totalWeekMargin").asDouble(0.0));
                         dto.setPnlPct(n.path("pnlPct").asDouble(0.0));
                         dto.setCompatible(n.path("compatible").asBoolean(true));
+                        dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
+                        dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
                         dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
                         dto.setDisplacementPct(n.path("displacementPct").asDouble(0.0005));
                         dto.setAtrMult(n.path("atrMult").asDouble(1.5));
@@ -16191,6 +16344,7 @@ public class DashboardBean implements Serializable {
             m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
             m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
             m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
             this.patron4hBtMetrics = m;
             List<SignalTradeDto> btList = new ArrayList<>();
             if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
@@ -16199,8 +16353,8 @@ public class DashboardBean implements Serializable {
                     td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
                     td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
                     td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
-                    double vp = tn.path("pnlUsd").asDouble(0.0); td.setPnl(vp); td.setIsWin(vp >= 0.0);
-                    td.setExitReason(tn.path("exitReason").asText("")); btList.add(td);
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
                 }
             }
             this.patron4hBtTradesList = btList;
@@ -16461,6 +16615,7 @@ public class DashboardBean implements Serializable {
             m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
             m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
             m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
             this.speedBotBtMetrics = m;
             List<SignalTradeDto> btList = new ArrayList<>();
             if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
@@ -16469,8 +16624,8 @@ public class DashboardBean implements Serializable {
                     td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
                     td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
                     td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
-                    double vp = tn.path("pnlUsd").asDouble(0.0); td.setPnl(vp); td.setIsWin(vp >= 0.0);
-                    td.setExitReason(tn.path("exitReason").asText("")); btList.add(td);
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
                 }
             }
             this.speedBotBtTradesList = btList;

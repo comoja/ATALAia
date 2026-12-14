@@ -9,7 +9,7 @@ rutaRaiz = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 if rutaRaiz not in sys.path:
     sys.path.insert(0, rutaRaiz)
 
-from fastapi import APIRouter, HTTPException, Depends, Request, Query
+from fastapi import APIRouter, HTTPException, Depends, Request, Query, Body
 from pydantic import BaseModel, Field
 from typing import Dict, Any, List, Optional, Union, Tuple
 import subprocess
@@ -30,7 +30,11 @@ from backend.services.monthlyBalanceService import (
     registrarMovimientoCapital,
     obtenerMovimientosCapital
 )
-from backend.services.conciliacionService import obtenerConciliacionPosiciones
+from backend.services.conciliacionService import (
+    obtenerConciliacionPosiciones,
+    conciliarHuerfanaManual,
+    solicitarCorreccionHuerfana,
+)
 from fastapi.responses import Response, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -177,6 +181,83 @@ def _load_compatibility_metadata(db: Session) -> Dict[str, Any]:
     return data
 
 
+def check_account_capital_for_symbol(
+    db: Session,
+    idCuenta: Optional[int],
+    symbol: str,
+    acc_cache: Optional[Dict[int, Tuple[float, float]]] = None,
+    sym_cache: Optional[Dict[str, Tuple[float, float, float]]] = None,
+) -> Tuple[bool, str, float]:
+    """
+    Valida si el capital actual de `idCuenta` alcanza para operar al menos 1 lote mínimo de `symbol`
+    respetando `cuenta.indicadorMargen` (capital >= min_margen * indicadorMargen / 100).
+    Retorna (can_afford, reason, min_cap_required).
+    """
+    if not idCuenta or not symbol:
+        return True, "", 0.0
+    try:
+        from backend.services.trade_executor import calculate_margin
+        cid = int(idCuenta)
+        clean = str(symbol).replace("/", "").replace("_", "").upper().strip()
+        if not clean:
+            return True, "", 0.0
+
+        # 1. Capital e indicadorMargen de la cuenta
+        if acc_cache is not None and cid in acc_cache:
+            cap, ind_m = acc_cache[cid]
+        else:
+            r_acc = db.execute(
+                text("SELECT COALESCE(Capital, 0), COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+                {"idc": cid},
+            ).fetchone()
+            if not r_acc:
+                return True, "", 0.0
+            cap = float(r_acc[0] or 0.0)
+            ind_m = float(r_acc[1] or 200.0)
+            if acc_cache is not None:
+                acc_cache[cid] = (cap, ind_m)
+
+        # 2. min_lots, margen y último precio de la emisora
+        if sym_cache is not None and clean in sym_cache:
+            min_lots, margen_pct, last_px = sym_cache[clean]
+        else:
+            r_sym = db.execute(
+                text("SELECT min_lots, margen FROM symbols WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :s LIMIT 1"),
+                {"s": clean},
+            ).fetchone()
+            if not r_sym:
+                return True, "", 0.0
+            min_lots = float(r_sym[0] or 1.0)
+            margen_pct = float(r_sym[1] or 3.33)
+            r_px = db.execute(
+                text("SELECT close FROM candles WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :s ORDER BY timestamp DESC LIMIT 1"),
+                {"s": clean},
+            ).fetchone()
+            if not r_px or not r_px[0]:
+                r_px = db.execute(
+                    text("SELECT closePrice FROM stockprices WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :s ORDER BY priceDate DESC LIMIT 1"),
+                    {"s": clean},
+                ).fetchone()
+            last_px = float(r_px[0]) if (r_px and r_px[0] and float(r_px[0]) > 0) else 0.0
+            if sym_cache is not None:
+                sym_cache[clean] = (min_lots, margen_pct, last_px)
+
+        if last_px <= 0:
+            return True, "", 0.0
+
+        min_mrg_1 = max(0.01, float(calculate_margin(symbol, min_lots, last_px, margen_pct)))
+        min_cap_req = round(min_mrg_1 * (ind_m / 100.0), 2)
+        if cap < min_mrg_1 or cap < min_cap_req:
+            reason = (
+                f"Capital insuficiente para {symbol}: requiere mínimo ${min_cap_req:,.2f} USD "
+                f"(margen 1 lote ${min_mrg_1:,.2f} × {ind_m:.0f}%, capital actual ${cap:,.2f} USD)"
+            )
+            return False, reason, min_cap_req
+        return True, "", min_cap_req
+    except Exception:
+        return True, "", 0.0
+
+
 def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Evalúa la compatibilidad de cada fila de Sección 1 con la estrategia y con el bróker de su cuenta,
@@ -211,9 +292,14 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                 return f"{sym} no está disponible en {bname}"
         return None
 
+    acc_cap_cache: Dict[int, Tuple[float, float]] = {}
+    sym_px_cache: Dict[str, Tuple[float, float, float]] = {}
+
     for item in items:
         idc = item.get("idCuenta")
         reason = ""
+        insuff_cap = False
+        insuff_reason = ""
         if s == "RATIO":
             pA = str(item.get("numerador") or "").strip()
             pB = str(item.get("denominador") or "").strip()
@@ -237,6 +323,14 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                 )
                 if not same_regime:
                     reason = f"Régimen/horario incompatible ({pA}: {tA} vs {pB}: {tB})"
+            if idc:
+                okA, _, reqA = check_account_capital_for_symbol(db, idc, pA, acc_cap_cache, sym_px_cache)
+                okB, _, reqB = check_account_capital_for_symbol(db, idc, pB, acc_cap_cache, sym_px_cache)
+                cap_cur = acc_cap_cache.get(int(idc), (0.0, 200.0))[0]
+                req_tot = round(reqA + reqB, 2)
+                if req_tot > 0 and cap_cur < req_tot:
+                    insuff_cap = True
+                    insuff_reason = f"Capital insuficiente para {pA}/{pB}: requiere mínimo ${req_tot:,.2f} USD (capital actual ${cap_cur:,.2f} USD)"
         else:
             sym = str(item.get("symbol") or item.get("numerador") or "").strip()
             clean = sym.replace("/", "").replace("_", "").upper()
@@ -253,9 +347,45 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
             elif s in ("RIDER", "CART"):
                 # RIDER es compatible con cualquier activo operable en el bróker y presente en symbols
                 pass
+            if idc and sym:
+                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db, idc, sym, acc_cap_cache, sym_px_cache)
+                if not can_aff:
+                    insuff_cap = True
+                    insuff_reason = cap_rsn
 
         item["compatible"] = (reason == "")
         item["incompatibleReason"] = reason
+        item["insufficientCapital"] = insuff_cap
+        item["insufficientCapitalReason"] = insuff_reason
+
+        # Auto-desactivar (operar = 0) si tiene uña naranja (capital insuficiente) o alerta %PLA rojo intenso
+        if item.get("operar") and item.get("id"):
+            try:
+                from backend.services.genericStrategyRuntime import is_pla_red_alert, _STRATEGY_USER_TABLE_MAP
+                spec = _STRATEGY_USER_TABLE_MAP.get(s)
+                if spec:
+                    tbl_name = spec[0]
+                    auto_off_reason = ""
+                    if insuff_cap:
+                        auto_off_reason = f"Uña Naranja (Capital Insuficiente): {insuff_reason}"
+                    else:
+                        np_v = float(item.get("netProfit") or 0.0)
+                        pct_v = float(item.get("pnlPct") if item.get("pnlPct") is not None else (item.get("plaPct") or 0.0))
+                        cl_v = int(item.get("closedTrades") or 0)
+                        op_v = int(item.get("openTrades") or 0)
+                        wr_v = float(item.get("winRate") or 0.0)
+                        if is_pla_red_alert(np_v, pct_v, cl_v, op_v, wr_v):
+                            auto_off_reason = f"Alerta %PLA Rojo Intenso (WR={wr_v:.0f}% PnL=${np_v:,.2f} %PLA={pct_v:+.1f}%)"
+                    if auto_off_reason:
+                        db.execute(text(f"UPDATE `{tbl_name}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(item["id"])})
+                        db.commit()
+                        item["operar"] = False
+                        logger.warning(
+                            f"🛑 [{s}] AUTO-DESACTIVADA ({auto_off_reason}): "
+                            f"{item.get('symbol') or item.get('numerador')} (id={item['id']}, Cuenta #{idc})"
+                        )
+            except Exception:
+                pass
 
     return items
 
@@ -5977,6 +6107,9 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         is_silverbullet_strategy = bool(strategy and ("SILVER" in str(strategy).upper() or "BULLET" in str(strategy).upper()))
         is_qtrend_strategy = bool(strategy and "QTREND" in str(strategy).upper())
         is_ichimoku_strategy = bool(strategy and "ICHIMOKU" in str(strategy).upper())
+        is_vwap_strategy = bool(strategy and "VWAP" in str(strategy).upper())
+        is_patron4h_strategy = bool(strategy and "PATRON4H" in str(strategy).upper())
+        is_speedbot_strategy = bool(strategy and "SPEEDBOT" in str(strategy).upper())
         clean_pA = pairA.replace("/", "").replace("_", "").upper()
         if is_cart_strategy:
             query = """
@@ -6068,6 +6201,22 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                   )
             """
             params = {"pA": pairA, "clean_pA": clean_pA}
+        elif is_vwap_strategy or is_patron4h_strategy or is_speedbot_strategy:
+            strat_tag = "VWAP" if is_vwap_strategy else ("PATRON4H" if is_patron4h_strategy else "SPEEDBOT")
+            query = """
+                SELECT 
+                    idTrade, idCuenta, strategy, setup, symbol, status, direction,
+                    intervalo, pnl, candleTime, openTime, closeTime, size,
+                    entryPrice, exitPrice, stopLoss, takeProfit, isBreakEven,
+                    commission, margin_used, ticketId
+                FROM trades
+                WHERE UPPER(strategy) LIKE :strat_pat
+                  AND (
+                      symbol = :pA OR setup = :pA
+                      OR UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :clean_pA
+                  )
+            """
+            params = {"pA": pairA, "clean_pA": clean_pA, "strat_pat": f"%{strat_tag}%"}
         else:
             query = """
                 SELECT 
@@ -6093,17 +6242,15 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             params["idc"] = idCuenta
 
         if startDate and startDate.strip():
-            if weeklyMode:
-                query += " AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :start_dt)"
-            else:
-                query += " AND COALESCE(openTime, candleTime) >= :start_dt"
+            # Siempre incluir todas las posiciones cerradas dentro del intervalo + las posiciones en curso (OPEN) aunque se hayan abierto antes
+            query += " AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :start_dt)"
             params["start_dt"] = startDate.strip()
 
         if endDate and endDate.strip():
             end_val = endDate.strip()
             if len(end_val) <= 10 or end_val.endswith(" 00:00:00"):
                 end_val = end_val[:10] + " 23:59:59"
-            query += " AND COALESCE(openTime, candleTime) <= :end_dt"
+            query += " AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) <= :end_dt)"
             params["end_dt"] = end_val
 
         query += " ORDER BY COALESCE(openTime, candleTime, idTrade) ASC"
@@ -6719,6 +6866,43 @@ async def getConciliacionPosiciones(
         return {"status": "success", "data": data}
     except Exception as e:
         logger.error(f"Error en conciliación de posiciones: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/conciliacion/conciliar-huerfana")
+async def postConciliarHuerfanaManual(
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Concilia manualmente una posición huérfana (o todas las huérfanas de BD de una cuenta)
+    verificando que ya esté cerrada en el bróker y devolviendo margen + PnL a cuenta.Capital.
+    """
+    try:
+        id_cuenta = int(payload.get("idCuenta") or 0)
+        id_trade_raw = payload.get("idTrade")
+        id_trade = int(id_trade_raw) if id_trade_raw not in (None, "", 0, "0") else None
+        ticket_id = str(payload.get("ticketId") or "").strip() or None
+        res = await conciliarHuerfanaManual(db, id_cuenta, id_trade, ticket_id)
+        return res
+    except Exception as e:
+        logger.error(f"Error en conciliación manual de huérfana: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/conciliacion/pedir-correccion")
+async def postPedirCorreccionHuerfana(
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Envía al administrador una solicitud de corrección de posición huérfana vía Telegram.
+    """
+    try:
+        res = await solicitarCorreccionHuerfana(db, payload)
+        return res
+    except Exception as e:
+        logger.error(f"Error enviando solicitud de corrección: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -8314,7 +8498,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             FROM trades
             WHERE idCuenta IN ({','.join(str(x) for x in acc_ids)})
               AND (UPPER(strategy) LIKE '%RIDER%' OR UPPER(strategy) LIKE '%CART%')
-              AND openTime >= :ws
+              AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :ws)
         """), {"ws": start_week_str}).mappings().fetchall()
         for tr in t_rows:
             k = (int(tr["idCuenta"]), str(tr["symbol"] or "").replace("/", "").upper())
@@ -8334,7 +8518,31 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
         target_account = int(r.idCuenta or idCuenta or 0)
         k = (target_account, str(r.symbol or "").replace("/", "").upper())
         st = stats_map.get(k)
-        if st:
+        if st and st["open"] > 0:
+            # Para pares con posiciones abiertas, calcular PnL flotante en vivo idéntico a la tabla de Hechos
+            try:
+                m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="RIDER", startDate=start_week_str, weeklyMode=True)
+                s_data = m_data.get("summary", {})
+                pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
+                net_profit = float(s_data.get("totalWeekPnl", s_data.get("netProfit", 0.0)) or 0.0)
+                total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
+                closed_cnt = int(s_data.get("closedTrades", 0) or 0)
+                open_cnt = int(s_data.get("openTrades", 0) or 0)
+                win_cnt = int(s_data.get("winningTrades", 0) or 0)
+                win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+                open_pnl = float(s_data.get("openPnl", 0.0) or 0.0)
+                has_open = (open_cnt > 0)
+            except Exception:
+                closed_cnt = st["closed"]
+                open_cnt = st["open"]
+                win_cnt = st["wins"]
+                net_profit = round(st["pnl"] + st["open_pnl"], 2)
+                total_week_margin = round(st["margin"], 2)
+                pnl_pct = round((net_profit / total_week_margin * 100.0), 2) if total_week_margin > 0 else 0.0
+                win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
+                open_pnl = round(st["open_pnl"], 2)
+                has_open = (open_cnt > 0)
+        elif st:
             closed_cnt = st["closed"]
             open_cnt = st["open"]
             win_cnt = st["wins"]
@@ -11650,6 +11858,196 @@ async def manual_close_breakout(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _enrich_backtest_metrics(
+    metrics: Optional[Dict[str, Any]],
+    trades: Optional[List[Dict[str, Any]]],
+    initial_capital: float,
+    db: Optional[Session] = None,
+    idCuenta: Optional[int] = None,
+    symbol: Optional[str] = None,
+    alloc_pct: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Homologa las métricas y trades de BackTesting en todas las estrategias usando exactamente
+    el Capital real de la cuenta, su riesgoPorOperacion y el cálculo real de margen/lote
+    (symbols.min_lots, symbols.margen y trade_executor.calculate_margin).
+    """
+    from backend.services.trade_executor import calculate_margin
+
+    m = dict(metrics or {})
+    tr_list = list(trades or [])
+    base_cap = float(initial_capital) if (initial_capital and float(initial_capital) > 0) else float(m.get("initialCapital") or 1000.0)
+    if base_cap <= 0:
+        base_cap = 1000.0
+
+    # 1. % de riesgo/asignación e indicador de margen real de la cuenta
+    eff_alloc_pct = float(alloc_pct) if (alloc_pct is not None and float(alloc_pct) > 0) else None
+    ind_margen_req = 200.0
+    if db is not None and idCuenta:
+        try:
+            r_acc = db.execute(
+                text("SELECT riesgoPorOperacion, indicadorMargen FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+                {"idc": int(idCuenta)},
+            ).fetchone()
+            if r_acc:
+                if eff_alloc_pct is None and r_acc[0] is not None and float(r_acc[0]) > 0:
+                    eff_alloc_pct = float(r_acc[0])
+                if r_acc[1] is not None and float(r_acc[1]) > 0:
+                    ind_margen_req = float(r_acc[1])
+        except Exception:
+            pass
+    if eff_alloc_pct is None or eff_alloc_pct <= 0:
+        eff_alloc_pct = 2.0
+
+    # 2. Especificaciones reales del instrumento en tabla symbols (min_lots, margen)
+    sym_name = str(symbol or (tr_list[0].get("symbol") if tr_list else "") or "").strip()
+    min_lots = 1.0
+    margen_pct = 3.33
+    if db is not None and sym_name:
+        try:
+            clean_sym = sym_name.replace("/", "").replace("_", "").upper()
+            row_sym = db.execute(
+                text("SELECT min_lots, margen FROM symbols WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :s LIMIT 1"),
+                {"s": clean_sym},
+            ).fetchone()
+            if row_sym:
+                if row_sym[0] is not None and float(row_sym[0]) > 0:
+                    min_lots = float(row_sym[0])
+                if row_sym[1] is not None and float(row_sym[1]) > 0:
+                    margen_pct = float(row_sym[1])
+        except Exception:
+            pass
+
+    eq = base_cap
+    peak = base_cap
+    min_eq = base_cap
+    max_dd_usd = 0.0
+    max_dd_pct = 0.0
+    sum_pnl = 0.0
+    gross_win = 0.0
+    gross_loss = 0.0
+    win_cnt = 0
+    loss_cnt = 0
+    op_dates = set()
+    kept_trades = []
+    skipped_for_capital = 0
+    last_min_cap_req = 0.0
+
+    for t in tr_list:
+        p = float(
+            t.get("pnl") if t.get("pnl") is not None else (
+                t.get("pnlUsd") if t.get("pnlUsd") is not None else (
+                    t.get("netPnl") if t.get("netPnl") is not None else 0.0
+                )
+            )
+        )
+        eq_before = eq
+        epx = float(t.get("entryPrice") or t.get("entryPriceA") or 0.0)
+        t_sym = str(t.get("symbol") or sym_name or "")
+        entry_budget = max(1.0, eq_before * (eff_alloc_pct / 100.0))
+
+        if epx > 0 and t_sym:
+            min_mrg_1 = max(0.01, float(calculate_margin(t_sym, min_lots, epx, margen_pct)))
+            min_cap_req = round(min_mrg_1 * (ind_margen_req / 100.0), 2)
+            last_min_cap_req = max(last_min_cap_req, min_cap_req)
+            # Regla institucional: si no alcanza el capital para cubrir 1 lote mínimo respetando el indicador de margen,
+            # la operación NO puede ejecutarse y se omite del BackTesting.
+            if eq_before < min_mrg_1 or eq_before < min_cap_req:
+                skipped_for_capital += 1
+                continue
+            mult_a = max(1, int(entry_budget // min_mrg_1)) if entry_budget >= min_mrg_1 else 1
+            units_val = round(mult_a * min_lots, 4)
+            alloc_cap = round(mult_a * min_mrg_1, 2)
+        else:
+            alloc_cap = round(entry_budget, 2)
+            units_val = round(min_lots, 4)
+
+        avail_cap = round(eq_before - alloc_cap, 2)
+        ret_trade_pct = round((p / eq_before) * 100.0, 2) if eq_before > 0 else 0.0
+
+        sum_pnl += p
+        if p > 0:
+            win_cnt += 1
+            gross_win += p
+        elif p < 0:
+            loss_cnt += 1
+            gross_loss += abs(p)
+        eq = round(eq_before + p, 2)
+
+        t["pnl"] = round(p, 2)
+        t["units"] = units_val
+        t["allocatedCapital"] = alloc_cap
+        t["availableCapital"] = avail_cap
+        t["returnPct"] = ret_trade_pct
+        t["accumCapital"] = eq
+        kept_trades.append(t)
+
+        if eq > peak:
+            peak = eq
+        if eq < min_eq:
+            min_eq = eq
+        dd_usd = max(0.0, peak - eq)
+        if dd_usd > max_dd_usd:
+            max_dd_usd = dd_usd
+        dd_pct = (dd_usd / peak * 100.0) if peak > 0 else 0.0
+        if dd_pct > max_dd_pct:
+            max_dd_pct = dd_pct
+        for k_dt in ("openTime", "entryDate", "entryTime", "closeTime", "exitDate"):
+            v = str(t.get(k_dt) or "").strip()
+            if len(v) >= 10 and v[4] == "-":
+                op_dates.add(v[:10])
+                break
+
+    # Mutar la lista original in-place para que el payload devuelto solo despliegue operaciones financiables
+    if trades is not None:
+        trades[:] = kept_trades
+
+    if len(kept_trades) == 0:
+        m["initialCapital"] = round(base_cap, 2)
+        m["netProfit"] = 0.0
+        m["finalCapital"] = round(base_cap, 2)
+        m["finalBalance"] = round(base_cap, 2)
+        m["totalReturnPct"] = 0.0
+        m["capitalDisminuido"] = 0.0
+        m["minCapital"] = round(base_cap, 2)
+        m["maxDrawdownPct"] = 0.0
+        m["totalTrades"] = 0
+        m["winningTrades"] = 0
+        m["losingTrades"] = 0
+        m["winRate"] = 0.0
+        m["profitFactor"] = 0.0
+        m["operatedDays"] = 0
+        if skipped_for_capital > 0:
+            m["insufficientCapital"] = True
+            m["minCapitalRequired"] = round(last_min_cap_req, 2)
+        return m
+
+    net_profit = round(sum_pnl, 2) if skipped_for_capital > 0 else (
+        float(m.get("netProfit")) if m.get("netProfit") is not None else round(sum_pnl, 2)
+    )
+    final_cap = round(base_cap + net_profit, 2)
+    ret_pct = round((net_profit / base_cap) * 100.0, 2) if base_cap > 0 else 0.0
+    total_tr = len(kept_trades)
+    wr_eff = round((win_cnt / total_tr) * 100.0, 1) if total_tr > 0 else 0.0
+    pf_eff = round(min((gross_win / gross_loss) if gross_loss > 0 else (99.0 if gross_win > 0 else 0.0), 99.0), 2)
+
+    m["initialCapital"] = round(base_cap, 2)
+    m["netProfit"] = round(net_profit, 2)
+    m["finalCapital"] = final_cap
+    m["finalBalance"] = final_cap
+    m["totalReturnPct"] = ret_pct
+    m["capitalDisminuido"] = round(max_dd_usd, 2)
+    m["minCapital"] = round(min_eq, 2)
+    m["maxDrawdownPct"] = round(max(float(m.get("maxDrawdownPct") or 0.0), max_dd_pct), 2) if skipped_for_capital == 0 else round(max_dd_pct, 2)
+    m["totalTrades"] = total_tr
+    m["winningTrades"] = win_cnt
+    m["losingTrades"] = loss_cnt
+    m["winRate"] = wr_eff
+    m["profitFactor"] = pf_eff
+    m["operatedDays"] = len(op_dates)
+    return m
+
+
 @router.get("/breakout/analysis/{symbol:path}")
 async def getBreakoutAnalysis(
     symbol: str,
@@ -11816,7 +12214,7 @@ async def getBreakoutAnalysis(
                 except Exception:
                     pass
 
-            # 3. Calcular Rangos y Señales de Ruptura
+            # 3. Calcular Rangos y Señales de Ruptura (simulado con el Capital real de la cuenta)
             calcResult = await asyncio.to_thread(
                 calculateBreakoutRangeAndSignals,
                 df=df,
@@ -11829,7 +12227,10 @@ async def getBreakoutAnalysis(
                 usarEma200=usarEmaVal,
                 usarImpulseMacd=usarMacdVal,
                 cuerpoVelaMin=cuerpoVelaVal,
-                modoEntrada=modoEntradaVal
+                modoEntrada=modoEntradaVal,
+                usarBreakEven=usarBeVal,
+                initialCapital=accountCap,
+                riskPct=allocPct
             )
 
             # 4. Formatear velas para la gráfica (últimas 360 velas = ~30h para incluir LDN y NY completos)
@@ -11904,7 +12305,7 @@ async def getBreakoutAnalysis(
             "sessionZoom": calcResult.get("sessionZoom"),
             "signals": calcResult.get("signals", []),
             "backtest": None if live_only else {
-                "metrics": calcResult.get("metrics", {}),
+                "metrics": _enrich_backtest_metrics(calcResult.get("metrics", {}), calcResult.get("trades", []), accountCap, db=db, idCuenta=idCuenta, symbol=symbol, alloc_pct=allocPct),
                 "trades": calcResult.get("trades", []),
                 "equityCurve": calcResult.get("equityCurve", []),
                 "totalBars": totalBarsCached,
@@ -12507,7 +12908,7 @@ async def getSilverBulletAnalysis(
             "sessionZoom": calcResult.get("sessionZoom"),
             "signals": calcResult.get("signals", []),
             "backtest": None if live_only else {
-                "metrics": calcResult.get("metrics", {}),
+                "metrics": _enrich_backtest_metrics(calcResult.get("metrics", {}), calcResult.get("trades", []), accountCap, db=db, idCuenta=idCuenta, symbol=symbol, alloc_pct=allocPct),
                 "trades": calcResult.get("trades", []),
                 "equityCurve": calcResult.get("equityCurve", []),
                 "totalBars": totalBarsCached,
@@ -13237,7 +13638,7 @@ async def getQTrendAnalysis(
             "currentState": calcResult.get("currentState"),
             "signals": calcResult.get("signals", []),
             "backtest": None if live_only else {
-                "metrics": calcResult.get("metrics", {}),
+                "metrics": _enrich_backtest_metrics(calcResult.get("metrics", {}), calcResult.get("trades", []), accountCap, db=db, idCuenta=idCuenta, symbol=symbol, alloc_pct=allocPct),
                 "trades": calcResult.get("trades", []),
                 "equityCurve": calcResult.get("equityCurve", []),
                 "totalBars": totalBarsCached,
@@ -13779,7 +14180,7 @@ async def getIchimokuAnalysis(
             "currentState": calcResult.get("currentState"),
             "signals": calcResult.get("signals", []),
             "backtest": None if live_only else {
-                "metrics": calcResult.get("metrics", {}),
+                "metrics": _enrich_backtest_metrics(calcResult.get("metrics", {}), calcResult.get("trades", []), accountCap, db=db, idCuenta=idCuenta, symbol=symbol, alloc_pct=allocPct),
                 "trades": calcResult.get("trades", []),
                 "equityCurve": calcResult.get("equityCurve", []),
                 "totalBars": totalBarsCached,
@@ -14378,12 +14779,14 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                        SUM(CASE WHEN status = 'CLOSED' THEN COALESCE(pnl, 0) ELSE 0 END) AS closedPnl,
                        SUM(COALESCE(margin_used, 0)) AS totalMrg
                 FROM trades
-                WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%' AND openTime >= :ws
+                WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%'
+                  AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :ws)
                 GROUP BY symbol
             """), {"idc": idCuenta, "ws": week_start}).mappings().all()
             for wr in w_rows:
                 weekly_map[str(wr["symbol"]).upper()] = dict(wr)
 
+        start_week_str_vwap = get_current_week_start_str()
         out = []
         for r in rows:
             sym = str(r["symbol"])
@@ -14395,6 +14798,19 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             tot_mrg = round(float(wm.get("totalMrg") or 0.0), 2)
             pnl_pct = round((net_pnl / tot_mrg) * 100.0, 2) if tot_mrg > 0 else 0.0
             win_rate = round((win_cnt / closed_cnt) * 100.0, 1) if closed_cnt > 0 else 0.0
+            if open_cnt > 0 and idCuenta is not None:
+                try:
+                    m_data = _get_real_trades_movimientos_data(sym, sym, idCuenta=int(idCuenta), strategy="VWAP", startDate=start_week_str_vwap, weeklyMode=True)
+                    s_data = m_data.get("summary", {})
+                    net_pnl = float(s_data.get("totalWeekPnl", s_data.get("netProfit", net_pnl)) or 0.0)
+                    tot_mrg = float(s_data.get("totalWeekMargin", tot_mrg) or 0.0)
+                    pnl_pct = float(s_data.get("plaPct", pnl_pct) or 0.0)
+                    closed_cnt = int(s_data.get("closedTrades", closed_cnt) or 0)
+                    open_cnt = int(s_data.get("openTrades", open_cnt) or 0)
+                    win_cnt = int(s_data.get("winningTrades", win_cnt) or 0)
+                    win_rate = float(s_data.get("winRate", win_rate) or 0.0)
+                except Exception:
+                    pass
             out.append({
                 "id": int(r["id"]),
                 "idUsuario": int(r["idUsuario"]),
@@ -14427,7 +14843,7 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                 "compatible": True,
                 "incompatibleReason": "",
             })
-        return out
+        return annotate_strategy_list_compatibility(db, "VWAP", out)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -14677,7 +15093,7 @@ async def getVwapAnalysis(
         "history": historyList,
         "signals": calcResult.get("signals", []),
         "backtestTrades": calcResult.get("backtestTrades", []),
-        "backtestMetrics": calcResult.get("backtestMetrics", {}),
+        "backtestMetrics": _enrich_backtest_metrics(calcResult.get("backtestMetrics", {}), calcResult.get("backtestTrades", []), accountCap, db=db, idCuenta=idCuenta, symbol=symbol),
         "currentState": calcResult.get("currentState", {}),
         "activeTrade": activeTrade,
         "activeTrades": activeTradesList,
@@ -14707,15 +15123,15 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
     sql += " ORDER BY id ASC"
     rows = db.execute(text(sql), params).mappings().fetchall()
 
-    now_dt = datetime.now()
-    week_start = (now_dt - timedelta(days=now_dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    start_week_str_gen = get_current_week_start_str()
     stats_map: Dict[str, Dict[str, Any]] = {}
     if idCuenta:
         t_rows = db.execute(text(f"""
             SELECT symbol, status, pnl, margin_used
             FROM trades
-            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat AND openTime >= :ws
-        """), {"idc": idCuenta, "pat": f"%{strategy_tag}%", "ws": week_start}).mappings().fetchall()
+            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat
+              AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :ws)
+        """), {"idc": idCuenta, "pat": f"%{strategy_tag}%", "ws": start_week_str_gen}).mappings().fetchall()
         for tr in t_rows:
             k = str(tr["symbol"] or "").replace("/", "").upper()
             st = stats_map.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
@@ -14733,7 +15149,18 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
     for r in rows:
         sym = str(r["symbol"])
         k = sym.replace("/", "").upper()
-        st = stats_map.get(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
+        st = dict(stats_map.get(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0}))
+        if st["open"] > 0 and idCuenta:
+            try:
+                m_data = _get_real_trades_movimientos_data(sym, sym, idCuenta=int(idCuenta), strategy=strategy_tag, startDate=start_week_str_gen, weeklyMode=True)
+                s_data = m_data.get("summary", {})
+                st["pnl"] = float(s_data.get("totalWeekPnl", s_data.get("netProfit", st["pnl"])) or 0.0)
+                st["margin"] = float(s_data.get("totalWeekMargin", st["margin"]) or 0.0)
+                st["closed"] = int(s_data.get("closedTrades", st["closed"]) or 0)
+                st["open"] = int(s_data.get("openTrades", st["open"]) or 0)
+                st["wins"] = int(s_data.get("winningTrades", st["wins"]) or 0)
+            except Exception:
+                pass
         wr = round((st["wins"] / st["closed"] * 100.0), 1) if st["closed"] > 0 else 0.0
         pnl_pct = round((st["pnl"] / st["margin"] * 100.0), 2) if st["margin"] > 0 else 0.0
         item = {
@@ -14764,7 +15191,7 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
         for col in extra_cols:
             item[col] = float(r[col]) if r[col] is not None else 0.0
         out.append(item)
-    return out
+    return annotate_strategy_list_compatibility(db, strategy_tag, out)
 
 
 def _active_summary_single_strategy(db: Session, idCuenta: int, strategy_tag: str):
@@ -14868,7 +15295,14 @@ def _build_strategy_analysis_payload(db: Session, idCuenta: Optional[int], symbo
         "history": history_list,
         "signals": calc_res.get("signals", []),
         "backtestTrades": calc_res.get("backtestTrades", []),
-        "backtestMetrics": calc_res.get("backtestMetrics", {}),
+        "backtestMetrics": _enrich_backtest_metrics(
+            calc_res.get("backtestMetrics", {}),
+            calc_res.get("backtestTrades", []),
+            float((calc_res.get("backtestMetrics") or {}).get("initialCapital") or 1000.0),
+            db=db,
+            idCuenta=idCuenta,
+            symbol=symbol,
+        ),
         "currentState": calc_res.get("currentState", {}),
         "activeTrades": active_trades,
         "realTrades": real_trades,

@@ -3291,6 +3291,11 @@ def processRatioForAccount(idCuenta: int, is_hourly_tick: bool = True) -> int:
     processed = 0
     with getDatabaseSession() as dbSession:
         try:
+            try:
+                from backend.services.genericStrategyRuntime import enforce_pla_alert_auto_disable
+                enforce_pla_alert_auto_disable(dbSession, idCuenta, "RATIO", logger)
+            except Exception:
+                pass
             sqlQuery = text("""
                 SELECT ur.id, ur.idUsuario, ur.idCuenta, ur.numerador, ur.denominador, ur.Temporalidad, ur.periodo, ur.EMARapida, ur.EMALenta, ur.operar,
                        COALESCE(ur.cierreDivergencia, 2) AS cierreDivergencia, COALESCE(ur.tipoEntrada, 'Selectiva') AS tipoEntrada,

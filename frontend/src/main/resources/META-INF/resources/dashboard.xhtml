@@ -3460,6 +3460,24 @@
                         </p:selectOneMenu>
                     </h:panelGroup>
 
+                    <!-- Botón Conciliación de Posiciones (a la izquierda de Balance General Global) -->
+                    <p:commandLink id="btnConciliacionPosiciones" title="Conciliación de Posiciones (ATALAia vs Bróker)"
+                        action="#{conciliacionBean.abrirModalConciliacion}"
+                        process="@this"
+                        update=":conciliacionForm"
+                        oncomplete="PF('conciliacionDlg').show();"
+                        style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center; width: 44px !important; height: 44px !important; min-width: 44px !important; max-width: 44px !important; padding: 0 !important; border-radius: 50% !important; cursor: pointer; transition: all 0.2s cubic-bezier(0.2, 0, 0, 1); background: var(--bg-surface); color: #4f46e5; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8); flex-shrink: 0 !important;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                            style="display: block; pointer-events: none;">
+                            <path d="m11 17 2 2a1 1 0 1 0 3-3" />
+                            <path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" />
+                            <path d="m21 3 1 11h-2" />
+                            <path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" />
+                            <path d="M3 4h8" />
+                        </svg>
+                    </p:commandLink>
+
                     <!-- Botón Balance General Global (a la izquierda de la estrategia RATIOS) -->
                     <p:commandLink id="btnBalanceGlobal" title="Balance General Global"
                         action="#{dashboardBean.loadBalanceGeneralGlobal}"
@@ -4100,6 +4118,7 @@
                             itemLabel="#{item}" itemValue="#{item}" showCheckbox="true" responsive="true"
                             showSourceControls="false" showTargetControls="false" showSourceFilter="false"
                             showTargetFilter="false" style="width: 100%;">
+                            <p:ajax event="transfer" listener="#{dashboardBean.onPickListTransfer}" />
                             <f:facet name="sourceCaption">
                                 <span style="font-weight: 800; color: #475569;">Pares en Cuenta Origen</span>
                             </f:facet>
@@ -5221,6 +5240,18 @@
                 </p:outputPanel>
             </p:dialog>
         </h:form>
+
+        <!-- ======================================================= -->
+        <!-- MODAL: CONCILIACIÓN DE POSICIONES (ATALAia vs BRÓKER)   -->
+        <!-- ======================================================= -->
+        <p:dialog id="conciliacionDlg" widgetVar="conciliacionDlg" modal="true" responsive="true" width="95%"
+            minWidth="920" maxWidth="1440" header="🤝 Conciliación de Posiciones: ATALAia vs Bróker"
+            closable="true" closeOnEscape="true" resizable="false" styleClass="aether-dialog"
+            style="font-family: inherit; max-height: 92vh;">
+            <div style="max-height: 80vh; overflow-y: auto; padding-right: 4px;">
+                <ui:include src="conciliacion.xhtml" />
+            </div>
+        </p:dialog>
 
 
         <!-- SCRIPT DE ORDENAMIENTO EN CLIENTE DE ALTO RENDIMIENTO PARA TABLAS Y SUBTABLAS -->

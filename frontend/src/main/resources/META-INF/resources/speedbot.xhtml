@@ -151,7 +151,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSpeedBot}"
                                     rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en SPEEDBOT"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not uv.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSpeedBotRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserSpeedBotSelected();" />
@@ -175,11 +175,10 @@
                                             #{uv.formattedPlaPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Temp" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.78rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(225, 29, 72, 0.10); color: #be123c; border: 1px solid #fecdd3; display: inline-block;">
-                                            #{uv.temporalidad}
-                                        </span>
+                                    <p:column headerText="$" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{uv.formattedPlaUsd}"
+                                            style="#{uv.plaUsdStyle}"
+                                            title="#{uv.plaBadgeTooltip}" />
                                     </p:column>
                                     <p:column headerText="R:R" style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
@@ -578,28 +577,48 @@
                         style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
-                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;">
-                        <div style="background: #fff1f2; border: 1.5px solid #fda4af; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #9f1239;">Win Rate</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #e11d48;">#{dashboardBean.speedBotBtMetrics.formattedWinRate}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.speedBotBtMetrics.winningTrades} W / #{dashboardBean.speedBotBtMetrics.losingTrades} L</span>
-                        </div>
-                        <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #166534;">Profit Factor</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #16a34a;">#{dashboardBean.speedBotBtMetrics.formattedProfitFactor}</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Esperanza Matemática</span>
-                        </div>
-                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #334155;">PnL Neto Estimado</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '#16a34a' : '#dc2626'};">
-                                $#{dashboardBean.speedBotBtMetrics.formattedNetProfit} USD
+                    <div style="background: #ffffff; border-radius: 8px; border: 1px solid #fecdd3; padding: 8px 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); margin-bottom: 10px;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); border-radius: 8px; padding: 8px 12px; border-bottom: 2px solid #fda4af;">
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span style="font-weight: 900; font-size: 1.18rem; color: #be123c;">Estrategia SPEEDBOT</span>
+                                <span style="color: #be123c; background: #ffffff; border: 1.5px solid #fda4af; padding: 3px 10px; border-radius: 6px; font-weight: 900; font-size: 1.10rem;">#{dashboardBean.selectedSpeedBotPair}</span>
+                                <span style="background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; padding: 3px 9px; border-radius: 6px; font-size: 0.96rem; font-weight: 700;">#{dashboardBean.speedBotTimeframe} (#{dashboardBean.speedBotDaysBack}d)</span>
                             </div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.speedBotBtMetrics.totalTrades} Operaciones</span>
+                            <span style="background: #ffffff; color: #be123c; border: 1px solid #fda4af; padding: 3px 9px; border-radius: 8px; font-weight: 800; font-size: 0.96rem;">
+                                <i class="pi pi-wallet" style="margin-right: 4px;"></i>Capital Cuenta (#{dashboardBean.selectedAccountName}): $#{dashboardBean.speedBotBtMetrics.formattedInitialCapital} USD
+                            </span>
                         </div>
-                        <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #991b1b;">Max Drawdown</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #dc2626;">-#{dashboardBean.speedBotBtMetrics.formattedMaxDrawdown}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Control de Pérdida</span>
+                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
+                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.speedBotBtMetrics.formattedOperatedDays} días</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.speedBotDaysBack}d</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
+                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.speedBotBtMetrics.formattedTotalTrades} Trades</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.speedBotBtMetrics.winningTrades} W / #{dashboardBean.speedBotBtMetrics.losingTrades} L</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.speedBotBtMetrics.formattedTotalReturnPct}%</span>
+                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.speedBotBtMetrics.formattedNetProfit} USD</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.speedBotBtMetrics.formattedFinalCapital}</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.speedBotBtMetrics.formattedInitialCapital}</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
+                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.speedBotBtMetrics.formattedWinRate}%</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.speedBotBtMetrics.formattedProfitFactor}</span>
+                            </div>
+                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
+                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
+                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.speedBotBtMetrics.formattedCapitalDisminuido}</span>
+                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.speedBotBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.speedBotBtMetrics.formattedMinCapital}</span>
+                            </div>
                         </div>
                     </div>
 
@@ -610,32 +629,40 @@
                         <p:dataTable id="spbBtTradesTable" value="#{dashboardBean.speedBotBtTradesList}" var="bt"
                             scrollable="true" scrollHeight="340px" styleClass="aether-table-compact"
                             emptyMessage="Sin operaciones simuladas registradas en el periodo.">
-                            <p:column headerText="Dirección" style="width: 11%; text-align: center;">
-                                <span style="font-weight: 800; padding: 2px 8px; border-radius: 4px; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
+                            <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; padding: 2px 6px; border-radius: 4px; font-size: 0.78rem; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
                                     #{bt.direction}
                                 </span>
                             </p:column>
-                            <p:column headerText="Fecha Entrada" style="width: 19%; text-align: center;">
-                                <span style="font-weight: 700; color: #0f172a;">#{bt.entryDate}</span>
+                            <p:column headerText="Fecha Entrada" style="width: 13%; text-align: center;">
+                                <span style="font-weight: 700; color: #0f172a; font-size: 0.82rem;">#{bt.entryDate}</span>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Entrada" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Px Cierre" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Cierre" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.exitPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Pips" style="width: 12%; text-align: right;">
-                                <span style="font-weight: 800; color: #{bt.pipsA >= 0 ? '#16a34a' : '#dc2626'};">
-                                    #{bt.pipsA >= 0 ? '+' : ''}#{bt.pipsA}
-                                </span>
+                            <p:column headerText="Volumen" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0f172a;">#{bt.formattedUnitsA}</span>
+                                <div style="font-size: 0.72rem; color: #64748b;">Mrg: $#{bt.formattedAllocatedCapital}</div>
                             </p:column>
-                            <p:column headerText="PnL (USD)" style="width: 13%; text-align: right;">
+                            <p:column headerText="Cap. Disminuido ($)" style="width: 11%; text-align: right;">
+                                <span style="font-weight: 800; color: #b45309;">$#{bt.formattedAvailableCapital}</span>
+                            </p:column>
+                            <p:column headerText="Retorno %" style="width: 8%; text-align: right;">
+                                <span style="font-weight: 800; color: #{bt.returnPct >= 0 ? '#16a34a' : '#dc2626'};">#{bt.returnPct >= 0 ? '+' : ''}#{bt.formattedReturnPct}%</span>
+                            </p:column>
+                            <p:column headerText="PnL ($)" style="width: 10%; text-align: right;">
                                 <span style="font-weight: 900; color: #{bt.pnl >= 0 ? '#16a34a' : '#dc2626'};">
                                     #{bt.pnl >= 0 ? '+$' : '-$'}<h:outputText value="#{bt.pnl lt 0 ? -bt.pnl : bt.pnl}"><f:convertNumber pattern="#,##0.00" /></h:outputText>
                                 </span>
                             </p:column>
-                            <p:column headerText="Motivo" style="width: 17%; text-align: center;">
-                                <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            <p:column headerText="Cap. Acum. ($)" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0284c7;">$#{bt.formattedAccumCapital}</span>
+                            </p:column>
+                            <p:column headerText="Motivo" style="width: 10%; text-align: center;">
+                                <span style="font-weight: 700; font-size: 0.76rem; color: #64748b;">#{bt.exitReason}</span>
                             </p:column>
                         </p:dataTable>
                     </div>

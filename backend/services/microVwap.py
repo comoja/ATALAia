@@ -785,6 +785,11 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
 def processVwapForAccount(idCuenta: int) -> None:
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import enforce_pla_alert_auto_disable
+            enforce_pla_alert_auto_disable(db, idCuenta, "VWAP", logger)
+        except Exception:
+            pass
         sql = text("""
             SELECT v.id, v.idUsuario, v.idCuenta, v.symbol, v.Temporalidad, v.periodo,
                    v.emaFast, v.emaSlow, v.adxPeriod, v.minAdx, v.minRr, v.maxCrossAge,

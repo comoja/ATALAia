@@ -311,6 +311,26 @@ async def obtenerConciliacionPosiciones(
             logger.error(f"❌ [CONCILIACIÓN] Excepción consultando FOREX.com para {login}: {e}", exc_info=True)
 
     # 5. Cruce Transaccional de Conciliación
+    # Cuando se filtra por un usuario y un login de bróker es compartido con cuentas de otro usuario
+    # (ej. demo FOREX.com compartido entre #2 JCLNMRLS y #12 AAA test), excluir los tickets que SÍ están
+    # registrados como OPEN en otra cuenta de ATALAia para no reportarlos como falsos HUERFANO_FOREX.
+    other_user_open_tickets = set()
+    if idUsuarioFiltro is not None:
+        try:
+            my_acc_ids = list(cuenta_map.keys())
+            if my_acc_ids:
+                ids_csv = ",".join(str(int(x)) for x in my_acc_ids)
+                ot_rows = dbSession.execute(text(f"""
+                    SELECT DISTINCT TRIM(ticketId)
+                    FROM trades
+                    WHERE status = 'OPEN'
+                      AND ticketId IS NOT NULL AND ticketId != ''
+                      AND idCuenta NOT IN ({ids_csv})
+                """)).fetchall()
+                other_user_open_tickets = {str(r[0]).strip() for r in ot_rows if r[0]}
+        except Exception as ex_ot:
+            logger.debug(f"[CONCILIACIÓN] No se pudo consultar tickets de otros usuarios: {ex_ot}")
+
     # Identificar todos los tickets involucrados
     all_ticket_keys = set(atalaia_trades_by_ticket.keys()).union(set(forex_positions_by_ticket.keys()))
 
@@ -319,6 +339,9 @@ async def obtenerConciliacionPosiciones(
     for tk in all_ticket_keys:
         in_atalaia = tk in atalaia_trades_by_ticket
         in_forex = tk in forex_positions_by_ticket
+
+        if not in_atalaia and in_forex and tk in other_user_open_tickets:
+            continue
 
         if in_atalaia and in_forex:
             t = atalaia_trades_by_ticket[tk]
@@ -675,4 +698,283 @@ async def obtenerConciliacionPosiciones(
         "timestamp": now_str,
         "kpis": global_kpi,
         "usuarios": usuarios_list
+    }
+
+
+async def conciliarHuerfanaManual(
+    dbSession: Session,
+    idCuenta: int,
+    idTrade: Optional[int] = None,
+    ticketId: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Concilia manualmente una posición huérfana de ATALAia (o todas las huérfanas de BD de una cuenta)
+    verificando en vivo que NO esté abierta en el bróker, obteniendo precio/PnL real de cierre del historial
+    del bróker (FOREX.com o Excent Capital), cerrando el registro en `trades` y restaurando
+    atómicamente `margin_used + pnl` en `cuenta.Capital`.
+    """
+    if not idCuenta or int(idCuenta) <= 0:
+        return {"status": "error", "message": "Cuenta inválida."}
+
+    cta_row = dbSession.execute(text("""
+        SELECT c.idCuenta, c.Nombre AS nombreCuenta, c.Capital,
+               bc.loginUsuario, bc.tokenAcceso, bc.idBroker,
+               b.nombre AS nombreBroker, bc.Apikey, bc.Servidor
+        FROM cuenta c
+        JOIN brokercuenta bc ON bc.idCuenta = c.idCuenta AND bc.activo = 1
+        JOIN broker b ON bc.idBroker = b.idBroker
+        WHERE c.idCuenta = :idc
+        LIMIT 1
+    """), {"idc": int(idCuenta)}).mappings().first()
+
+    if not cta_row:
+        return {"status": "error", "message": f"Cuenta #{idCuenta} no tiene conexión activa de bróker."}
+
+    if idTrade:
+        open_trades = dbSession.execute(text("""
+            SELECT idTrade, idCuenta, strategy, symbol, direction, size, entryPrice,
+                   COALESCE(margin_used, 0) AS margin_used, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND idTrade = :idt AND status = 'OPEN'
+        """), {"idc": int(idCuenta), "idt": int(idTrade)}).mappings().fetchall()
+    else:
+        open_trades = dbSession.execute(text("""
+            SELECT idTrade, idCuenta, strategy, symbol, direction, size, entryPrice,
+                   COALESCE(margin_used, 0) AS margin_used, ticketId
+            FROM trades
+            WHERE idCuenta = :idc AND status = 'OPEN'
+            ORDER BY idTrade ASC
+        """), {"idc": int(idCuenta)}).mappings().fetchall()
+
+    if not open_trades:
+        return {
+            "status": "success",
+            "reconciledCount": 0,
+            "message": "No hay operaciones abiertas pendientes de conciliar para esta selección."
+        }
+
+    broker_name = str(cta_row.get("nombreBroker") or "").upper()
+    is_excent = "EXCENT" in broker_name
+    login_u = str(cta_row.get("loginUsuario") or "").strip()
+    token_p = str(cta_row.get("tokenAcceso") or "").strip()
+
+    live_ids = set()
+    forex_history_map: Dict[str, Dict[str, Any]] = {}
+    excent_client: Optional[ExcentClient] = None
+
+    try:
+        if is_excent:
+            excent_client = ExcentClient(username=login_u, password=token_p)
+            ok = await excent_client.authenticateUser()
+            if not ok or not excent_client.accountUuid:
+                return {"status": "error", "message": "No se pudo autenticar con Excent Capital para verificar posiciones."}
+            open_pos = await excent_client.getOpenPositions(excent_client.accountUuid)
+            live_ids = {str(p.get("uuid") or "").strip() for p in (open_pos or []) if p.get("uuid")}
+        else:
+            api_key = str(cta_row.get("Apikey") or "").strip()
+            fx = ForexClient(username=login_u, password=token_p, app_key=api_key or None)
+            auth_ok = await fx.authenticate()
+            if not auth_ok:
+                return {"status": "error", "message": "No se pudo autenticar con FOREX.com para verificar posiciones."}
+            info_ok = await fx.get_account_info()
+            if not info_ok or not fx.trading_account_id:
+                return {"status": "error", "message": "No se pudo obtener TradingAccountId en FOREX.com."}
+            headers = {"UserName": fx.username, "Session": fx.session_token}
+            async with httpx.AsyncClient() as http_client:
+                open_url = f"{fx.api_url}/order/openpositions?TradingAccountId={fx.trading_account_id}"
+                res_open = await http_client.get(open_url, headers=headers, timeout=20)
+                if res_open.status_code != 200:
+                    return {"status": "error", "message": f"Error HTTP {res_open.status_code} consultando posiciones abiertas en FOREX.com."}
+                for p in (res_open.json().get("OpenPositions") or []):
+                    oid = str(p.get("OrderId") or "").strip()
+                    if oid:
+                        live_ids.add(oid)
+
+                # Consultar historial reciente (últimas 200 operaciones cerradas)
+                try:
+                    hist_url = f"{fx.api_url}/order/tradehistory?TradingAccountId={fx.trading_account_id}&MaxResults=200"
+                    res_hist = await http_client.get(hist_url, headers=headers, timeout=20)
+                    if res_hist.status_code == 200:
+                        for h in (res_hist.json().get("TradeHistory") or []):
+                            for key_id in (h.get("OrderId"), h.get("OriginalOrderId"), h.get("ParentOrderId")):
+                                if key_id:
+                                    forex_history_map[str(key_id).strip()] = h
+                except Exception as ex_h:
+                    logger.warning(f"⚠️ [CONCILIACIÓN MANUAL] Error consultando TradeHistory FOREX.com: {ex_h}")
+    except Exception as ex_b:
+        logger.error(f"❌ [CONCILIACIÓN MANUAL] Error consultando bróker cuenta #{idCuenta}: {ex_b}", exc_info=True)
+        return {"status": "error", "message": f"Error consultando el bróker: {ex_b}"}
+
+    reconciled_details = []
+    skipped_live = []
+    total_pnl = 0.0
+    total_margin = 0.0
+    now_dt = datetime.now()
+
+    for tr in open_trades:
+        tid = str(tr.get("ticketId") or "").strip()
+        if tid and tid in live_ids:
+            skipped_live.append(f"#{tr['idTrade']} ({tr['symbol']} · Ticket {tid})")
+            continue
+
+        exit_px = float(tr.get("entryPrice") or 0.0)
+        realised_pnl = 0.0
+        source_lbl = "sin historial reciente (cerrado a breakeven/0)"
+
+        if is_excent and excent_client and tid:
+            try:
+                cres = await excent_client.fetchClosedPositionResult(tid)
+                if cres and (cres.get("fill_price") is not None or cres.get("pnl") is not None):
+                    if cres.get("fill_price") is not None:
+                        exit_px = float(cres["fill_price"])
+                    if cres.get("pnl") is not None:
+                        realised_pnl = round(float(cres["pnl"]), 2)
+                    source_lbl = "historial Excent Capital"
+            except Exception as ex_ec:
+                logger.warning(f"⚠️ [CONCILIACIÓN MANUAL] Excent history #{tr['idTrade']}: {ex_ec}")
+        elif (not is_excent) and tid and tid in forex_history_map:
+            h = forex_history_map[tid]
+            if h.get("Price") is not None:
+                exit_px = float(h["Price"])
+            if h.get("RealisedPnl") is not None:
+                realised_pnl = round(float(h["RealisedPnl"]), 2)
+            source_lbl = "TradeHistory FOREX.com"
+
+        upd = dbSession.execute(text("""
+            UPDATE trades
+            SET status = 'CLOSED',
+                exitPrice = :epx,
+                pnl = :pnl,
+                closeTime = :ct
+            WHERE idTrade = :idt AND status = 'OPEN'
+        """), {
+            "epx": exit_px,
+            "pnl": realised_pnl,
+            "ct": now_dt,
+            "idt": int(tr["idTrade"]),
+        })
+        if upd.rowcount == 1:
+            margin_rel = float(tr.get("margin_used") or 0.0)
+            delta_cap = round(margin_rel + realised_pnl, 2)
+            dbSession.execute(text("""
+                UPDATE cuenta
+                SET Capital = ROUND(COALESCE(Capital, 0) + :delta, 2)
+                WHERE idCuenta = :idc
+            """), {"delta": delta_cap, "idc": int(idCuenta)})
+            total_pnl += realised_pnl
+            total_margin += margin_rel
+            reconciled_details.append({
+                "idTrade": int(tr["idTrade"]),
+                "symbol": str(tr.get("symbol") or ""),
+                "ticketId": tid,
+                "exitPrice": exit_px,
+                "pnl": realised_pnl,
+                "marginReleased": round(margin_rel, 2),
+                "source": source_lbl,
+            })
+
+    dbSession.commit()
+
+    new_cap_row = dbSession.execute(
+        text("SELECT Capital FROM cuenta WHERE idCuenta = :idc"), {"idc": int(idCuenta)}
+    ).fetchone()
+    new_capital = round(float(new_cap_row[0] or 0.0), 2) if new_cap_row else 0.0
+
+    if not reconciled_details and skipped_live:
+        return {
+            "status": "warning",
+            "reconciledCount": 0,
+            "newCapital": new_capital,
+            "message": f"La(s) posición(es) siguen ABIERTAS en el bróker y no se cerraron: {', '.join(skipped_live)}."
+        }
+
+    msg = (
+        f"Conciliación manual completada en {cta_row['nombreCuenta']}: "
+        f"{len(reconciled_details)} operación(es) cerrada(s), "
+        f"PnL {total_pnl:+.2f} USD, margen liberado ${total_margin:,.2f} USD. "
+        f"Nuevo capital: ${new_capital:,.2f} USD."
+    )
+    logger.info(f"🤝 [CONCILIACIÓN MANUAL] {msg}")
+    return {
+        "status": "success",
+        "reconciledCount": len(reconciled_details),
+        "totalPnl": round(total_pnl, 2),
+        "totalMarginReleased": round(total_margin, 2),
+        "newCapital": new_capital,
+        "details": reconciled_details,
+        "skippedLive": skipped_live,
+        "message": msg,
+    }
+
+
+async def solicitarCorreccionHuerfana(
+    dbSession: Session,
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Envía una solicitud de corrección de posición huérfana/discrepancia al administrador vía Telegram.
+    """
+    from middleware.utils.communications import alertaInmediata
+
+    solicitante = str(payload.get("usuarioSolicitante") or "Usuario").strip()
+    id_cuenta = int(payload.get("idCuenta") or 0)
+    nombre_cuenta = str(payload.get("nombreCuenta") or f"Cuenta #{id_cuenta}").strip()
+    estrategia = str(payload.get("estrategia") or "-").strip()
+    symbol = str(payload.get("symbol") or "-").strip()
+    ticket_id = str(payload.get("ticketId") or "-").strip()
+    id_trade = payload.get("idTrade")
+    status_pos = str(payload.get("status") or "DISCREPANCIA").strip()
+    dir_at = str(payload.get("direccionAtalaia") or "-").strip()
+    dir_fx = str(payload.get("direccionForex") or "-").strip()
+    lotes_at = payload.get("lotesAtalaia", 0)
+    lotes_fx = payload.get("lotesForex", 0)
+    detalle = str(payload.get("detalleDiferencia") or "").strip()
+    nota = str(payload.get("nota") or "").strip()
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    msg_html = (
+        f"🤝 <b>SOLICITUD DE CORRECCIÓN · CONCILIACIÓN ATALA.ia</b>\n"
+        f"━━━━━━━━━━━━━━━━━\n"
+        f"👤 <b>Solicitante:</b> {solicitante}\n"
+        f"🏦 <b>Cuenta:</b> #{id_cuenta} · {nombre_cuenta}\n"
+        f"🎯 <b>Estrategia:</b> {estrategia}\n"
+        f"📈 <b>Emisora:</b> {symbol}\n"
+        f"⚠️ <b>Estado:</b> {status_pos}\n"
+        f"🎫 <b>Ticket Bróker:</b> {ticket_id}\n"
+        f"🔢 <b># Trade ATALAia:</b> {id_trade if id_trade else '-'}\n"
+        f"↕️ <b>Dirección (BD/Bróker):</b> {dir_at} / {dir_fx}\n"
+        f"📦 <b>Lotes (BD/Bróker):</b> {lotes_at} / {lotes_fx}\n"
+        f"📝 <b>Diagnóstico:</b> {detalle or 'Discrepancia detectada en conciliación'}\n"
+    )
+    if nota:
+        msg_html += f"💬 <b>Nota del usuario:</b> {nota}\n"
+    msg_html += f"🕒 <b>Fecha:</b> {now_str}"
+
+    # Enviar al administrador principal (cuenta #2 JCLNMRLS de Jaime Colin, admin) y a la cuenta afectada si es distinta
+    sent_targets = []
+    try:
+        admin_acc = dbSession.execute(text("""
+            SELECT c.idCuenta
+            FROM cuenta c
+            JOIN usuarioCuenta uc ON uc.idCuenta = c.idCuenta AND uc.activo = 1
+            JOIN usuario u ON u.idUsuario = uc.idUsuario
+            WHERE u.esAdmin = 1 AND c.Activo = 1
+            ORDER BY c.idCuenta ASC
+            LIMIT 1
+        """)).fetchone()
+        admin_acc_id = int(admin_acc[0]) if admin_acc else 2
+        await alertaInmediata(admin_acc_id, msg_html, prioridad=True)
+        sent_targets.append(admin_acc_id)
+    except Exception as ex_adm:
+        logger.warning(f"⚠️ [SOLICITUD CORRECCIÓN] Error notificando admin Telegram: {ex_adm}")
+
+    logger.info(
+        f"📩 [SOLICITUD CORRECCIÓN] Solicitante={solicitante} | Cuenta #{id_cuenta} ({nombre_cuenta}) | "
+        f"{estrategia} {symbol} | Ticket={ticket_id} | idTrade={id_trade} | Status={status_pos} | Notificados={sent_targets}"
+    )
+
+    return {
+        "status": "success",
+        "message": f"Solicitud de corrección enviada al administrador por Telegram (Ticket {ticket_id} · {symbol}).",
+        "timestamp": now_str,
     }

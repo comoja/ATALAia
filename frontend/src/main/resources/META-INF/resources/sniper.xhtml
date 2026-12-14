@@ -182,7 +182,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSniper}"
                                     rowKey="#{us.id}" emptyMessage="No hay pares SNIPER registrados" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not us.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{us.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSniperRowSelect}"
                                         process="@this" update=":aetherForm" oncomplete="handleUserSniperSelected();" />
 
@@ -213,10 +213,11 @@
                                             #{us.formattedPlaPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="TF"
+                                    <p:column headerText="$"
                                         style="text-align: center; padding: 1px 1px !important;">
-                                        <h:outputText value="#{us.temporalidad}"
-                                            style="font-size: 0.85rem; font-weight: 700;" />
+                                        <h:outputText value="#{us.formattedPlaUsd}"
+                                            style="#{us.plaUsdStyle}"
+                                            title="#{us.plaBadgeTooltip}" />
                                     </p:column>
                                     <p:column headerText="Conf"
                                         style="text-align: center; padding: 1px 1px !important;">

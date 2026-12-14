@@ -11,7 +11,7 @@ import re
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import pytz
@@ -60,7 +60,287 @@ def get_broker_live_price(db, idCuenta: int, symbol: str, fallback_px: float) ->
 
 
 _FOREX_RECONCILE_CACHE: Dict[int, Tuple[float, Set[str]]] = {}
+_EXCENT_RECONCILE_CACHE: Dict[int, Tuple[float, Set[str]]] = {}
+_PLA_KILL_CACHE: Dict[Tuple[int, str], float] = {}
 _FOREX_RECONCILE_LOCK = threading.Lock()
+
+_STRATEGY_USER_TABLE_MAP: Dict[str, Tuple[str, str, str]] = {
+    "RATIO": ("user_ratios", "RATIO", "UPPER(strategy) LIKE '%RATIO%'"),
+    "RATIOS": ("user_ratios", "RATIO", "UPPER(strategy) LIKE '%RATIO%'"),
+    "RIDER": ("userCART", "RIDER", "(UPPER(strategy) LIKE '%RIDER%' OR UPPER(strategy) LIKE '%CART%')"),
+    "CART": ("userCART", "RIDER", "(UPPER(strategy) LIKE '%RIDER%' OR UPPER(strategy) LIKE '%CART%')"),
+    "SNIPER": ("userSNIPER", "SNIPER", "UPPER(strategy) LIKE '%SNIPER%'"),
+    "BREAKOUT": ("userBREAKOUT", "BREAKOUT", "UPPER(strategy) LIKE '%BREAKOUT%'"),
+    "SILVERBULLET": ("userSILVERBULLET", "SILVERBULLET", "(UPPER(strategy) LIKE '%SILVER%' OR UPPER(strategy) LIKE '%BULLET%')"),
+    "QTREND": ("userQTREND", "QTREND", "UPPER(strategy) LIKE '%QTREND%'"),
+    "ICHIMOKU": ("userICHIMOKU", "ICHIMOKU", "UPPER(strategy) LIKE '%ICHIMOKU%'"),
+    "VWAP": ("userVWAP", "VWAP", "UPPER(strategy) LIKE '%VWAP%'"),
+    "PATRON4H": ("userPATRON4H", "PATRON4H", "UPPER(strategy) LIKE '%PATRON4H%'"),
+    "SPEEDBOT": ("userSPEEDBOT", "SPEEDBOT", "UPPER(strategy) LIKE '%SPEEDBOT%'"),
+}
+
+
+def is_pla_red_alert(
+    net_profit: float,
+    pla_pct: float,
+    closed_trades: int,
+    open_trades: int,
+    win_rate: float,
+) -> bool:
+    """
+    Replica exacta de DashboardBean.UserRatioDto.isPlaAlert() (cápsula %PLA rojo intenso):
+      - Pérdida semanal (net_profit < 0 y pla_pct < 0) y al menos uno de:
+        1) >= 10 ops cerradas (o >= 12 totales) con WR <= 25%
+        2) >= 8 ops cerradas con %PLA <= -50%
+        3) >= 5 ops cerradas con WR = 0% y %PLA <= -100%
+    """
+    if net_profit >= 0.0 or pla_pct >= 0.0:
+        return False
+    total_ops = int(closed_trades) + int(open_trades)
+    low_wr_high_sample = (closed_trades >= 10 or total_ops >= 12) and win_rate <= 25.0
+    severe_weekly_loss = (closed_trades >= 8) and pla_pct <= -50.0
+    zero_wr_heavy_loss = (closed_trades >= 5) and win_rate <= 0.01 and pla_pct <= -100.0
+    return low_wr_high_sample or severe_weekly_loss or zero_wr_heavy_loss
+
+
+def enforce_pla_alert_auto_disable(
+    db,
+    idCuenta: int,
+    strategy_name: str,
+    logger: logging.Logger,
+    force: bool = False,
+) -> int:
+    """
+    Desactiva automáticamente (operar = 0) cualquier emisora/ratio activo cuya cápsula %PLA semanal
+    (Dom 00:00 -> hoy) haya entrado en alerta rojo intenso (`is_pla_red_alert`).
+    No cierra posiciones abiertas en curso; únicamente evita nuevas entradas.
+    """
+    s_key = str(strategy_name or "").strip().upper().replace(" ", "").replace("_", "")
+    spec = _STRATEGY_USER_TABLE_MAP.get(s_key)
+    if not spec or not idCuenta:
+        return 0
+    tbl, label, strat_sql = spec
+    cache_k = (int(idCuenta), label)
+    now_ts = time.time()
+    if not force:
+        with _FOREX_RECONCILE_LOCK:
+            last_ts = _PLA_KILL_CACHE.get(cache_k, 0.0)
+            if (now_ts - last_ts) < 60.0:
+                return 0
+            _PLA_KILL_CACHE[cache_k] = now_ts
+
+    disabled = 0
+    try:
+        now_dt = datetime.now()
+        days_since_sun = (now_dt.weekday() + 1) % 7
+        week_start = (now_dt - timedelta(days=days_since_sun)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+        if tbl == "user_ratios":
+            active_rows = db.execute(text("""
+                SELECT id, numerador, denominador FROM user_ratios
+                WHERE idCuenta = :idc AND operar = 1 AND (borrado = 0 OR borrado IS NULL)
+            """), {"idc": int(idCuenta)}).mappings().fetchall()
+        else:
+            active_rows = db.execute(text(f"""
+                SELECT id, symbol FROM `{tbl}`
+                WHERE idCuenta = :idc AND operar = 1 AND (borrado = 0 OR borrado IS NULL)
+            """), {"idc": int(idCuenta)}).mappings().fetchall()
+        if not active_rows:
+            return 0
+
+        # A. Auto-desactivar también emisoras activas sin capital suficiente (uña naranja)
+        try:
+            from backend.api.routes import check_account_capital_for_symbol
+            acc_cap_c: Dict[int, Tuple[float, float]] = {}
+            sym_px_c: Dict[str, Tuple[float, float, float]] = {}
+            remaining_active = []
+            for r in active_rows:
+                can_aff = True
+                cap_rsn = ""
+                sym_lbl = f"{r['numerador']}/{r['denominador']}" if tbl == "user_ratios" else str(r["symbol"] or "")
+                if tbl == "user_ratios":
+                    _, _, reqA = check_account_capital_for_symbol(db, int(idCuenta), str(r["numerador"] or ""), acc_cap_c, sym_px_c)
+                    _, _, reqB = check_account_capital_for_symbol(db, int(idCuenta), str(r["denominador"] or ""), acc_cap_c, sym_px_c)
+                    cap_cur = acc_cap_c.get(int(idCuenta), (0.0, 200.0))[0]
+                    req_tot = round(reqA + reqB, 2)
+                    if req_tot > 0 and cap_cur < req_tot:
+                        can_aff = False
+                        cap_rsn = f"req ${req_tot:,.2f} > cap ${cap_cur:,.2f}"
+                else:
+                    can_aff, cap_rsn, _ = check_account_capital_for_symbol(db, int(idCuenta), sym_lbl, acc_cap_c, sym_px_c)
+                if not can_aff:
+                    res = db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(r["id"])})
+                    if res.rowcount == 1:
+                        disabled += 1
+                        logger.warning(
+                            f"🟠 [{label}] AUTO-DESACTIVADA (Uña Naranja / Capital Insuficiente): {sym_lbl} "
+                            f"(id={r['id']}, Cuenta #{idCuenta}) | {cap_rsn}"
+                        )
+                else:
+                    remaining_active.append(r)
+            active_rows = remaining_active
+            if disabled > 0:
+                db.commit()
+        except Exception as ex_cap:
+            logger.debug(f"[{label}] Capital auto-disable skip acc #{idCuenta}: {ex_cap}")
+
+        if not active_rows:
+            return disabled
+
+        t_rows = db.execute(text(f"""
+            SELECT symbol, setup, status, COALESCE(pnl, 0) AS pnl, COALESCE(margin_used, 0) AS margin_used
+            FROM trades
+            WHERE idCuenta = :idc
+              AND {strat_sql}
+              AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :ws)
+        """), {"idc": int(idCuenta), "ws": week_start}).mappings().fetchall()
+        if not t_rows:
+            return 0
+
+        stats: Dict[str, Dict[str, Any]] = {}
+        for tr in t_rows:
+            if tbl == "user_ratios":
+                k = str(tr["setup"] or "").replace(" Cobertura", "").strip().upper()
+            else:
+                k = str(tr["symbol"] or tr["setup"] or "").replace("/", "").replace("_", "").upper().strip()
+            if not k:
+                continue
+            st = stats.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
+            p_val = float(tr["pnl"] or 0.0)
+            if str(tr["status"] or "").upper() == "OPEN":
+                st["open"] += 1
+            else:
+                st["closed"] += 1
+                st["pnl"] += p_val
+                if p_val > 0:
+                    st["wins"] += 1
+            st["margin"] += float(tr["margin_used"] or 0.0)
+
+        for r in active_rows:
+            if tbl == "user_ratios":
+                k1 = f"{str(r['numerador'] or '').strip()} - {str(r['denominador'] or '').strip()}".upper()
+                k2 = f"{str(r['denominador'] or '').strip()} - {str(r['numerador'] or '').strip()}".upper()
+                st = stats.get(k1) or stats.get(k2)
+                sym_lbl = f"{r['numerador']}/{r['denominador']}"
+            else:
+                k = str(r["symbol"] or "").replace("/", "").replace("_", "").upper().strip()
+                st = stats.get(k)
+                sym_lbl = str(r["symbol"] or "")
+            if not st:
+                continue
+            closed_c = st["closed"]
+            open_c = st["open"]
+            mrg = st["margin"]
+            np = round(st["pnl"], 2)
+            pla_pct = round((np / mrg) * 100.0, 2) if mrg > 0 else 0.0
+            wr = round((st["wins"] / closed_c) * 100.0, 1) if closed_c > 0 else 0.0
+
+            if is_pla_red_alert(np, pla_pct, closed_c, open_c, wr):
+                res = db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(r["id"])})
+                if res.rowcount == 1:
+                    disabled += 1
+                    logger.warning(
+                        f"🛑 [{label}] AUTO-DESACTIVADA (Alerta %PLA Rojo Intenso): {sym_lbl} "
+                        f"(id={r['id']}, Cuenta #{idCuenta}) | Cerradas={closed_c} WR={wr:.0f}% | "
+                        f"PnL=${np:,.2f} | %PLA={pla_pct:+.1f}%"
+                    )
+        if disabled > 0:
+            db.commit()
+    except Exception as e:
+        logger.debug(f"[{label}] PLA auto-disable skip acc #{idCuenta}: {e}")
+    return disabled
+
+
+def _reconcile_excent_closed_trades(
+    db,
+    idCuenta: int,
+    strategy_name: str,
+    excent_rows: List[Tuple[Dict[str, Any], str]],
+    logger: logging.Logger,
+) -> int:
+    """Sincroniza posiciones cerradas por SL/TP (o cierre manual) directamente en Excent Capital."""
+    if not excent_rows:
+        return 0
+    reconciled = 0
+    try:
+        import asyncio
+        bc = db.execute(text("""
+            SELECT loginUsuario, tokenAcceso
+            FROM brokercuenta
+            WHERE idCuenta = :idc AND activo = 1
+            LIMIT 1
+        """), {"idc": int(idCuenta)}).mappings().first()
+        if not bc or not bc.get("loginUsuario") or not bc.get("tokenAcceso"):
+            return 0
+
+        sistema_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        if sistema_root not in sys.path:
+            sys.path.insert(0, sistema_root)
+        from Webhook.services.excent_client import ExcentClient
+
+        now_ts = time.time()
+        live_uuids: Optional[Set[str]] = None
+        with _FOREX_RECONCILE_LOCK:
+            cached = _EXCENT_RECONCILE_CACHE.get(int(idCuenta))
+            if cached and (now_ts - cached[0]) < 45.0:
+                live_uuids = set(cached[1])
+
+        async def _sync_async():
+            nonlocal live_uuids
+            ex = ExcentClient(username=bc["loginUsuario"], password=bc["tokenAcceso"])
+            ok = await ex.authenticateUser()
+            if not ok or not ex.accountUuid:
+                return []
+            if live_uuids is None:
+                open_pos = await ex.getOpenPositions(ex.accountUuid)
+                live_uuids = {str(p.get("uuid") or "").strip() for p in (open_pos or []) if p.get("uuid")}
+                with _FOREX_RECONCILE_LOCK:
+                    _EXCENT_RECONCILE_CACHE[int(idCuenta)] = (time.time(), set(live_uuids))
+            missing = [(tr, tid) for (tr, tid) in excent_rows if tid not in live_uuids]
+            if not missing:
+                return []
+            results = []
+            for tr, tid in missing:
+                closed_res = await ex.fetchClosedPositionResult(tid)
+                if closed_res and (closed_res.get("fill_price") is not None or closed_res.get("pnl") is not None):
+                    results.append((tr, tid, closed_res))
+            return results
+
+        try:
+            closed_list = asyncio.run(_sync_async())
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            try:
+                closed_list = loop.run_until_complete(_sync_async())
+            finally:
+                loop.close()
+
+        now_cdmx = datetime.now(CDMX_TZ).replace(tzinfo=None)
+        for tr, tid, closed_res in (closed_list or []):
+            exit_px = float(closed_res.get("fill_price") or tr.get("entryPrice") or 0.0)
+            realised_pnl = round(float(closed_res.get("pnl") or 0.0), 2)
+            upd = db.execute(text("""
+                UPDATE trades
+                SET status = 'CLOSED', exitPrice = :epx, pnl = :pnl, closeTime = :ct
+                WHERE idTrade = :idt AND status = 'OPEN'
+            """), {"epx": exit_px, "pnl": realised_pnl, "ct": now_cdmx, "idt": tr["idTrade"]})
+            if upd.rowcount == 1:
+                margin_rel = float(tr.get("margin_used") or 0.0)
+                delta_cap = round(margin_rel + realised_pnl, 2)
+                db.execute(text("""
+                    UPDATE cuenta SET Capital = ROUND(COALESCE(Capital, 0) + :delta, 2)
+                    WHERE idCuenta = :idc
+                """), {"delta": delta_cap, "idc": int(idCuenta)})
+                db.commit()
+                reconciled += 1
+                logger.info(
+                    f"🔄 [{strategy_name}] Conciliado cierre externo Excent Capital: "
+                    f"trade #{tr['idTrade']} ({tr['symbol']}) exit={exit_px} pnl={realised_pnl:+.2f} "
+                    f"margin={margin_rel:.2f} capital_delta={delta_cap:+.2f}"
+                )
+    except Exception as e:
+        logger.debug(f"[{strategy_name}] Excent reconcile skip acc #{idCuenta}: {e}")
+    return reconciled
 
 
 def reconcile_broker_closed_trades(
@@ -79,6 +359,8 @@ def reconcile_broker_closed_trades(
     """
     reconciled = 0
     try:
+        # Regla institucional de protección: auto-desactivar emisoras cuyo %PLA semanal entró en rojo intenso
+        enforce_pla_alert_auto_disable(db, int(idCuenta), strategy_name, logger)
         pats = strategy_patterns or [f"%{strategy_name.upper()}%"]
         like_clauses = " OR ".join([f"UPPER(strategy) LIKE :pat{i}" for i in range(len(pats))])
         params: Dict[str, Any] = {"idc": int(idCuenta)}
@@ -98,16 +380,22 @@ def reconcile_broker_closed_trades(
 
         now_dt = datetime.now()
         forex_rows = []
+        excent_rows = []
         for tr in open_rows:
             tid = str(tr["ticketId"]).strip()
-            if not tid.isdigit():
-                continue
             ot = tr.get("openTime")
             if ot and isinstance(ot, datetime) and (now_dt - ot).total_seconds() < 45:
                 continue
-            forex_rows.append((tr, tid))
+            if tid.isdigit():
+                forex_rows.append((tr, tid))
+            elif "-" in tid and len(tid) >= 32:
+                excent_rows.append((dict(tr), tid))
+
+        if excent_rows:
+            reconciled += _reconcile_excent_closed_trades(db, int(idCuenta), strategy_name, excent_rows, logger)
+
         if not forex_rows:
-            return 0
+            return reconciled
 
         from backend.api.routes import _get_account_forex_config
         import requests

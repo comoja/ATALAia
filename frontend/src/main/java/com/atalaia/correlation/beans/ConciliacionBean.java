@@ -45,9 +45,119 @@ public class ConciliacionBean implements Serializable {
     // Jerarquía de Usuarios
     private List<UsuarioConciliacionDto> usuarios = new ArrayList<>();
 
+    // Solicitud de corrección (modal/nota opcional)
+    private Integer reqIdCuenta;
+    private String reqNombreCuenta = "";
+    private String reqEstrategia = "";
+    private PosicionConciliacionDto reqPosicion;
+    private String reqNota = "";
+
     @PostConstruct
     public void init() {
         log.info("Inicializando ConciliacionBean...");
+    }
+
+    public void abrirModalConciliacion() {
+        if (this.securityBean != null) {
+            if (!this.securityBean.isAdmin()) {
+                this.filtroUsuarioId = this.securityBean.getIdUsuario();
+            } else {
+                this.filtroUsuarioId = this.securityBean.getSelectedUserId();
+            }
+        }
+        consultar();
+    }
+
+    public void conciliarHuerfana(CuentaConciliacionDto cta, PosicionConciliacionDto pos) {
+        if (cta == null || pos == null) return;
+        ejecutarConciliacionManual(cta.getIdCuenta(), cta.getNombreCuenta(), pos.getIdTrade(), pos.getTicketId());
+    }
+
+    public void conciliarCuentaCompleta(CuentaConciliacionDto cta) {
+        if (cta == null) return;
+        ejecutarConciliacionManual(cta.getIdCuenta(), cta.getNombreCuenta(), null, null);
+    }
+
+    private void ejecutarConciliacionManual(Integer idCuenta, String nombreCuenta, Integer idTrade, String ticketId) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            String url = backendUrl + "/api/v1/conciliacion/conciliar-huerfana";
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("idCuenta", idCuenta);
+            if (idTrade != null) payload.put("idTrade", idTrade);
+            if (ticketId != null && !"-".equals(ticketId)) payload.put("ticketId", ticketId);
+
+            log.info("🤝 Ejecutando conciliación manual: cuenta={} idTrade={} ticket={}", idCuenta, idTrade, ticketId);
+            String respStr = restTemplate.postForObject(url, payload, String.class);
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode root = respStr != null ? mapper.readTree(respStr) : null;
+            String st = root != null ? root.path("status").asText("error") : "error";
+            String msg = root != null ? root.path("message").asText("Respuesta vacía del servidor.") : "Sin respuesta.";
+
+            javax.faces.application.FacesMessage.Severity sev = "success".equalsIgnoreCase(st)
+                    ? javax.faces.application.FacesMessage.SEVERITY_INFO
+                    : ("warning".equalsIgnoreCase(st)
+                        ? javax.faces.application.FacesMessage.SEVERITY_WARN
+                        : javax.faces.application.FacesMessage.SEVERITY_ERROR);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(sev, "Conciliación Manual · " + nombreCuenta, msg));
+
+            consultar();
+        } catch (Exception e) {
+            log.error("Error en conciliación manual: {}", e.getMessage(), e);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error de Conciliación", "No se pudo conciliar: " + e.getMessage()));
+        }
+    }
+
+    public void prepararSolicitudCorreccion(CuentaConciliacionDto cta, EstrategiaConciliacionDto strat, PosicionConciliacionDto pos) {
+        this.reqIdCuenta = cta != null ? cta.getIdCuenta() : null;
+        this.reqNombreCuenta = cta != null ? cta.getNombreCuenta() : "";
+        this.reqEstrategia = strat != null ? strat.getEstrategia() : "";
+        this.reqPosicion = pos;
+        this.reqNota = "";
+    }
+
+    public void enviarSolicitudCorreccion() {
+        if (this.reqPosicion == null) return;
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            String url = backendUrl + "/api/v1/conciliacion/pedir-correccion";
+            Map<String, Object> payload = new HashMap<>();
+            String solicitante = (this.securityBean != null && this.securityBean.getNombreCompleto() != null)
+                    ? this.securityBean.getNombreCompleto()
+                    : "Usuario ATALA.ia";
+            payload.put("usuarioSolicitante", solicitante);
+            payload.put("idCuenta", this.reqIdCuenta);
+            payload.put("nombreCuenta", this.reqNombreCuenta);
+            payload.put("estrategia", this.reqEstrategia);
+            payload.put("symbol", this.reqPosicion.getSymbol());
+            payload.put("ticketId", this.reqPosicion.getTicketId());
+            payload.put("idTrade", this.reqPosicion.getIdTrade());
+            payload.put("status", this.reqPosicion.getStatus());
+            payload.put("direccionAtalaia", this.reqPosicion.getDireccionAtalaia());
+            payload.put("direccionForex", this.reqPosicion.getDireccionForex());
+            payload.put("lotesAtalaia", this.reqPosicion.getLotesAtalaia());
+            payload.put("lotesForex", this.reqPosicion.getLotesForex());
+            payload.put("detalleDiferencia", this.reqPosicion.getDetalleDiferencia());
+            payload.put("nota", this.reqNota);
+
+            String respStr = restTemplate.postForObject(url, payload, String.class);
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode root = respStr != null ? mapper.readTree(respStr) : null;
+            String msg = root != null ? root.path("message").asText("Solicitud enviada.") : "Solicitud enviada.";
+
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO,
+                            "📩 Solicitud de Corrección Enviada", msg));
+            this.reqNota = "";
+        } catch (Exception e) {
+            log.error("Error enviando solicitud de corrección: {}", e.getMessage(), e);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
+                            "Error al Enviar Solicitud", "No se pudo notificar: " + e.getMessage()));
+        }
     }
 
     public void onFiltroUsuarioChange() {
@@ -214,20 +324,25 @@ public class ConciliacionBean implements Serializable {
     public void setFiltroUsuarioId(Integer filtroUsuarioId) { this.filtroUsuarioId = filtroUsuarioId; }
 
     public KpiResumenDto getKpiGlobal() {
-        if (!this.consultado && !this.cargando) {
-            consultar();
-        }
         return kpiGlobal;
     }
     public void setKpiGlobal(KpiResumenDto kpiGlobal) { this.kpiGlobal = kpiGlobal; }
 
     public List<UsuarioConciliacionDto> getUsuarios() {
-        if (!this.consultado && !this.cargando) {
-            consultar();
-        }
         return usuarios;
     }
     public void setUsuarios(List<UsuarioConciliacionDto> usuarios) { this.usuarios = usuarios; }
+
+    public Integer getReqIdCuenta() { return reqIdCuenta; }
+    public void setReqIdCuenta(Integer reqIdCuenta) { this.reqIdCuenta = reqIdCuenta; }
+    public String getReqNombreCuenta() { return reqNombreCuenta; }
+    public void setReqNombreCuenta(String reqNombreCuenta) { this.reqNombreCuenta = reqNombreCuenta; }
+    public String getReqEstrategia() { return reqEstrategia; }
+    public void setReqEstrategia(String reqEstrategia) { this.reqEstrategia = reqEstrategia; }
+    public PosicionConciliacionDto getReqPosicion() { return reqPosicion; }
+    public void setReqPosicion(PosicionConciliacionDto reqPosicion) { this.reqPosicion = reqPosicion; }
+    public String getReqNota() { return reqNota; }
+    public void setReqNota(String reqNota) { this.reqNota = reqNota; }
 
     // ==========================================
     // DTOs INTERNOS ESTRUCTURADOS

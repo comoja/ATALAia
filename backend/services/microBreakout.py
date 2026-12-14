@@ -142,6 +142,18 @@ def getAdaptiveConfigForBreakout(db, symbol: str) -> Dict[str, Any]:
     return defaultCfg
 
 
+BREAKOUT_DIRECTIONAL_TSL_ASSETS = {
+    "XAUUSD", "NAS100", "BTCUSD", "US30", "XAGUSD", "XTIUSD", "XBRUSD", "ETHEREUM", "ETHUSD"
+}
+BREAKOUT_TSL_TP_TRIGGER_PCT = 0.60   # Activa TSL automático al alcanzar >= 60% del avance hacia TP
+BREAKOUT_TSL_MIN_LOCK_PCT = 0.35     # Al activarse TSL, asegura mínimo 35% del recorrido hacia TP
+
+
+def is_directional_tsl_asset(symbol: str) -> bool:
+    clean = str(symbol or "").upper().replace("/", "").replace("_", "").replace("-", "").strip()
+    return clean in BREAKOUT_DIRECTIONAL_TSL_ASSETS
+
+
 def calculateBreakoutRangeAndSignals(
     df: pd.DataFrame,
     symbol: str,
@@ -153,7 +165,11 @@ def calculateBreakoutRangeAndSignals(
     usarEma200: bool = True,
     usarImpulseMacd: bool = True,
     cuerpoVelaMin: float = 0.60,
-    modoEntrada: str = "OB_RETEST"
+    modoEntrada: str = "OB_RETEST",
+    usarTSL: bool = False,
+    usarBreakEven: bool = True,
+    initialCapital: float = 1000.0,
+    riskPct: float = 1.0,
 ) -> Dict[str, Any]:
     """
     Calcula los rangos de apertura matutina (NY o Londres), detecta rupturas
@@ -581,6 +597,13 @@ def calculateBreakoutRangeAndSignals(
         exitPx = entryPx
         exitReason = "CIERRE_SESION"
         exitTs = entryTs
+        simSl = slPx
+        simBe = False
+        simBestHigh = entryPx
+        simBestLow = entryPx
+        tpSpan = abs(tpPx - entryPx)
+        effectiveTsl = bool(usarTSL) or is_directional_tsl_asset(symbol)
+        atrDay = float((df_day["high"] - df_day["low"]).tail(14).mean()) if len(df_day) >= 5 else max(riskDist * 0.5, 1e-5)
 
         for aIdx, aRow in df_after.iterrows():
             aHigh = float(aRow["high"])
@@ -588,27 +611,51 @@ def calculateBreakoutRangeAndSignals(
             exitTs = aIdx
 
             if breakoutDir == "LARGO":
+                if aLow <= simSl:
+                    exitPx = simSl
+                    exitReason = "TRAILING_STOP" if (simSl > entryPx) else ("BREAK_EVEN" if simBe else "STOP_LOSS")
+                    isClosed = True
+                    break
                 if aHigh >= tpPx:
                     exitPx = tpPx
                     exitReason = "TAKE_PROFIT"
                     isClosed = True
                     break
-                elif aLow <= slPx:
-                    exitPx = slPx
-                    exitReason = "STOP_LOSS"
+                if aHigh > simBestHigh:
+                    simBestHigh = aHigh
+                if tpSpan > 0:
+                    prog = (simBestHigh - entryPx) / tpSpan
+                    if usarBreakEven and not simBe and prog >= 0.50:
+                        simSl = max(simSl, entryPx)
+                        simBe = True
+                    if effectiveTsl and prog >= BREAKOUT_TSL_TP_TRIGGER_PCT:
+                        minLock = entryPx + tpSpan * BREAKOUT_TSL_MIN_LOCK_PCT
+                        candSl = min(max(simBestHigh - atrDay * 1.5, minLock), tpPx)
+                        if candSl > simSl:
+                            simSl = candSl
+            else:  # CORTO
+                if aHigh >= simSl:
+                    exitPx = simSl
+                    exitReason = "TRAILING_STOP" if (simSl < entryPx) else ("BREAK_EVEN" if simBe else "STOP_LOSS")
                     isClosed = True
                     break
-            else:  # CORTO
                 if aLow <= tpPx:
                     exitPx = tpPx
                     exitReason = "TAKE_PROFIT"
                     isClosed = True
                     break
-                elif aHigh >= slPx:
-                    exitPx = slPx
-                    exitReason = "STOP_LOSS"
-                    isClosed = True
-                    break
+                if aLow < simBestLow:
+                    simBestLow = aLow
+                if tpSpan > 0:
+                    prog = (entryPx - simBestLow) / tpSpan
+                    if usarBreakEven and not simBe and prog >= 0.50:
+                        simSl = min(simSl, entryPx)
+                        simBe = True
+                    if effectiveTsl and prog >= BREAKOUT_TSL_TP_TRIGGER_PCT:
+                        minLock = entryPx - tpSpan * BREAKOUT_TSL_MIN_LOCK_PCT
+                        candSl = max(min(simBestLow + atrDay * 1.5, minLock), tpPx)
+                        if candSl < simSl:
+                            simSl = candSl
 
         if not isClosed and not df_after.empty:
             exitPx = float(df_after.iloc[-1]["close"])
@@ -651,43 +698,72 @@ def calculateBreakoutRangeAndSignals(
             "stopLoss": round(slPx, 5),
             "takeProfit": round(tpPx, 5),
             "pnlPips": round(pnlPips, 1),
+            "riskPips": round(riskDist * pipMult, 2),
             "isWin": isWin,
             "exitReason": exitReason
         })
 
-    # Calcular Métricas del Backtest
+    # Calcular Métricas del Backtest con base en el Capital real de la cuenta
+    baseCap = float(initialCapital) if (initialCapital and float(initialCapital) > 0) else 1000.0
+    riskMoney = max(1.0, baseCap * (float(riskPct or 1.0) / 100.0))
+
     totalTrades = len(trades)
     winningTrades = sum(1 for t in trades if t["isWin"])
     losingTrades = totalTrades - winningTrades
     winRate = (winningTrades / totalTrades * 100.0) if totalTrades > 0 else 0.0
 
-    grossProfitPips = sum(t["pnlPips"] for t in trades if t["pnlPips"] > 0)
-    grossLossPips = abs(sum(t["pnlPips"] for t in trades if t["pnlPips"] < 0))
-    profitFactor = (grossProfitPips / grossLossPips) if grossLossPips > 0 else (99.0 if grossProfitPips > 0 else 0.0)
-    netPnlPips = sum(t["pnlPips"] for t in trades)
-
-    # Curva de Equity acumulada
+    # Curva de Equity acumulada y PnL ($) real por trade
     equityCurve = []
-    runningBalance = 1000.0  # Base estándar $1,000 USD
-    peakBalance = runningBalance
+    runningBalance = baseCap
+    peakBalance = baseCap
+    minBalance = baseCap
     maxDrawdownPct = 0.0
+    maxDrawdownUsd = 0.0
+    grossWinUsd = 0.0
+    grossLossUsd = 0.0
+    operatedDates = set()
 
-    equityCurve.append({"time": "Inicio", "balance": runningBalance})
+    equityCurve.append({"time": "Inicio", "balance": round(runningBalance, 2)})
     for t in trades:
-        # Estimación aproximada: $10 USD por cada 10 pips (1 lote estándar) o normalizado
-        tradeDollarPnl = round(t["pnlPips"] * 1.5, 2)
+        rPips = float(t.get("riskPips") or 0.0)
+        pPips = float(t.get("pnlPips") or 0.0)
+        if rPips > 1e-6:
+            rMult = max(-1.5, min(pPips / rPips, 10.0))
+            tradeDollarPnl = round(riskMoney * rMult, 2)
+        else:
+            tradeDollarPnl = round(pPips * 1.5, 2)
+        t["pnl"] = tradeDollarPnl
+        if tradeDollarPnl > 0:
+            grossWinUsd += tradeDollarPnl
+        elif tradeDollarPnl < 0:
+            grossLossUsd += abs(tradeDollarPnl)
+
         runningBalance += tradeDollarPnl
         if runningBalance > peakBalance:
             peakBalance = runningBalance
-        dd = ((peakBalance - runningBalance) / peakBalance * 100.0) if peakBalance > 0 else 0.0
+        if runningBalance < minBalance:
+            minBalance = runningBalance
+        ddUsd = max(0.0, peakBalance - runningBalance)
+        if ddUsd > maxDrawdownUsd:
+            maxDrawdownUsd = ddUsd
+        dd = (ddUsd / peakBalance * 100.0) if peakBalance > 0 else 0.0
         if dd > maxDrawdownPct:
             maxDrawdownPct = dd
+
+        ot = str(t.get("openTime") or "")
+        if len(ot) >= 10:
+            operatedDates.add(ot[:10])
 
         equityCurve.append({
             "time": t["closeTime"],
             "balance": round(runningBalance, 2),
             "pnl": tradeDollarPnl
         })
+
+    netPnlPips = sum(t["pnlPips"] for t in trades)
+    profitFactor = (grossWinUsd / grossLossUsd) if grossLossUsd > 0 else (99.0 if grossWinUsd > 0 else 0.0)
+    netProfitUsd = round(runningBalance - baseCap, 2)
+    totalReturnPct = round((netProfitUsd / baseCap) * 100.0, 2) if baseCap > 0 else 0.0
 
     metrics = {
         "totalTrades": totalTrades,
@@ -696,10 +772,15 @@ def calculateBreakoutRangeAndSignals(
         "winRate": round(winRate, 1),
         "profitFactor": round(min(profitFactor, 99.0), 2),
         "netPnlPips": round(netPnlPips, 1),
-        "netProfit": round(runningBalance - 1000.0, 2),
-        "maxDrawdownPct": round(maxDrawdownPct, 1),
-        "initialCapital": 1000.0,
-        "finalBalance": round(runningBalance, 2)
+        "netProfit": netProfitUsd,
+        "totalReturnPct": totalReturnPct,
+        "maxDrawdownPct": round(maxDrawdownPct, 2),
+        "capitalDisminuido": round(maxDrawdownUsd, 2),
+        "minCapital": round(minBalance, 2),
+        "initialCapital": round(baseCap, 2),
+        "finalBalance": round(runningBalance, 2),
+        "finalCapital": round(runningBalance, 2),
+        "operatedDays": len(operatedDates),
     }
 
     return {
@@ -951,11 +1032,15 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
                 isBe = True
                 slPx = newSl
 
-        # B. Trailing Stop Loss opcional
-        canTsl = usarTSL and slPx and (isBe or not usarBreakEven)
+        # B. Trailing Stop Loss Inteligente por % de avance hacia TP:
+        #    Se activa automáticamente en emisoras direccionales (XAU/USD, NAS100, BTC/USD, etc.)
+        #    o cuando usarTSL=True, SOLO cuando la ganancia alcanza >= 60% del recorrido hacia el TP.
+        effectiveTsl = bool(usarTSL) or is_directional_tsl_asset(symbol)
+        canTsl = effectiveTsl and slPx and tpPx and entryPx and (abs(tpPx - entryPx) > 1e-9)
         if canTsl:
             atrVal = float((df["high"].iloc[-14:] - df["low"].iloc[-14:]).mean()) if len(df) >= 14 else 0.0010
             slDistance = atrVal * 1.5
+            tpSpan = abs(tpPx - entryPx)
 
             trOpenTime = firstTr.get("openTime")
             bestHigh = highVal
@@ -971,23 +1056,30 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
                 except Exception:
                     pass
 
-            if isLong:
-                candidateSl = bestHigh - slDistance
-                if tpPx is not None:
-                    candidateSl = min(candidateSl, tpPx)
-                if candidateSl > slPx:
-                    dbSession.execute(text("UPDATE trades SET stopLoss = :nsl WHERE idTrade = :idt"), {"nsl": candidateSl, "idt": firstTr["idTrade"]})
-                    dbSession.commit()
-                    logger.info(f"📈 [BREAKOUT] TSL avanzado para #{firstTr['idTrade']} en {symbol} (LARGO): {slPx:.5f} -> {candidateSl:.5f}")
-                    slPx = candidateSl
-            else:
-                candidateSl = bestLow + slDistance
-                if tpPx is not None:
-                    candidateSl = max(candidateSl, tpPx)
-                if candidateSl < slPx:
-                    dbSession.execute(text("UPDATE trades SET stopLoss = :nsl WHERE idTrade = :idt"), {"nsl": candidateSl, "idt": firstTr["idTrade"]})
-                    dbSession.commit()
-                    logger.info(f"📉 [BREAKOUT] TSL avanzado para #{firstTr['idTrade']} en {symbol} (CORTO): {slPx:.5f} -> {candidateSl:.5f}")
+            tpProgress = ((bestHigh - entryPx) / tpSpan) if isLong else ((entryPx - bestLow) / tpSpan)
+            if tpProgress >= BREAKOUT_TSL_TP_TRIGGER_PCT:
+                if isLong:
+                    minLockSl = entryPx + tpSpan * BREAKOUT_TSL_MIN_LOCK_PCT
+                    candidateSl = min(max(bestHigh - slDistance, minLockSl), tpPx)
+                    if candidateSl > slPx:
+                        dbSession.execute(text("UPDATE trades SET stopLoss = :nsl WHERE idTrade = :idt"), {"nsl": candidateSl, "idt": firstTr["idTrade"]})
+                        dbSession.commit()
+                        logger.info(
+                            f"📈 [BREAKOUT] TSL Dinámico ({tpProgress*100:.0f}% hacia TP) #{firstTr['idTrade']} "
+                            f"en {symbol} (LARGO): {slPx:.5f} -> {candidateSl:.5f}"
+                        )
+                        slPx = candidateSl
+                else:
+                    minLockSl = entryPx - tpSpan * BREAKOUT_TSL_MIN_LOCK_PCT
+                    candidateSl = max(min(bestLow + slDistance, minLockSl), tpPx)
+                    if candidateSl < slPx:
+                        dbSession.execute(text("UPDATE trades SET stopLoss = :nsl WHERE idTrade = :idt"), {"nsl": candidateSl, "idt": firstTr["idTrade"]})
+                        dbSession.commit()
+                        logger.info(
+                            f"📉 [BREAKOUT] TSL Dinámico ({tpProgress*100:.0f}% hacia TP) #{firstTr['idTrade']} "
+                            f"en {symbol} (CORTO): {slPx:.5f} -> {candidateSl:.5f}"
+                        )
+                        slPx = candidateSl
                     slPx = candidateSl
 
         # C. Verificación de Cierre por Take Profit

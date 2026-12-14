@@ -173,7 +173,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserRatio}"
                                     rowKey="#{r.id}" emptyMessage="No hay ratios registrados" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not r.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{r.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onRowSelect}" process="@this"
                                         update=":aetherForm" oncomplete="handleUserRatioSelected();" />
                                     <p:column headerText="ID" styleClass="atalaia-col-id">
@@ -204,9 +204,10 @@
                                             #{r.formattedPlaPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="TF" style="text-align: center; padding: 1px 1px !important;">
-                                        <h:outputText value="#{r.temporalidad}"
-                                            style="font-size: 1.0rem; font-weight: 700;" />
+                                    <p:column headerText="$" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{r.formattedPlaUsd}"
+                                            style="#{r.plaUsdStyle}"
+                                            title="#{r.plaBadgeTooltip}" />
                                     </p:column>
                                     <p:column headerText="VR" style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"

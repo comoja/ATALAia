@@ -62,9 +62,9 @@
                                     <span class="aether-calibracion-title"
                                         style="font-weight: 800; color: #059669; font-size: 1.22rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                                            stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                            <polyline points="3 17 9 11 13 15 21 7" />
-                                            <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
+                                            stroke="#059669" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.14" />
+                                            <path d="M7 15l4-4 3 3 4-5" />
                                         </svg>
                                         Calibración
                                     </span>
@@ -148,7 +148,7 @@
                                     selectionMode="single" selection="#{dashboardBean.selectedUserPatron4h}"
                                     rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en PATRON4H"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
-                                    rowStyleClass="#{not uv.compatible ? 'atalaia-row-incompatible' : ''}">
+                                    rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onPatron4hRowSelect}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="handleUserPatron4hSelected();" />
@@ -172,11 +172,10 @@
                                             #{uv.formattedPlaPct}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Temp" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.78rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(5, 150, 105, 0.10); color: #047857; border: 1px solid #a7f3d0; display: inline-block;">
-                                            #{uv.temporalidad}
-                                        </span>
+                                    <p:column headerText="$" style="text-align: center; padding: 1px 1px !important;">
+                                        <h:outputText value="#{uv.formattedPlaUsd}"
+                                            style="#{uv.plaUsdStyle}"
+                                            title="#{uv.plaBadgeTooltip}" />
                                     </p:column>
                                     <p:column headerText="R:R" style="text-align: center; padding: 1px 1px !important;">
                                         <span class="badge"
@@ -437,9 +436,9 @@
                             <h:panelGroup id="p4ChartHeaderTitle" layout="block"
                                 style="font-weight: 900; color: #065f46; letter-spacing: 0.4px; white-space: nowrap; font-size: 1.22rem; display: flex; align-items: center; gap: 6px;">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                                    stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="3 17 9 11 13 15 21 7" />
-                                    <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
+                                    stroke="#059669" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.14" />
+                                    <path d="M7 15l4-4 3 3 4-5" />
                                 </svg>
                                 <span>PATRON4H (<span id="p4HeaderPairSpan" style="color: #059669; font-weight: 900;">#{dashboardBean.selectedPatron4hPair}</span>
                                     - <span style="color: #64748b; font-weight: 700;">#{dashboardBean.patron4hTimeframe}</span>)</span>
@@ -603,32 +602,40 @@
                         <p:dataTable id="p4BtTradesTable" value="#{dashboardBean.patron4hBtTradesList}" var="bt"
                             scrollable="true" scrollHeight="340px" styleClass="aether-table-compact"
                             emptyMessage="Sin operaciones simuladas registradas en el periodo.">
-                            <p:column headerText="Dirección" style="width: 11%; text-align: center;">
-                                <span style="font-weight: 800; padding: 2px 8px; border-radius: 4px; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
+                            <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; padding: 2px 6px; border-radius: 4px; font-size: 0.78rem; #{bt.direction eq 'LARGO' ? 'background: #dcfce7; color: #166534;' : 'background: #fee2e2; color: #991b1b;'}">
                                     #{bt.direction}
                                 </span>
                             </p:column>
-                            <p:column headerText="Fecha Entrada" style="width: 19%; text-align: center;">
-                                <span style="font-weight: 700; color: #0f172a;">#{bt.entryDate}</span>
+                            <p:column headerText="Fecha Entrada" style="width: 13%; text-align: center;">
+                                <span style="font-weight: 700; color: #0f172a; font-size: 0.82rem;">#{bt.entryDate}</span>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Entrada" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Px Cierre" style="width: 14%; text-align: right;">
+                            <p:column headerText="Px Cierre" style="width: 10%; text-align: right;">
                                 <h:outputText value="#{bt.exitPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Pips" style="width: 12%; text-align: right;">
-                                <span style="font-weight: 800; color: #{bt.pipsA >= 0 ? '#16a34a' : '#dc2626'};">
-                                    #{bt.pipsA >= 0 ? '+' : ''}#{bt.pipsA}
-                                </span>
+                            <p:column headerText="Volumen" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0f172a;">#{bt.formattedUnitsA}</span>
+                                <div style="font-size: 0.72rem; color: #64748b;">Mrg: $#{bt.formattedAllocatedCapital}</div>
                             </p:column>
-                            <p:column headerText="PnL (USD)" style="width: 13%; text-align: right;">
+                            <p:column headerText="Cap. Disminuido ($)" style="width: 11%; text-align: right;">
+                                <span style="font-weight: 800; color: #b45309;">$#{bt.formattedAvailableCapital}</span>
+                            </p:column>
+                            <p:column headerText="Retorno %" style="width: 8%; text-align: right;">
+                                <span style="font-weight: 800; color: #{bt.returnPct >= 0 ? '#16a34a' : '#dc2626'};">#{bt.returnPct >= 0 ? '+' : ''}#{bt.formattedReturnPct}%</span>
+                            </p:column>
+                            <p:column headerText="PnL ($)" style="width: 10%; text-align: right;">
                                 <span style="font-weight: 900; color: #{bt.pnl >= 0 ? '#16a34a' : '#dc2626'};">
                                     #{bt.pnl >= 0 ? '+$' : '-$'}<h:outputText value="#{bt.pnl lt 0 ? -bt.pnl : bt.pnl}"><f:convertNumber pattern="#,##0.00" /></h:outputText>
                                 </span>
                             </p:column>
-                            <p:column headerText="Motivo" style="width: 17%; text-align: center;">
-                                <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            <p:column headerText="Cap. Acum. ($)" style="width: 10%; text-align: right;">
+                                <span style="font-weight: 800; color: #0284c7;">$#{bt.formattedAccumCapital}</span>
+                            </p:column>
+                            <p:column headerText="Motivo" style="width: 10%; text-align: center;">
+                                <span style="font-weight: 700; font-size: 0.76rem; color: #64748b;">#{bt.exitReason}</span>
                             </p:column>
                         </p:dataTable>
                     </div>

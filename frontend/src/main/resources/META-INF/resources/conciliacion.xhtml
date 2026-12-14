@@ -47,21 +47,29 @@
     </style>
 
     <h:form id="conciliacionForm">
+    <p:growl id="conciliacionGrowl" showDetail="true" life="6500" />
     <div id="strategyConciliacionWrapper"
          style="display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; padding: 2px 4px 20px 2px;">
 
         <!-- 1. ENCABEZADO Y BARRA DE CONTROL COMPACTA -->
         <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-surface); border: 1px solid var(--border-soft); border-radius: 10px; padding: 6px 14px; box-shadow: var(--neu-shadow-flat); flex-wrap: wrap; gap: 8px; flex-shrink: 0;">
             <div style="display: flex; align-items: center; gap: 10px;">
-                <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);">
-                    <i class="pi pi-check-circle" style="font-size: 1.25rem; color: #ffffff;"></i>
+                <div style="width: 34px; height: 34px; border-radius: 8px; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35); color: #ffffff;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m11 17 2 2a1 1 0 1 0 3-3" />
+                        <path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" />
+                        <path d="m21 3 1 11h-2" />
+                        <path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" />
+                        <path d="M3 4h8" />
+                    </svg>
                 </div>
                 <div>
                     <h2 style="margin: 0; font-size: 1.22rem; font-weight: 900; color: var(--text-primary); letter-spacing: -0.2px;">
-                        Conciliación de Posición: ATALAia vs FOREX.com
+                        Conciliación de Posiciones: ATALAia vs Bróker
                     </h2>
                     <p style="margin: 1px 0 0 0; font-size: 0.84rem; color: var(--text-muted); font-weight: 700;">
-                        Auditoría Transaccional en Vivo (Estrictamente de Solo Consulta)
+                        Auditoría en Vivo · Conciliación Manual y Solicitud de Corrección de Huérfanas
                     </p>
                 </div>
             </div>
@@ -259,6 +267,15 @@
                                             <span class="#{cta.kpis.tieneDiscrepancias ? 'badge-corto' : 'badge-largo'}" style="font-size: 1.00rem; padding: 4px 10px; font-weight: 900; margin-left: 6px;">
                                                 #{cta.kpis.tieneDiscrepancias ? '⚠️ DISCREPANCIAS' : '✅ CONCILIADO'}
                                             </span>
+
+                                            <p:commandButton value="Conciliar Huérfanas"
+                                                             icon="pi pi-sync"
+                                                             rendered="#{cta.kpis.totalHuerfanasAtalaia > 0}"
+                                                             action="#{conciliacionBean.conciliarCuentaCompleta(cta)}"
+                                                             process="@this"
+                                                             update=":conciliacionForm:conciliacionContent :conciliacionForm:conciliacionGrowl"
+                                                             title="Conciliar automáticamente todas las posiciones huérfanas de BD en esta cuenta contra el historial del bróker"
+                                                             style="font-size: 0.85rem !important; font-weight: 800 !important; padding: 3px 10px !important; border-radius: 7px !important; background: #4f46e5 !important; border-color: #4338ca !important; color: #ffffff !important; margin-left: 6px;" />
                                         </div>
                                     </div>
                                 </f:facet>
@@ -423,6 +440,36 @@
                                                                 </span>
                                                             </p:column>
 
+                                                            <!-- Acciones: Conciliar Manualmente o Pedir Corrección -->
+                                                            <p:column headerText="Acciones" style="width: 210px; text-align: center;">
+                                                                <h:panelGroup rendered="#{pos.status eq 'MATCH'}">
+                                                                    <span style="color: #10b981; font-weight: 800; font-size: 0.95rem;">
+                                                                        <i class="pi pi-check-circle" style="margin-right: 4px;"></i>OK
+                                                                    </span>
+                                                                </h:panelGroup>
+
+                                                                <div style="display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;">
+                                                                    <p:commandButton value="Conciliar"
+                                                                                     icon="pi pi-sync"
+                                                                                     rendered="#{pos.status eq 'HUERFANO_ATALAIA'}"
+                                                                                     action="#{conciliacionBean.conciliarHuerfana(cta, pos)}"
+                                                                                     process="@this"
+                                                                                     update=":conciliacionForm:conciliacionContent :conciliacionForm:conciliacionGrowl"
+                                                                                     title="Verificar cierre en bróker, cerrar trade en BD y devolver margen + PnL a Capital"
+                                                                                     style="font-size: 0.82rem !important; font-weight: 800 !important; padding: 3px 9px !important; border-radius: 6px !important; background: #059669 !important; border-color: #047857 !important; color: #ffffff !important;" />
+
+                                                                    <p:commandButton value="Pedir Corrección"
+                                                                                     icon="pi pi-send"
+                                                                                     rendered="#{pos.status ne 'MATCH'}"
+                                                                                     action="#{conciliacionBean.prepararSolicitudCorreccion(cta, strat, pos)}"
+                                                                                     process="@this"
+                                                                                     update=":conciliacionForm:pedirCorreccionContent"
+                                                                                     oncomplete="PF('pedirCorreccionDlg').show();"
+                                                                                     title="Notificar al administrador vía Telegram para corregir esta posición huérfana/discrepancia"
+                                                                                     style="font-size: 0.82rem !important; font-weight: 800 !important; padding: 3px 9px !important; border-radius: 6px !important; background: #f59e0b !important; border-color: #d97706 !important; color: #ffffff !important;" />
+                                                                </div>
+                                                            </p:column>
+
                                                         </p:dataTable>
                                                     </div>
                                                 </ui:repeat>
@@ -439,6 +486,40 @@
         </h:panelGroup>
 
     </div>
+
+    <!-- MODAL SECUNDARIO: SOLICITAR CORRECCIÓN AL ADMINISTRADOR -->
+    <p:dialog id="pedirCorreccionDlg" widgetVar="pedirCorreccionDlg" modal="true" responsive="true"
+              width="480" header="📩 Solicitar Corrección de Posición Huérfana"
+              closable="true" closeOnEscape="true" resizable="false" styleClass="aether-dialog">
+        <p:outputPanel id="pedirCorreccionContent" layout="block" style="display: flex; flex-direction: column; gap: 10px; padding: 4px 2px;">
+            <h:panelGroup rendered="#{conciliacionBean.reqPosicion ne null}">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 0.92rem; line-height: 1.5;">
+                    <div><b>Cuenta:</b> ##{conciliacionBean.reqIdCuenta} · #{conciliacionBean.reqNombreCuenta}</div>
+                    <div><b>Estrategia / Emisora:</b> #{conciliacionBean.reqEstrategia} · <b>#{conciliacionBean.reqPosicion.symbol}</b></div>
+                    <div><b>Ticket Bróker:</b> #{conciliacionBean.reqPosicion.ticketId} | <b>#Trade BD:</b> #{conciliacionBean.reqPosicion.idTrade ne null ? conciliacionBean.reqPosicion.idTrade : '-'}</div>
+                    <div><b>Estado:</b> #{conciliacionBean.reqPosicion.status}</div>
+                </div>
+                <div style="margin-top: 8px;">
+                    <label style="display: block; font-size: 0.88rem; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                        Nota adicional para el administrador (opcional):
+                    </label>
+                    <p:inputTextarea value="#{conciliacionBean.reqNota}" rows="3" autoResize="false"
+                                     placeholder="Ej. Esta operación ya cerró en mi bróker o se abrió manualmente..."
+                                     style="width: 100%; box-sizing: border-box; font-size: 0.92rem;" />
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+                    <p:commandButton value="Cancelar" type="button" onclick="PF('pedirCorreccionDlg').hide();"
+                                     styleClass="aether-btn-secondary" style="font-size: 0.88rem !important;" />
+                    <p:commandButton value="Enviar Solicitud" icon="pi pi-send"
+                                     action="#{conciliacionBean.enviarSolicitudCorreccion}"
+                                     process="@this :conciliacionForm:pedirCorreccionContent"
+                                     update=":conciliacionForm:conciliacionGrowl"
+                                     oncomplete="PF('pedirCorreccionDlg').hide();"
+                                     styleClass="aether-btn-primary" style="font-size: 0.88rem !important; font-weight: 800 !important;" />
+                </div>
+            </h:panelGroup>
+        </p:outputPanel>
+    </p:dialog>
     </h:form>
 </ui:composition>
 </html>

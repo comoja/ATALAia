@@ -1152,6 +1152,11 @@ def processSniperForAccount(idCuenta: int, botInstance: SniperBot) -> None:
     """
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import enforce_pla_alert_auto_disable
+            enforce_pla_alert_auto_disable(db, idCuenta, "SNIPER", logger)
+        except Exception:
+            pass
         sql = text("""
             SELECT s.id, s.idUsuario, s.idCuenta, s.symbol, s.Temporalidad, s.periodo,
                    s.minConfidence, s.minRr, s.maxRr, s.operar, s.accionCierre, s.tipoCierre,

@@ -937,6 +937,11 @@ def evaluateSingleIchimoku(dbSession, rec: Dict[str, Any]) -> None:
 def processIchimokuForAccount(idCuenta: int) -> None:
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import reconcile_broker_closed_trades
+            reconcile_broker_closed_trades(db, idCuenta, "ICHIMOKU", logger)
+        except Exception as exRec:
+            logger.debug(f"[ICHIMOKU] Reconcile skip Cuenta #{idCuenta}: {exRec}")
         sql = text("""
             SELECT i.id, i.idUsuario, i.idCuenta, i.symbol, i.Temporalidad, i.periodo,
                    i.tenkanPeriod, i.kijunPeriod, i.senkouPeriod, i.displacement,
