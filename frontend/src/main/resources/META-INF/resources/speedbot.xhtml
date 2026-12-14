@@ -38,6 +38,7 @@
 
         <p:tabView id="speedBotTabView" widgetVar="speedBotTabViewWidget"
             activeIndex="#{dashboardBean.activeSpeedBotTabIndex}" onTabShow="handleSpeedBotTabShow(index);">
+            <p:ajax event="tabChange" listener="#{dashboardBean.onSpeedBotTabChange}" update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotRealTradesJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO SPEEDBOT                       -->
@@ -61,9 +62,12 @@
                                     <span class="aether-calibracion-title"
                                         style="font-weight: 800; color: #e11d48; font-size: 1.22rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                                            stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                            <polyline points="3 17 9 11 13 15 21 7" />
-                                            <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
+                                            stroke="#e11d48" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" fill="rgba(225, 29, 72, 0.20)" />
+                                            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="rgba(225, 29, 72, 0.14)" />
+                                            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+                                            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+                                            <circle cx="15" cy="9" r="1.2" fill="#e11d48" stroke="none" />
                                         </svg>
                                         Calibración
                                     </span>
@@ -437,10 +441,13 @@
                             <h:panelGroup id="spbChartHeaderTitle" layout="block"
                                 style="font-weight: 900; color: #9f1239; letter-spacing: 0.4px; white-space: nowrap; font-size: 1.22rem; display: flex; align-items: center; gap: 6px;">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                                    stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="3 17 9 11 13 15 21 7" />
-                                    <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
-                                </svg>
+                                            stroke="#e11d48" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" fill="rgba(225, 29, 72, 0.20)" />
+                                            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="rgba(225, 29, 72, 0.14)" />
+                                            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+                                            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+                                            <circle cx="15" cy="9" r="1.2" fill="#e11d48" stroke="none" />
+                                        </svg>
                                 <span>SPEEDBOT (<span id="spbHeaderPairSpan" style="color: #e11d48; font-weight: 900;">#{dashboardBean.selectedSpeedBotPair}</span>
                                     - <span style="color: #64748b; font-weight: 700;">#{dashboardBean.speedBotTimeframe}</span>)</span>
                             </h:panelGroup>
@@ -629,6 +636,102 @@
                             </p:column>
                             <p:column headerText="Motivo" style="width: 17%; text-align: center;">
                                 <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            </p:column>
+                        </p:dataTable>
+                    </div>
+                </div>
+            </p:tab>
+
+            <!-- PESTAÑA 4: HECHOS (TRADES REALES EJECUTADOS) -->
+            <p:tab titletip="Hechos">
+                <f:facet name="title">
+                    <span class="hechos-tab-icon" title="Hechos"
+                        style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
+                </f:facet>
+                <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
+                    <div style="background: #ffffff; border: 1px solid #fecdd3; border-radius: 8px; padding: 14px;">
+                        <div class="hechos-table-header">
+                            <span class="hechos-table-title" style="color: #be123c;">
+                                <i class="pi pi-table" style="color: #be123c;"></i>Órdenes Reales Ejecutadas (SPEEDBOT)
+                            </span>
+                            <div class="hechos-filter-bar">
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Desde:</span>
+                                    <p:datePicker id="spbRealStartDate" value="#{dashboardBean.speedBotRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Hasta:</span>
+                                    <p:datePicker id="spbRealEndDate" value="#{dashboardBean.speedBotRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-actions-group">
+                                    <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                        actionListener="#{dashboardBean.loadSpeedBotRealTradesMovimientos}"
+                                        process="@this spbRealStartDate spbRealEndDate"
+                                        update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotRealTradesJsonData"
+                                        oncomplete="renderSpeedBotChart(false);"
+                                        style="background: #e11d48; border-color: #be123c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <p:dataTable id="spbRealTradesTable" value="#{dashboardBean.speedBotRealTradesList}"
+                            var="rt" scrollable="true" scrollHeight="360px" paginator="false"
+                            rowStyleClass="#{rt.isSubtotal ? 'aether-subtotal-row' : ''}"
+                            styleClass="aether-datatable aether-trades-table" tableStyle="width: 100%;"
+                            emptyMessage="No hay operaciones reales ejecutadas para SPEEDBOT en este periodo.">
+                            <p:column headerText="Entrada" style="width: 6%; text-align: center;">
+                                <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                    <span style="background: #f1f5f9; color: #be123c; border: 1px solid #cbd5e1; font-weight: 700; padding: 2px 7px; border-radius: 10px; font-size: 0.85em;">
+                                        #{rt.cycleNum != null and rt.cycleNum > 0 ? rt.cycleNum : rt.tradeNum}
+                                    </span>
+                                </h:panelGroup>
+                                <h:panelGroup rendered="#{rt.isSubtotal}">
+                                    <span style="font-weight: 900; color: #0f172a; font-size: 0.9em;">TOTAL</span>
+                                </h:panelGroup>
+                            </p:column>
+                            <p:column headerText="ID / Ticket" style="width: 9%; text-align: center;">
+                                <span style="font-weight: 700; color: #475569;">
+                                    #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; color: #be123c;">#{rt.isSubtotal ? '' : rt.symbol}</span>
+                            </p:column>
+                            <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
+                            </p:column>
+                            <p:column headerText="Estatus" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
+                            </p:column>
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                                <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
+                            </p:column>
+                            <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
+                                <span style="font-weight: 900; color: #{rt.pnlColor}; font-size: #{rt.isSubtotal ? '1.08em' : '1em'};">
+                                    #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                                <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                    <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
+                                        #{rt.formattedSize}
+                                    </span>
+                                </h:panelGroup>
+                                <h:panelGroup rendered="#{rt.isSubtotal}">
+                                    <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
+                                </h:panelGroup>
+                            </p:column>
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                                <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
+                            </p:column>
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                                <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
+                            </p:column>
+                            <p:column headerText="Apertura" style="text-align: center; width: 12%;">
+                                <span style="font-weight: #{rt.isSubtotal ? '800' : 'normal'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
+                            </p:column>
+                            <p:column headerText="Cierre" style="text-align: center; width: 12%;">
+                                <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                             </p:column>
                         </p:dataTable>
                     </div>

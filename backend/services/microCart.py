@@ -2465,6 +2465,13 @@ def processCartForAccount(idCuenta: int, isHourlyTick: bool = False) -> None:
     """
     with SessionLocal() as dbSession:
         try:
+            try:
+                from backend.services.genericStrategyRuntime import reconcile_broker_closed_trades
+                reconcile_broker_closed_trades(
+                    dbSession, idCuenta, "RIDER", logger, strategy_patterns=["RIDER", "%CART%"]
+                )
+            except Exception as exRec:
+                logger.debug(f"[RIDER] Reconcile skip Cuenta #{idCuenta}: {exRec}")
             rows = dbSession.execute(text("""
                 SELECT c.id, c.idUsuario, c.idCuenta, c.symbol, c.Temporalidad, c.periodo,
                        c.EMARapida, c.EMALenta, c.carWindow, c.carMultiplier, c.operar,

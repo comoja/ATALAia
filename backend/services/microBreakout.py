@@ -1213,6 +1213,11 @@ def processBreakoutForAccount(idCuenta: int) -> None:
     """
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import reconcile_broker_closed_trades
+            reconcile_broker_closed_trades(db, idCuenta, "BREAKOUT", logger)
+        except Exception as exRec:
+            logger.debug(f"[BREAKOUT] Reconcile skip Cuenta #{idCuenta}: {exRec}")
         sql = text("""
             SELECT b.id, b.idUsuario, b.idCuenta, b.symbol, b.Temporalidad, b.periodo,
                    b.sesion, b.horaInicio, b.duracionRangoMin, b.horaFin,

@@ -1060,6 +1060,11 @@ def evaluateSingleSilverBullet(dbSession, sbRecord: Dict[str, Any]) -> None:
 def processSilverBulletForAccount(idCuenta: int) -> None:
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import reconcile_broker_closed_trades
+            reconcile_broker_closed_trades(db, idCuenta, "SILVERBULLET", logger)
+        except Exception as exRec:
+            logger.debug(f"[SILVERBULLET] Reconcile skip Cuenta #{idCuenta}: {exRec}")
         sql = text("""
             SELECT s.id, s.idUsuario, s.idCuenta, s.symbol, s.Temporalidad, s.periodo,
                    s.ventana, s.fvgMinPct, s.minAdx, s.minRr, s.maxRr, s.usarFiltroHtf,

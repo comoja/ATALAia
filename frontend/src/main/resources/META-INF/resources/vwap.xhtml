@@ -38,6 +38,7 @@
 
         <p:tabView id="vwapTabView" widgetVar="vwapTabViewWidget"
             activeIndex="#{dashboardBean.activeVwapTabIndex}" onTabShow="handleVwapTabShow(index);">
+            <p:ajax event="tabChange" listener="#{dashboardBean.onVwapTabChange}" update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapRealTradesJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO VWAP                       -->
@@ -629,6 +630,102 @@
                             </p:column>
                             <p:column headerText="Motivo" style="width: 17%; text-align: center;">
                                 <span style="font-weight: 700; font-size: 0.8rem; color: #64748b;">#{bt.exitReason}</span>
+                            </p:column>
+                        </p:dataTable>
+                    </div>
+                </div>
+            </p:tab>
+
+            <!-- PESTAÑA 4: HECHOS (TRADES REALES EJECUTADOS) -->
+            <p:tab titletip="Hechos">
+                <f:facet name="title">
+                    <span class="hechos-tab-icon" title="Hechos"
+                        style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/hechos.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
+                </f:facet>
+                <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
+                    <div style="background: #ffffff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 14px;">
+                        <div class="hechos-table-header">
+                            <span class="hechos-table-title" style="color: #4338ca;">
+                                <i class="pi pi-table" style="color: #4338ca;"></i>Órdenes Reales Ejecutadas (VWAP)
+                            </span>
+                            <div class="hechos-filter-bar">
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Desde:</span>
+                                    <p:datePicker id="vwRealStartDate" value="#{dashboardBean.vwapRealTradesStartDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-date-field">
+                                    <span class="hechos-date-label">Hasta:</span>
+                                    <p:datePicker id="vwRealEndDate" value="#{dashboardBean.vwapRealTradesEndDate}" pattern="yyyy-MM-dd" showIcon="true" />
+                                </div>
+                                <div class="hechos-actions-group">
+                                    <p:commandButton value="Filtrar" icon="pi pi-filter"
+                                        actionListener="#{dashboardBean.loadVwapRealTradesMovimientos}"
+                                        process="@this vwRealStartDate vwRealEndDate"
+                                        update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapRealTradesJsonData"
+                                        oncomplete="renderVwapChart(false);"
+                                        style="background: #4f46e5; border-color: #4338ca; color: #fff; font-weight: 700; font-size: 0.85rem;" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <p:dataTable id="vwRealTradesTable" value="#{dashboardBean.vwapRealTradesList}"
+                            var="rt" scrollable="true" scrollHeight="360px" paginator="false"
+                            rowStyleClass="#{rt.isSubtotal ? 'aether-subtotal-row' : ''}"
+                            styleClass="aether-datatable aether-trades-table" tableStyle="width: 100%;"
+                            emptyMessage="No hay operaciones reales ejecutadas para VWAP en este periodo.">
+                            <p:column headerText="Entrada" style="width: 6%; text-align: center;">
+                                <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                    <span style="background: #f1f5f9; color: #4338ca; border: 1px solid #cbd5e1; font-weight: 700; padding: 2px 7px; border-radius: 10px; font-size: 0.85em;">
+                                        #{rt.cycleNum != null and rt.cycleNum > 0 ? rt.cycleNum : rt.tradeNum}
+                                    </span>
+                                </h:panelGroup>
+                                <h:panelGroup rendered="#{rt.isSubtotal}">
+                                    <span style="font-weight: 900; color: #0f172a; font-size: 0.9em;">TOTAL</span>
+                                </h:panelGroup>
+                            </p:column>
+                            <p:column headerText="ID / Ticket" style="width: 9%; text-align: center;">
+                                <span style="font-weight: 700; color: #475569;">
+                                    #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; color: #4338ca;">#{rt.isSubtotal ? '' : rt.symbol}</span>
+                            </p:column>
+                            <p:column headerText="Dirección" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
+                            </p:column>
+                            <p:column headerText="Estatus" style="width: 8%; text-align: center;">
+                                <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
+                            </p:column>
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                                <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
+                            </p:column>
+                            <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
+                                <span style="font-weight: 900; color: #{rt.pnlColor}; font-size: #{rt.isSubtotal ? '1.08em' : '1em'};">
+                                    #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
+                                </span>
+                            </p:column>
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                                <h:panelGroup rendered="#{not rt.isSubtotal}">
+                                    <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
+                                        #{rt.formattedSize}
+                                    </span>
+                                </h:panelGroup>
+                                <h:panelGroup rendered="#{rt.isSubtotal}">
+                                    <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
+                                </h:panelGroup>
+                            </p:column>
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                                <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
+                            </p:column>
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                                <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
+                            </p:column>
+                            <p:column headerText="Apertura" style="text-align: center; width: 12%;">
+                                <span style="font-weight: #{rt.isSubtotal ? '800' : 'normal'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
+                            </p:column>
+                            <p:column headerText="Cierre" style="text-align: center; width: 12%;">
+                                <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                             </p:column>
                         </p:dataTable>
                     </div>

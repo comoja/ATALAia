@@ -7943,7 +7943,7 @@ def update_user_ratio_operar(payload: UserRatioOperarUpdate, db: Session = Depen
             ratio.estadoRecomendacion = "REVISADA"
         db.commit()
         db.refresh(ratio)
-        logger.info(f"Generar Órdenes (operar) actualizado para usuario {payload.idUsuario} (cuenta {payload.idCuenta}): {numerador}/{denominador} -> operar={ratio.operar}, estadoRecomendacion={getattr(ratio, 'estadoRecomendacion', 'MANUAL')}")
+        logger.info(f"Generar Órdenes (operar) actualizado para usuario {payload.idUsuario} (cuenta {payload.idCuenta}): {ratio.numerador}/{ratio.denominador} -> operar={ratio.operar}, estadoRecomendacion={getattr(ratio, 'estadoRecomendacion', 'MANUAL')}")
         return {
             "status": "success",
             "message": "Generar Órdenes actualizado correctamente",
@@ -8306,22 +8306,45 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
 
     results = []
     start_week_str = get_current_week_start_str()
+    acc_ids = list({int(r.idCuenta or idCuenta) for r in items if (r.idCuenta or idCuenta)})
+    stats_map: Dict[tuple, Dict[str, Any]] = {}
+    if acc_ids:
+        t_rows = db.execute(text(f"""
+            SELECT idCuenta, symbol, status, pnl, margin_used
+            FROM trades
+            WHERE idCuenta IN ({','.join(str(x) for x in acc_ids)})
+              AND (UPPER(strategy) LIKE '%RIDER%' OR UPPER(strategy) LIKE '%CART%')
+              AND openTime >= :ws
+        """), {"ws": start_week_str}).mappings().fetchall()
+        for tr in t_rows:
+            k = (int(tr["idCuenta"]), str(tr["symbol"] or "").replace("/", "").upper())
+            st = stats_map.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "open_pnl": 0.0, "margin": 0.0})
+            p_val = float(tr["pnl"] or 0.0)
+            if str(tr["status"] or "").upper() == "OPEN":
+                st["open"] += 1
+                st["open_pnl"] += p_val
+            else:
+                st["closed"] += 1
+                st["pnl"] += p_val
+                if p_val > 0:
+                    st["wins"] += 1
+            st["margin"] += float(tr["margin_used"] or 0.0)
+
     for r in items:
-        target_account = r.idCuenta or idCuenta
-        try:
-            m_data = _get_real_trades_movimientos_data(r.symbol, r.symbol, idCuenta=target_account, strategy="RIDER", startDate=start_week_str, weeklyMode=True)
-            s_data = m_data.get("summary", {})
-            pnl_pct = float(s_data.get("plaPct", 0.0) or 0.0)
-            net_profit = float(s_data.get("totalWeekPnl", 0.0) or 0.0)
-            total_week_margin = float(s_data.get("totalWeekMargin", 0.0) or 0.0)
-            closed_cnt = int(s_data.get("closedTrades", 0) or 0)
-            open_cnt = int(s_data.get("openTrades", 0) or 0)
-            win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
-            open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
+        target_account = int(r.idCuenta or idCuenta or 0)
+        k = (target_account, str(r.symbol or "").replace("/", "").upper())
+        st = stats_map.get(k)
+        if st:
+            closed_cnt = st["closed"]
+            open_cnt = st["open"]
+            win_cnt = st["wins"]
+            net_profit = round(st["pnl"] + st["open_pnl"], 2)
+            total_week_margin = round(st["margin"], 2)
+            pnl_pct = round((net_profit / total_week_margin * 100.0), 2) if total_week_margin > 0 else 0.0
+            win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
+            open_pnl = round(st["open_pnl"], 2)
             has_open = (open_cnt > 0)
-        except Exception as e:
-            logger.warning(f"Error calculando hechos RIDER para {r.symbol}: {e}")
+        else:
             pnl_pct = 0.0
             net_profit = 0.0
             total_week_margin = 0.0

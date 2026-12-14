@@ -5968,6 +5968,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            list.sort(java.util.Comparator.comparing(a -> a.getNombreCuenta() != null ? a.getNombreCuenta().trim().toLowerCase(java.util.Locale.ROOT) : ""));
             this.userAccountsCombo = list;
             cachedUserAccountsMap.put(userId, new ArrayList<>(list));
             cachedUserAccountsTimestamp.put(userId, now);
@@ -6254,6 +6255,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+                        sortSec1ByPlaDescThenAlpha(list);
                         this.userRatiosList = list;
             log.info("Cargados {} ratios guardados para el usuario {}", list.size(), userId);
             try {
@@ -8927,6 +8929,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userCartList = list;
         } catch (Exception e) {
             log.error("Error cargando userCART list: {}", e.getMessage());
@@ -10028,6 +10031,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userSniperList = list;
             log.info("Cargados {} pares de SNIPER para el usuario {}", list.size(), userId);
         } catch (Exception e) {
@@ -11997,6 +12001,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userBreakoutList = list;
         } catch (Exception e) {
             log.error("Error al cargar lista de userBREAKOUT: {}", e.getMessage(), e);
@@ -13008,6 +13013,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userSilverBulletList = list;
         } catch (Exception e) {
             log.error("Error cargando userSILVERBULLET: {}", e.getMessage(), e);
@@ -13706,6 +13712,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userQTrendList = list;
         } catch (Exception e) {
             log.error("Error cargando userQTREND: {}", e.getMessage());
@@ -14402,6 +14409,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userIchimokuList = list;
         } catch (Exception e) {
             log.error("Error cargando userICHIMOKU: {}", e.getMessage());
@@ -15621,6 +15629,7 @@ public class DashboardBean implements Serializable {
                     }
                 }
             }
+            sortSec1ByPlaDescThenAlpha(list);
             this.userVwapList = list;
         } catch (Exception e) {
             log.warn("Error cargando lista userVWAP: {}", e.getMessage());
@@ -15889,6 +15898,23 @@ public class DashboardBean implements Serializable {
     // =========================================================================
     // REUSABLE PARSER + ESTRATEGIAS 9 (PATRON4H) Y 10 (SPEEDBOT)
     // =========================================================================
+    private void sortSec1ByPlaDescThenAlpha(List<UserRatioDto> list) {
+        if (list == null || list.size() <= 1) return;
+        list.sort((a, b) -> {
+            double plaA = (a != null && a.isHasWeeklyActivity()) ? a.getPnlPct() : 0.0;
+            double plaB = (b != null && b.isHasWeeklyActivity()) ? b.getPnlPct() : 0.0;
+            int cmp = Double.compare(plaB, plaA);
+            if (cmp != 0) return cmp;
+            String nA = (a != null && a.getNumerador() != null) ? a.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            String nB = (b != null && b.getNumerador() != null) ? b.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            cmp = nA.compareTo(nB);
+            if (cmp != 0) return cmp;
+            String dA = (a != null && a.getDenominador() != null) ? a.getDenominador().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            String dB = (b != null && b.getDenominador() != null) ? b.getDenominador().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            return dA.compareTo(dB);
+        });
+    }
+
     private List<UserRatioDto> parseGenericSingleStrategyList(String resp) {
         List<UserRatioDto> list = new ArrayList<>();
         try {
@@ -16034,7 +16060,9 @@ public class DashboardBean implements Serializable {
             Integer uid = getEffectiveUserId();
             if (uid == null || this.selectedAccountId == null) return;
             String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-patron4h/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
-            this.userPatron4hList = parseGenericSingleStrategyList(resp);
+            List<UserRatioDto> p4l = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(p4l);
+            this.userPatron4hList = p4l;
         } catch (Exception e) { log.warn("Error cargando userPATRON4H: {}", e.getMessage()); }
     }
 
@@ -16302,7 +16330,9 @@ public class DashboardBean implements Serializable {
             Integer uid = getEffectiveUserId();
             if (uid == null || this.selectedAccountId == null) return;
             String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-speedbot/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
-            this.userSpeedBotList = parseGenericSingleStrategyList(resp);
+            List<UserRatioDto> sbl = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(sbl);
+            this.userSpeedBotList = sbl;
         } catch (Exception e) { log.warn("Error cargando userSPEEDBOT: {}", e.getMessage()); }
     }
 
@@ -16465,5 +16495,85 @@ public class DashboardBean implements Serializable {
         String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
         closeSpeedBotManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSpeedBotPair);
     }
+
+
+    // =========================================================================
+    // HECHOS (TRADES REALES) REUTILIZABLE PARA VWAP, PATRON4H Y SPEEDBOT
+    // =========================================================================
+    private List<RealTradeItemDto> loadGenericRealTradesList(String strategyKey, String symbol, java.util.Date startDate, java.util.Date endDate) {
+        List<RealTradeItemDto> out = new ArrayList<>();
+        try {
+            if (this.selectedAccountId == null) return out;
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            String dStart = startDate != null ? sdf.format(startDate) : sdf.format(new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000));
+            String dEnd = endDate != null ? sdf.format(endDate) : sdf.format(new java.util.Date());
+            String symParam = (symbol != null && !symbol.trim().isEmpty()) ? java.net.URLEncoder.encode(symbol.trim(), "UTF-8") : "";
+            String url = backendUrl + "/api/v1/trades/real-movimientos?symbolA=" + symParam + "&symbolB=" + symParam
+                + "&idCuenta=" + this.selectedAccountId + "&strategy=" + strategyKey
+                + "&startDate=" + dStart + "&endDate=" + dEnd;
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return out;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            JsonNode tradesNode = root.path("trades");
+            if (tradesNode.isArray()) {
+                for (JsonNode tn : tradesNode) {
+                    RealTradeItemDto it = new RealTradeItemDto();
+                    it.setIdTrade(tn.path("idTrade").asInt(0));
+                    it.setTradeNum(tn.path("tradeNum").asInt(0));
+                    it.setCycleNum(tn.path("cycleNum").asInt(0));
+                    it.setTicketId(tn.path("ticketId").asText(""));
+                    it.setSymbol(tn.path("symbol").asText(""));
+                    it.setDirection(tn.path("direction").asText(""));
+                    it.setStatus(tn.path("status").asText(""));
+                    it.setSize(tn.path("size").asDouble(0.0));
+                    it.setEntryPrice(tn.path("entryPrice").asDouble(0.0));
+                    it.setExitPrice(tn.path("exitPrice").asDouble(0.0));
+                    it.setCommission(tn.path("commission").asDouble(0.0));
+                    it.setNetPnl(tn.path("netPnl").asDouble(tn.path("pnl").asDouble(0.0)));
+                    it.setOpenTime(tn.path("openTime").asText(""));
+                    it.setCloseTime(tn.path("closeTime").asText(""));
+                    it.setIsSubtotal(tn.path("isSubtotal").asBoolean(false));
+                    it.setTradeCount(tn.path("tradeCount").asInt(0));
+                    out.add(it);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Error cargando Hechos {}: {}", strategyKey, e.getMessage());
+        }
+        return out;
+    }
+
+    private java.util.Date vwapRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date vwapRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> vwapRealTradesList = new ArrayList<>();
+    public java.util.Date getVwapRealTradesStartDate() { return vwapRealTradesStartDate; }
+    public void setVwapRealTradesStartDate(java.util.Date d) { this.vwapRealTradesStartDate = d; }
+    public java.util.Date getVwapRealTradesEndDate() { return vwapRealTradesEndDate; }
+    public void setVwapRealTradesEndDate(java.util.Date d) { this.vwapRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getVwapRealTradesList() { return vwapRealTradesList; }
+    public void loadVwapRealTradesMovimientos() { this.vwapRealTradesList = loadGenericRealTradesList("VWAP", this.selectedVwapPair, this.vwapRealTradesStartDate, this.vwapRealTradesEndDate); }
+    public void onVwapTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadVwapRealTradesMovimientos(); }
+
+    private java.util.Date patron4hRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date patron4hRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> patron4hRealTradesList = new ArrayList<>();
+    public java.util.Date getPatron4hRealTradesStartDate() { return patron4hRealTradesStartDate; }
+    public void setPatron4hRealTradesStartDate(java.util.Date d) { this.patron4hRealTradesStartDate = d; }
+    public java.util.Date getPatron4hRealTradesEndDate() { return patron4hRealTradesEndDate; }
+    public void setPatron4hRealTradesEndDate(java.util.Date d) { this.patron4hRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getPatron4hRealTradesList() { return patron4hRealTradesList; }
+    public void loadPatron4hRealTradesMovimientos() { this.patron4hRealTradesList = loadGenericRealTradesList("PATRON4H", this.selectedPatron4hPair, this.patron4hRealTradesStartDate, this.patron4hRealTradesEndDate); }
+    public void onPatron4hTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadPatron4hRealTradesMovimientos(); }
+
+    private java.util.Date speedBotRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date speedBotRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> speedBotRealTradesList = new ArrayList<>();
+    public java.util.Date getSpeedBotRealTradesStartDate() { return speedBotRealTradesStartDate; }
+    public void setSpeedBotRealTradesStartDate(java.util.Date d) { this.speedBotRealTradesStartDate = d; }
+    public java.util.Date getSpeedBotRealTradesEndDate() { return speedBotRealTradesEndDate; }
+    public void setSpeedBotRealTradesEndDate(java.util.Date d) { this.speedBotRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getSpeedBotRealTradesList() { return speedBotRealTradesList; }
+    public void loadSpeedBotRealTradesMovimientos() { this.speedBotRealTradesList = loadGenericRealTradesList("SPEEDBOT", this.selectedSpeedBotPair, this.speedBotRealTradesStartDate, this.speedBotRealTradesEndDate); }
+    public void onSpeedBotTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSpeedBotRealTradesMovimientos(); }
 
 }

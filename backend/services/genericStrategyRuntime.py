@@ -7,10 +7,12 @@ from __future__ import annotations
 import fcntl
 import logging
 import os
+import re
 import sys
+import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import pytz
 from sqlalchemy import text
@@ -57,54 +59,195 @@ def get_broker_live_price(db, idCuenta: int, symbol: str, fallback_px: float) ->
     return float(fallback_px)
 
 
-def reconcile_broker_closed_trades(db, idCuenta: int, strategy_name: str, logger: logging.Logger) -> None:
-    """Sincroniza posiciones cerradas por SL/TP directamente en FOREX.com."""
+_FOREX_RECONCILE_CACHE: Dict[int, Tuple[float, Set[str]]] = {}
+_FOREX_RECONCILE_LOCK = threading.Lock()
+
+
+def reconcile_broker_closed_trades(
+    db,
+    idCuenta: int,
+    strategy_name: str,
+    logger: logging.Logger,
+    strategy_patterns: Optional[List[str]] = None,
+) -> int:
+    """
+    Sincroniza posiciones cerradas por SL/TP (o cierre manual) directamente en FOREX.com.
+    - Usa caché por cuenta (45s) para evitar saturar la API del broker.
+    - Solo cierra en BD cuando FOREX.com confirma la ejecución de cierre en TradeHistory
+      (con exitPrice, RealisedPnl y ExecutedDateTimeUtc reales).
+    - Devuelve atómicamente margin_used + RealisedPnl a cuenta.Capital.
+    """
+    reconciled = 0
     try:
-        open_rows = db.execute(text("""
-            SELECT idTrade, symbol, direction, size, entryPrice, ticketId
+        pats = strategy_patterns or [f"%{strategy_name.upper()}%"]
+        like_clauses = " OR ".join([f"UPPER(strategy) LIKE :pat{i}" for i in range(len(pats))])
+        params: Dict[str, Any] = {"idc": int(idCuenta)}
+        for i, p in enumerate(pats):
+            params[f"pat{i}"] = p.upper()
+
+        open_rows = db.execute(text(f"""
+            SELECT idTrade, symbol, direction, size, entryPrice, ticketId, margin_used, openTime
             FROM trades
-            WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat AND status = 'OPEN'
+            WHERE idCuenta = :idc
+              AND ({like_clauses})
+              AND status = 'OPEN'
               AND ticketId IS NOT NULL AND ticketId != ''
-        """), {"idc": idCuenta, "pat": f"%{strategy_name.upper()}%"}).mappings().fetchall()
+        """), params).mappings().fetchall()
         if not open_rows:
-            return
+            return 0
+
+        now_dt = datetime.now()
+        forex_rows = []
+        for tr in open_rows:
+            tid = str(tr["ticketId"]).strip()
+            if not tid.isdigit():
+                continue
+            ot = tr.get("openTime")
+            if ot and isinstance(ot, datetime) and (now_dt - ot).total_seconds() < 45:
+                continue
+            forex_rows.append((tr, tid))
+        if not forex_rows:
+            return 0
 
         from backend.api.routes import _get_account_forex_config
         import requests
-        cfg = _get_account_forex_config(idCuenta, db)
-        if not cfg or not cfg.get("username") or not cfg.get("password"):
-            return
 
-        r = requests.post(
-            f"{cfg['api_url']}/session",
-            json={"UserName": cfg["username"], "Password": cfg["password"], "AppKey": cfg["app_key"], "AppVersion": "1"},
-            timeout=10,
-        )
-        tok = (r.json() or {}).get("Session") if r.status_code == 200 else None
-        if not tok:
-            return
-        headers = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+        cfg = _get_account_forex_config(int(idCuenta), db)
+        if not cfg or not cfg.get("username") or not cfg.get("password"):
+            return 0
+
+        now_ts = time.time()
+        live_ids: Optional[Set[str]] = None
+        with _FOREX_RECONCILE_LOCK:
+            cached = _FOREX_RECONCILE_CACHE.get(int(idCuenta))
+            if cached and (now_ts - cached[0]) < 45.0:
+                live_ids = set(cached[1])
+
+        tok = None
+        headers = None
+        ta_id = None
         try:
-            acc = requests.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=headers, timeout=10).json()
-            tas = acc.get("TradingAccounts") or []
-            if not tas:
-                return
-            ta_id = tas[0].get("TradingAccountId")
-            pos = requests.get(f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}", headers=headers, timeout=10).json()
-            live_ids = {str(p.get("OrderId")) for p in (pos.get("OpenPositions") or [])}
-            for tr in open_rows:
-                tid = str(tr["ticketId"]).strip()
-                if tid and tid not in live_ids:
+            if live_ids is None:
+                r = requests.post(
+                    f"{cfg['api_url']}/session",
+                    json={
+                        "UserName": cfg["username"],
+                        "Password": cfg["password"],
+                        "AppKey": cfg.get("app_key") or "1",
+                        "AppVersion": "1",
+                    },
+                    timeout=10,
+                )
+                tok = (r.json() or {}).get("Session") if r.status_code == 200 else None
+                if not tok:
+                    return 0
+                headers = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+                acc = requests.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=headers, timeout=10).json()
+                tas = acc.get("TradingAccounts") or []
+                if not tas:
+                    return 0
+                ta_id = tas[0].get("TradingAccountId")
+                pos_res = requests.get(
+                    f"{cfg['api_url']}/order/openpositions?TradingAccountId={ta_id}",
+                    headers=headers,
+                    timeout=10,
+                )
+                if pos_res.status_code != 200:
+                    return 0
+                live_ids = {str(p.get("OrderId")) for p in (pos_res.json().get("OpenPositions") or []) if p.get("OrderId")}
+                with _FOREX_RECONCILE_LOCK:
+                    _FOREX_RECONCILE_CACHE[int(idCuenta)] = (now_ts, set(live_ids))
+
+            missing = [(tr, tid) for (tr, tid) in forex_rows if tid not in live_ids]
+            if not missing:
+                return 0
+
+            # Abrir sesión si live_ids vino del caché
+            if not tok:
+                r = requests.post(
+                    f"{cfg['api_url']}/session",
+                    json={
+                        "UserName": cfg["username"],
+                        "Password": cfg["password"],
+                        "AppKey": cfg.get("app_key") or "1",
+                        "AppVersion": "1",
+                    },
+                    timeout=10,
+                )
+                tok = (r.json() or {}).get("Session") if r.status_code == 200 else None
+                if not tok:
+                    return 0
+                headers = {"UserName": cfg["username"], "Session": tok, "Content-Type": "application/json"}
+                acc = requests.get(f"{cfg['api_url']}/useraccount/ClientAndTradingAccount", headers=headers, timeout=10).json()
+                tas = acc.get("TradingAccounts") or []
+                if not tas:
+                    return 0
+                ta_id = tas[0].get("TradingAccountId")
+
+            th_res = requests.get(
+                f"{cfg['api_url']}/order/tradehistory?TradingAccountId={ta_id}&MaxResults=100",
+                headers=headers,
+                timeout=10,
+            )
+            history = (th_res.json().get("TradeHistory") or []) if th_res.status_code == 200 else []
+            if not history:
+                return 0
+
+            for tr, tid in missing:
+                tk_int = int(tid)
+                close_row = None
+                for h in history:
+                    oids = h.get("OpeningOrderIds") or []
+                    if tk_int in oids and int(h.get("OrderId") or 0) != tk_int:
+                        close_row = h
+                        break
+                if not close_row:
+                    continue
+
+                exit_px = float(close_row.get("Price") or 0.0)
+                realised_pnl = round(float(close_row.get("RealisedPnl") or 0.0), 2)
+                close_dt = now_dt
+                raw_exec = str(close_row.get("ExecutedDateTimeUtc") or "")
+                m_ms = re.search(r"/Date\((\d+)\)/", raw_exec)
+                if m_ms:
+                    try:
+                        utc_dt = datetime.fromtimestamp(int(m_ms.group(1)) / 1000.0, tz=timezone.utc)
+                        close_dt = utc_dt.astimezone(CDMX_TZ).replace(tzinfo=None)
+                    except Exception:
+                        close_dt = now_dt
+
+                upd = db.execute(text("""
+                    UPDATE trades
+                    SET status = 'CLOSED', exitPrice = :epx, pnl = :pnl, closeTime = :ct
+                    WHERE idTrade = :idt AND status = 'OPEN'
+                """), {"epx": exit_px, "pnl": realised_pnl, "ct": close_dt, "idt": tr["idTrade"]})
+                if upd.rowcount == 1:
+                    margin_rel = float(tr.get("margin_used") or 0.0)
+                    delta_cap = round(margin_rel + realised_pnl, 2)
                     db.execute(text("""
-                        UPDATE trades SET status = 'CLOSED', closeTime = NOW(), exitReason = 'BROKER_SL_TP'
-                        WHERE idTrade = :idt AND status = 'OPEN'
-                    """), {"idt": tr["idTrade"]})
+                        UPDATE cuenta SET Capital = ROUND(COALESCE(Capital, 0) + :delta, 2)
+                        WHERE idCuenta = :idc
+                    """), {"delta": delta_cap, "idc": int(idCuenta)})
                     db.commit()
-                    logger.info(f"🔄 [{strategy_name}] Conciliado cierre externo en broker: trade #{tr['idTrade']} ({tr['symbol']})")
+                    reconciled += 1
+                    logger.info(
+                        f"🔄 [{strategy_name}] Conciliado cierre externo FOREX.com: "
+                        f"trade #{tr['idTrade']} ({tr['symbol']}) exit={exit_px} pnl={realised_pnl:+.2f} "
+                        f"margin={margin_rel:.2f} capital_delta={delta_cap:+.2f}"
+                    )
         finally:
-            requests.post(f"{cfg['api_url']}/session/deleteSession?userName={cfg['username']}&session={tok}", headers=headers, timeout=6)
+            if tok and headers:
+                try:
+                    requests.post(
+                        f"{cfg['api_url']}/session/deleteSession?userName={cfg['username']}&session={tok}",
+                        headers=headers,
+                        timeout=6,
+                    )
+                except Exception:
+                    pass
     except Exception as e:
         logger.debug(f"[{strategy_name}] Reconcile skip acc #{idCuenta}: {e}")
+    return reconciled
 
 
 def manage_open_trade_live(
@@ -229,14 +372,12 @@ def open_single_asset_trade_with_margin(
     inv_pct = float(acc["inv"] or 3.0)
     margen_pct = 3.33
 
-    health = check_account_margin_health(db, idCuenta, strategy=strategy_name)
-    if not health.get("can_open", False):
+    can_open, _m_ind, tot_margin, equity, min_m_req_eff = check_account_margin_health(db, idCuenta, capital)
+    if not can_open:
         return False
-    equity = float(health.get("equity", capital) or capital)
-    avail_eq = float(health.get("available_equity", 0.0) or 0.0)
-    tot_margin = float(health.get("total_margin", 0.0) or 0.0)
-    bucket_cap = float(health.get("bucket_capital", equity) or equity)
-    sizing_base = min(equity, bucket_cap) if bucket_cap > 0 else equity
+    min_margin_req = float(min_m_req_eff or min_margin_req)
+    avail_eq = max(0.0, float(equity) - float(tot_margin))
+    sizing_base = float(equity) if float(equity) > 0 else capital
 
     sym_row = db.execute(text("""
         SELECT COALESCE(loteMinimo, 0.01) AS lm FROM symbols

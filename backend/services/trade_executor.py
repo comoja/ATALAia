@@ -579,6 +579,30 @@ def execute_single_asset_entry(
         comment=comment
     )
 
+    # Fallback a mercado: si FOREX.com rechaza el Stop/Limit nativo (StatusReason=75 / IfDone 1103 por spread amplio),
+    # reenviar inmediatamente a mercado (sl=0, tp=0) para no perder la entrada; ATALA.ia registra y gestiona SL/TP.
+    if not whRes.get("success") and isForexBroker and (dispatchSl > 0 or dispatchTp > 0):
+        errTxt = str(whRes.get("error") or "")
+        if ("StatusReason=75" in errTxt or "'StatusReason': 75" in errTxt) and (
+            "1103" in errTxt or "102" in errTxt or "IfDone" in errTxt
+        ):
+            logger.warning(
+                f"⚡ [{strategy}] FOREX.com rechazó IfDone SL/TP por spread amplio en {symbol} "
+                f"(SL={dispatchSl}, TP={dispatchTp}). Reenviando A MERCADO (sl=0, tp=0)..."
+            )
+            whRes = send_broker_order(
+                strategy=strategy,
+                setup=setup,
+                action=action,
+                symbol=symbol,
+                quantity=size,
+                price=dispatchPrice,
+                sl=0.0,
+                tp=0.0,
+                encryptedAccountToken=brokerInfo["encryptedAccountToken"],
+                comment=comment
+            )
+
     if not whRes.get("success"):
         logger.error(f"❌ [{strategy}] Orden rechazada por bróker para {symbol}: {whRes.get('error')}")
         return {"success": False, "error": whRes.get("error")}

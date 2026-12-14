@@ -773,6 +773,11 @@ def evaluateSingleQTrend(dbSession, qtRecord: Dict[str, Any]) -> None:
 def processQTrendForAccount(idCuenta: int) -> None:
     db = SessionLocal()
     try:
+        try:
+            from backend.services.genericStrategyRuntime import reconcile_broker_closed_trades
+            reconcile_broker_closed_trades(db, idCuenta, "QTREND", logger)
+        except Exception as exRec:
+            logger.debug(f"[QTREND] Reconcile skip Cuenta #{idCuenta}: {exRec}")
         sql = text("""
             SELECT q.id, q.idUsuario, q.idCuenta, q.symbol, q.Temporalidad, q.periodo,
                    q.supertrendPeriod, q.supertrendMultiplier, q.qtrendFast, q.qtrendSlow,
