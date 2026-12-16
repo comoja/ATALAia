@@ -11458,6 +11458,13 @@ public class DashboardBean implements Serializable {
     // =========================================================================
     // --- ENTRADA MANUAL POR RIESGO (MODAL RIDER / CART) ---
     // =========================================================================
+    private String entradaManualRiderStrategy = "RIDER"; // "RIDER" / "VWAP"
+    private String entradaManualRiderRecommendedDirection = null;
+    private String entradaManualRiderGuidanceTitle = null;
+    private String entradaManualRiderGuidanceDetail = null;
+    private String entradaManualRiderGuidanceLevel = "INFO"; // "OK", "WARN", "INFO"
+    private boolean entradaManualVwapHasLossAlert = false;
+    private boolean entradaManualVwapAckWarnings = false;
     private String entradaManualRiderSymbol = "";
     private String entradaManualRiderDirection = "LARGO"; // "LARGO" / "CORTO"
     private Double entradaManualRiderUnits = null;
@@ -11479,6 +11486,57 @@ public class DashboardBean implements Serializable {
     private boolean entradaManualRiderAllowed = false;
     private boolean entradaManualRiderCanOperate = true;
     private String entradaManualRiderWarningMessage = null;
+
+    public String getEntradaManualRiderStrategy() { return entradaManualRiderStrategy; }
+    public void setEntradaManualRiderStrategy(String entradaManualRiderStrategy) { this.entradaManualRiderStrategy = entradaManualRiderStrategy; }
+    public String getEntradaManualRiderRecommendedDirection() { return entradaManualRiderRecommendedDirection; }
+    public String getEntradaManualRiderGuidanceTitle() { return entradaManualRiderGuidanceTitle; }
+    public String getEntradaManualRiderGuidanceDetail() { return entradaManualRiderGuidanceDetail; }
+    public String getEntradaManualRiderGuidanceLevel() { return entradaManualRiderGuidanceLevel; }
+    public boolean isEntradaManualVwapHasLossAlert() { return entradaManualVwapHasLossAlert; }
+    public boolean isEntradaManualVwapAckWarnings() { return entradaManualVwapAckWarnings; }
+    public void setEntradaManualVwapAckWarnings(boolean v) { this.entradaManualVwapAckWarnings = v; }
+    public boolean isEntradaManualVwapMode() { return "VWAP".equalsIgnoreCase(entradaManualRiderStrategy); }
+    public boolean isEntradaManualRequiresAck() {
+        return isEntradaManualVwapMode()
+            && (!"OK".equalsIgnoreCase(entradaManualRiderGuidanceLevel)
+                || isEntradaManualAgainstGuidance()
+                || entradaManualVwapHasLossAlert);
+    }
+    public boolean isEntradaManualCanConfirm() {
+        if (!entradaManualRiderAllowed) return false;
+        if (isEntradaManualRequiresAck() && !entradaManualVwapAckWarnings) return false;
+        return true;
+    }
+    public boolean isEntradaManualAgainstGuidance() {
+        return entradaManualRiderRecommendedDirection != null
+            && !entradaManualRiderRecommendedDirection.isEmpty()
+            && entradaManualRiderDirection != null
+            && !entradaManualRiderRecommendedDirection.equalsIgnoreCase(entradaManualRiderDirection);
+    }
+    public String getFormattedEntradaManualVwapSl() {
+        double px = entradaManualRiderPrice != null ? entradaManualRiderPrice : 0.0;
+        if (px <= 0) return "—";
+        double sl = isEntradaManualRiderLargo() ? px * 0.995 : px * 1.005;
+        return String.format(java.util.Locale.US, "%.5f", sl);
+    }
+    public String getFormattedEntradaManualVwapTp() {
+        double px = entradaManualRiderPrice != null ? entradaManualRiderPrice : 0.0;
+        if (px <= 0) return "—";
+        double rr = (vwapMinRr > 0) ? vwapMinRr : 2.0;
+        double dist = px * 0.005 * rr;
+        double tp = isEntradaManualRiderLargo() ? px + dist : px - dist;
+        return String.format(java.util.Locale.US, "%.5f", tp);
+    }
+    public String getEntradaManualVwapProtectionSummary() {
+        StringBuilder sb = new StringBuilder();
+        double rr = (vwapMinRr > 0) ? vwapMinRr : 2.0;
+        sb.append("SL -0.5% / TP ").append(String.format(java.util.Locale.US, "%.1f:1", rr));
+        if (vwapUsarBreakEven) sb.append(" · BreakEven 50% ON");
+        if (vwapUsarTSL) sb.append(" · Trailing SL (EMA Lenta) ON");
+        sb.append(" · Cierre automático por microVwap");
+        return sb.toString();
+    }
 
     public String getEntradaManualRiderSymbol() { return entradaManualRiderSymbol; }
     public void setEntradaManualRiderSymbol(String entradaManualRiderSymbol) { this.entradaManualRiderSymbol = entradaManualRiderSymbol; }
@@ -11585,10 +11643,96 @@ public class DashboardBean implements Serializable {
                             "Ya existe una posición abierta para " + this.selectedCartPair + ". No se permite abrir otra operación."));
             return;
         }
+        this.entradaManualRiderStrategy = "RIDER";
+        this.entradaManualRiderRecommendedDirection = null;
+        this.entradaManualRiderGuidanceTitle = null;
+        this.entradaManualRiderGuidanceDetail = null;
+        this.entradaManualRiderGuidanceLevel = "INFO";
+        this.entradaManualVwapHasLossAlert = false;
+        this.entradaManualVwapAckWarnings = false;
         this.entradaManualRiderSymbol = (this.selectedCartPair != null && !this.selectedCartPair.trim().isEmpty())
                 ? this.selectedCartPair.trim() : "EUR/USD";
         this.entradaManualRiderUnits = null;
         this.entradaManualRiderDirection = "LARGO";
+        actualizarPreviewEntradaManualRider();
+    }
+
+    public void abrirEntradaManualVwap() {
+        if (isVwapHasActivePosition()) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(
+                            javax.faces.application.FacesMessage.SEVERITY_WARN,
+                            "Posición en Curso",
+                            "Ya existe una posición abierta VWAP para " + this.selectedVwapPair + ". No se permite abrir otra operación."));
+            return;
+        }
+        this.entradaManualRiderStrategy = "VWAP";
+        this.entradaManualRiderSymbol = (this.selectedVwapPair != null && !this.selectedVwapPair.trim().isEmpty())
+                ? this.selectedVwapPair.trim() : "EUR/USD";
+        this.entradaManualRiderUnits = null;
+
+        // Determinar dirección técnica recomendada y guía anti-error desde vwapStateJson
+        String recDir = "LARGO";
+        String trendState = "";
+        String pendingSetup = "NINGUNO";
+        double emaF = 0.0, emaS = 0.0, vwapPx = 0.0, adxVal = 0.0;
+        double minAdxCfg = (this.vwapMinAdx > 0) ? this.vwapMinAdx : 20.0;
+        try {
+            if (this.vwapStateJson == null || this.vwapStateJson.trim().isEmpty() || "{}".equals(this.vwapStateJson.trim())) {
+                analyzeVwapPair();
+            }
+            if (this.vwapStateJson != null && !this.vwapStateJson.trim().isEmpty()) {
+                JsonNode st = SHARED_MAPPER.readTree(this.vwapStateJson);
+                trendState = st.path("trendState").asText("");
+                pendingSetup = st.path("pendingSetup").asText("NINGUNO").toUpperCase();
+                emaF = st.path("emaFast").asDouble(0.0);
+                emaS = st.path("emaSlow").asDouble(0.0);
+                vwapPx = st.path("vwap").asDouble(0.0);
+                adxVal = st.path("adx").asDouble(0.0);
+                if ("LARGO".equals(pendingSetup) || "CORTO".equals(pendingSetup)) {
+                    recDir = pendingSetup;
+                } else if (trendState.toLowerCase().contains("bajista")) {
+                    recDir = "CORTO";
+                } else if (trendState.toLowerCase().contains("alcista")) {
+                    recDir = "LARGO";
+                } else if (emaF > 0 && emaS > 0) {
+                    recDir = (emaF >= emaS) ? "LARGO" : "CORTO";
+                }
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo leer vwapStateJson para guía de entrada: {}", e.getMessage());
+        }
+
+        this.entradaManualRiderRecommendedDirection = recDir;
+        this.entradaManualRiderDirection = recDir;
+        this.entradaManualVwapAckWarnings = false;
+        this.entradaManualVwapHasLossAlert = false;
+        if (this.selectedUserVwap != null && (this.selectedUserVwap.isLossUsdAlert() || this.selectedUserVwap.isPlaAlert())) {
+            this.entradaManualVwapHasLossAlert = true;
+        } else if (this.userVwapList != null && this.entradaManualRiderSymbol != null) {
+            for (UserRatioDto u : this.userVwapList) {
+                if (u != null && this.entradaManualRiderSymbol.equalsIgnoreCase(u.getNumerador())) {
+                    if (u.isLossUsdAlert() || u.isPlaAlert()) {
+                        this.entradaManualVwapHasLossAlert = true;
+                    }
+                    break;
+                }
+            }
+        }
+
+        boolean strongTrend = trendState.toLowerCase().contains("fuerte") || "LARGO".equals(pendingSetup) || "CORTO".equals(pendingSetup);
+        if (strongTrend) {
+            this.entradaManualRiderGuidanceLevel = "OK";
+            this.entradaManualRiderGuidanceTitle = "✅ Señal VWAP alineada: Se sugiere " + ("LARGO".equals(recDir) ? "COMPRA (LARGO)" : "VENTA (CORTO)");
+        } else {
+            this.entradaManualRiderGuidanceLevel = "WARN";
+            this.entradaManualRiderGuidanceTitle = "⚠️ Precaución VWAP (" + (trendState.isEmpty() ? "Sin tendencia fuerte" : trendState) + ") — Sesgo actual: " + ("LARGO".equals(recDir) ? "LARGO" : "CORTO");
+        }
+        this.entradaManualRiderGuidanceDetail = String.format(java.util.Locale.US,
+            "EMA Rápida: %.5f %s EMA Lenta: %.5f | VWAP: %.5f | ADX: %.1f (mín %.0f)%s",
+            emaF, (emaF >= emaS ? ">" : "<"), emaS, vwapPx, adxVal, minAdxCfg,
+            (!"NINGUNO".equals(pendingSetup) ? (" | Setup pendiente: " + pendingSetup) : ""));
+
         actualizarPreviewEntradaManualRider();
     }
 
@@ -11598,6 +11742,7 @@ public class DashboardBean implements Serializable {
         } else {
             this.entradaManualRiderDirection = "LARGO";
         }
+        this.entradaManualVwapAckWarnings = false;
         actualizarPreviewEntradaManualRider();
     }
 
@@ -11624,6 +11769,7 @@ public class DashboardBean implements Serializable {
             payload.put("idCuenta", accId);
             payload.put("symbol", this.entradaManualRiderSymbol);
             payload.put("direction", this.entradaManualRiderDirection != null ? this.entradaManualRiderDirection : "LARGO");
+            payload.put("strategy", (this.entradaManualRiderStrategy != null && !this.entradaManualRiderStrategy.trim().isEmpty()) ? this.entradaManualRiderStrategy.trim().toUpperCase() : "RIDER");
             if (this.entradaManualRiderUnits != null && this.entradaManualRiderUnits > 0) {
                 payload.put("units", this.entradaManualRiderUnits);
             }
@@ -11667,7 +11813,11 @@ public class DashboardBean implements Serializable {
     }
 
     public void ejecutarEntradaManualRider() {
-        if (isCartHasActivePosition()) {
+        final String targetStrat = (this.entradaManualRiderStrategy != null && !this.entradaManualRiderStrategy.trim().isEmpty())
+                ? this.entradaManualRiderStrategy.trim().toUpperCase() : "RIDER";
+        final boolean isVwapStrat = "VWAP".equals(targetStrat);
+
+        if ((isVwapStrat && isVwapHasActivePosition()) || (!isVwapStrat && isCartHasActivePosition())) {
             javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                     new javax.faces.application.FacesMessage(
                             javax.faces.application.FacesMessage.SEVERITY_ERROR,
@@ -11676,12 +11826,14 @@ public class DashboardBean implements Serializable {
             return;
         }
 
-        if (!this.entradaManualRiderAllowed) {
+        if (!isEntradaManualCanConfirm()) {
             javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                     new javax.faces.application.FacesMessage(
                             javax.faces.application.FacesMessage.SEVERITY_ERROR,
                             "Orden Bloqueada",
-                            this.entradaManualRiderWarningMessage != null ? this.entradaManualRiderWarningMessage : "La orden rebasa el Indicador de Margen Mínimo permitido."));
+                            !this.entradaManualRiderAllowed
+                                ? (this.entradaManualRiderWarningMessage != null ? this.entradaManualRiderWarningMessage : "La orden rebasa los controles de riesgo permitidos.")
+                                : "Debes confirmar manualmente que revisaste las advertencias técnicas de VWAP antes de enviar la orden."));
             return;
         }
 
@@ -11701,7 +11853,11 @@ public class DashboardBean implements Serializable {
             payload.put("direction", this.entradaManualRiderDirection);
             payload.put("units", this.entradaManualRiderUnits);
             payload.put("setup", this.entradaManualRiderSymbol);
-            payload.put("timeframe", (this.cartTimeframe != null && !this.cartTimeframe.isEmpty()) ? this.cartTimeframe : "1h");
+            payload.put("strategy", targetStrat);
+            String tfVal = isVwapStrat
+                    ? ((this.vwapTimeframe != null && !this.vwapTimeframe.isEmpty()) ? this.vwapTimeframe : "15min")
+                    : ((this.cartTimeframe != null && !this.cartTimeframe.isEmpty()) ? this.cartTimeframe : "1h");
+            payload.put("timeframe", tfVal);
 
             String url = backendUrl + "/api/v1/trades/open-manual-rider";
             org.springframework.http.HttpEntity<java.util.Map<String, Object>> requestEntity = new org.springframework.http.HttpEntity<>(payload, headers);
@@ -11711,19 +11867,25 @@ public class DashboardBean implements Serializable {
                 javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                         new javax.faces.application.FacesMessage(
                                 javax.faces.application.FacesMessage.SEVERITY_INFO,
-                                "Entrada RIDER Ejecutada con Éxito",
+                                "Entrada " + targetStrat + " Ejecutada con Éxito",
                                 "Se ha enviado y confirmado la orden de " + this.entradaManualRiderSymbol + " (" + this.entradaManualRiderDirection + ") en FOREX.com."));
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('entradaManualRiderDlg').hide();");
-                loadUserCartList();
-                loadCartActiveCycles();
-                loadAllActiveCycles();
-                analyzeCartPair();
+                if (isVwapStrat) {
+                    loadUserVwapList();
+                    analyzeVwapPair();
+                    loadVwapActiveCycles();
+                } else {
+                    loadUserCartList();
+                    loadCartActiveCycles();
+                    loadAllActiveCycles();
+                    analyzeCartPair();
+                }
             } else {
                 javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                         new javax.faces.application.FacesMessage(
                                 javax.faces.application.FacesMessage.SEVERITY_ERROR,
-                                "Error al Ejecutar Orden RIDER",
+                                "Error al Ejecutar Orden " + targetStrat,
                                 "El servidor devolvió estado " + response.getStatusCodeValue()));
             }
         } catch (org.springframework.web.client.HttpStatusCodeException httpEx) {
@@ -13115,6 +13277,7 @@ public class DashboardBean implements Serializable {
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false) || n.path("openTrades").asInt(0) > 0);
                         dto.setOpenTrades(n.path("openTrades").asInt(0));
                         dto.setWinningTrades(n.path("winningTrades").asInt(0));
                         dto.setWinRate(n.path("winRate").asDouble(0.0));
@@ -13828,6 +13991,7 @@ public class DashboardBean implements Serializable {
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false) || n.path("openTrades").asInt(0) > 0);
                         dto.setOpenTrades(n.path("openTrades").asInt(0));
                         dto.setWinningTrades(n.path("winningTrades").asInt(0));
                         dto.setWinRate(n.path("winRate").asDouble(0.0));
@@ -14533,6 +14697,7 @@ public class DashboardBean implements Serializable {
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false) || n.path("openTrades").asInt(0) > 0);
                         dto.setOpenTrades(n.path("openTrades").asInt(0));
                         dto.setWinningTrades(n.path("winningTrades").asInt(0));
                         dto.setWinRate(n.path("winRate").asDouble(0.0));
@@ -15759,6 +15924,7 @@ public class DashboardBean implements Serializable {
                         dto.setTipoCierre(n.path("tipoCierre").asText("Estructural"));
                         dto.setOrigen(n.path("origen").asText("MANUAL"));
                         dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false) || n.path("openTrades").asInt(0) > 0);
                         dto.setOpenTrades(n.path("openTrades").asInt(0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
                         dto.setWinningTrades(n.path("winningTrades").asInt(0));
@@ -15818,6 +15984,13 @@ public class DashboardBean implements Serializable {
                     break;
                 }
             }
+        }
+        analyzeVwapPair();
+    }
+
+    public void onVwapBeTslChange() {
+        if (this.vwapExistsInDb && !isReadOnly()) {
+            saveUserVwap();
         }
         analyzeVwapPair();
     }
@@ -15983,21 +16156,37 @@ public class DashboardBean implements Serializable {
     }
 
     public void closeVwapManual(String sym) {
+        closeVwapManual(sym, null);
+    }
+
+    public void closeVwapManual(String sym, Integer idTrade) {
         if (isReadOnly() || this.selectedAccountId == null) return;
         try {
             java.util.Map<String, Object> payload = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) {
+                payload.put("idTrade", idTrade);
+            }
             payload.put("symbol", sym != null ? sym : this.selectedVwapPair);
             org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
             h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            OPTIMIZER_REST_TEMPLATE.postForEntity(
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(
                 backendUrl + "/api/v1/trades/close-vwap/" + this.selectedAccountId,
                 new org.springframework.http.HttpEntity<>(payload, h), String.class
             );
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
             loadUserVwapList();
-            loadVwapActiveCycles();
             analyzeVwapPair();
+            loadVwapActiveCycles();
             javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
-                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "Cierre VWAP", "Posición cerrada correctamente."));
+                new javax.faces.application.FacesMessage(sev, "Cierre VWAP", msg));
         } catch (Exception e) {
             javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                 new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre VWAP", e.getMessage()));
@@ -16042,7 +16231,12 @@ public class DashboardBean implements Serializable {
     public void cerrarPosicionVwapPorParam() {
         javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
         String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
-        closeVwapManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedVwapPair);
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closeVwapManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedVwapPair, idTrade);
     }
 
 
@@ -16118,6 +16312,7 @@ public class DashboardBean implements Serializable {
                         dto.setUsarTSL(n.path("usarTSL").asBoolean(false));
                         dto.setOrigen(n.path("origen").asText("MANUAL"));
                         dto.setEstadoRecomendacion(n.path("estadoRecomendacion").asText("MANUAL"));
+                        dto.setHasOpenTrades(n.path("hasOpenTrades").asBoolean(false) || n.path("openTrades").asInt(0) > 0);
                         dto.setOpenTrades(n.path("openTrades").asInt(0));
                         dto.setClosedTrades(n.path("closedTrades").asInt(0));
                         dto.setWinningTrades(n.path("winningTrades").asInt(0));
@@ -16296,6 +16491,13 @@ public class DashboardBean implements Serializable {
         analyzePatron4hPair();
     }
 
+    public void onPatron4hBeTslChange() {
+        if (this.patron4hExistsInDb && !isReadOnly()) {
+            saveUserPatron4h();
+        }
+        analyzePatron4hPair();
+    }
+
     public void onPatron4hOperarToggle() {
         if (isReadOnly() || this.selectedAccountId == null) return;
         try {
@@ -16406,20 +16608,47 @@ public class DashboardBean implements Serializable {
     public void calibrarAutoPatron4h() { calibrarAutoStrategy("PATRON4H"); }
 
     public void closePatron4hManual(String sym) {
+        closePatron4hManual(sym, null);
+    }
+
+    public void closePatron4hManual(String sym, Integer idTrade) {
         if (isReadOnly() || this.selectedAccountId == null) return;
         try {
             java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) {
+                p.put("idTrade", idTrade);
+            }
             p.put("symbol", sym != null ? sym : this.selectedPatron4hPair);
             org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-patron4h/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
-            loadUserPatron4hList(); loadPatron4hActiveCycles(); analyzePatron4hPair();
-        } catch (Exception e) { log.warn("Error cierre PATRON4H: {}", e.getMessage()); }
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-patron4h/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserPatron4hList(); analyzePatron4hPair(); loadPatron4hActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre PATRON4H", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre PATRON4H: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre PATRON4H", e.getMessage()));
+        }
     }
 
     public void cerrarPosicionPatron4hPorParam() {
         javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
         String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
-        closePatron4hManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedPatron4hPair);
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closePatron4hManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedPatron4hPair, idTrade);
     }
 
     // --- SPEEDBOT ---
@@ -16571,6 +16800,13 @@ public class DashboardBean implements Serializable {
         analyzeSpeedBotPair();
     }
 
+    public void onSpeedBotBeTslChange() {
+        if (this.speedBotExistsInDb && !isReadOnly()) {
+            saveUserSpeedBot();
+        }
+        analyzeSpeedBotPair();
+    }
+
     public void onSpeedBotOperarToggle() {
         if (isReadOnly() || this.selectedAccountId == null) return;
         try {
@@ -16681,20 +16917,47 @@ public class DashboardBean implements Serializable {
     public void calibrarAutoSpeedBot() { calibrarAutoStrategy("SPEEDBOT"); }
 
     public void closeSpeedBotManual(String sym) {
+        closeSpeedBotManual(sym, null);
+    }
+
+    public void closeSpeedBotManual(String sym, Integer idTrade) {
         if (isReadOnly() || this.selectedAccountId == null) return;
         try {
             java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) {
+                p.put("idTrade", idTrade);
+            }
             p.put("symbol", sym != null ? sym : this.selectedSpeedBotPair);
             org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
-            OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-speedbot/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
-            loadUserSpeedBotList(); loadSpeedBotActiveCycles(); analyzeSpeedBotPair();
-        } catch (Exception e) { log.warn("Error cierre SPEEDBOT: {}", e.getMessage()); }
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-speedbot/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserSpeedBotList(); analyzeSpeedBotPair(); loadSpeedBotActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre SPEEDBOT", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre SPEEDBOT: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre SPEEDBOT", e.getMessage()));
+        }
     }
 
     public void cerrarPosicionSpeedBotPorParam() {
         javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
         String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
-        closeSpeedBotManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSpeedBotPair);
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closeSpeedBotManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSpeedBotPair, idTrade);
     }
 
 
@@ -16709,13 +16972,18 @@ public class DashboardBean implements Serializable {
             String dStart = startDate != null ? sdf.format(startDate) : sdf.format(new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000));
             String dEnd = endDate != null ? sdf.format(endDate) : sdf.format(new java.util.Date());
             String symParam = (symbol != null && !symbol.trim().isEmpty()) ? java.net.URLEncoder.encode(symbol.trim(), "UTF-8") : "";
-            String url = backendUrl + "/api/v1/trades/real-movimientos?symbolA=" + symParam + "&symbolB=" + symParam
-                + "&idCuenta=" + this.selectedAccountId + "&strategy=" + strategyKey
+            if (symParam.isEmpty()) return out;
+            String url = backendUrl + "/api/v1/trades/movimientos/" + symParam + "?pairB=" + symParam
+                + "&strategy=" + strategyKey + "&idCuenta=" + this.selectedAccountId
                 + "&startDate=" + dStart + "&endDate=" + dEnd;
             String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
             if (resp == null || resp.isEmpty()) return out;
             JsonNode root = SHARED_MAPPER.readTree(resp);
             JsonNode tradesNode = root.path("trades");
+            String rawTradesJson = (tradesNode != null && tradesNode.isArray()) ? tradesNode.toString() : "[]";
+            if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesJson = rawTradesJson;
+            else if ("PATRON4H".equalsIgnoreCase(strategyKey)) this.patron4hRealTradesJson = rawTradesJson;
+            else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) this.speedBotRealTradesJson = rawTradesJson;
             if (tradesNode.isArray()) {
                 for (JsonNode tn : tradesNode) {
                     RealTradeItemDto it = new RealTradeItemDto();

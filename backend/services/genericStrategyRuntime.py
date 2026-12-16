@@ -738,7 +738,16 @@ def manage_open_trade_live(
     # 1. Cierre de viernes
     if is_friday_close_window(timeframe, always_close_friday=always_close_friday):
         logger.info(f"🗓️ [{strategy_name}] Cierre de viernes #{idCuenta} {symbol} @ {cur_px:.5f}")
-        execute_single_asset_close(db, idCuenta, id_trade, cur_px, reason="FRIDAY_CLOSE")
+        full_tr = db.execute(text("SELECT * FROM trades WHERE idTrade = :idt AND status = 'OPEN'"), {"idt": id_trade}).mappings().first()
+        if full_tr:
+            execute_single_asset_close(
+                dbSession=db,
+                idCuenta=idCuenta,
+                tradeRow=dict(full_tr),
+                strategy=strategy_name,
+                exitPrice=float(cur_px),
+                closeReason="FRIDAY_CLOSE",
+            )
         return True
 
     # 2. Break-Even al 50% de recorrido hacia TP
@@ -782,7 +791,16 @@ def manage_open_trade_live(
 
     if hit_reason:
         logger.info(f"🎯 [{strategy_name}] {hit_reason} en #{idCuenta} {symbol} @ {cur_px:.5f} (SL={sl:.5f}, TP={tp:.5f})")
-        execute_single_asset_close(db, idCuenta, id_trade, cur_px, reason=hit_reason)
+        full_tr = db.execute(text("SELECT * FROM trades WHERE idTrade = :idt AND status = 'OPEN'"), {"idt": id_trade}).mappings().first()
+        if full_tr:
+            execute_single_asset_close(
+                dbSession=db,
+                idCuenta=idCuenta,
+                tradeRow=dict(full_tr),
+                strategy=strategy_name,
+                exitPrice=float(cur_px),
+                closeReason=hit_reason,
+            )
         return True
     return False
 

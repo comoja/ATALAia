@@ -258,6 +258,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Temporalidad:</label>
                                             <p:selectOneMenu id="vwTfSelect" value="#{dashboardBean.vwapTimeframe}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="5 min" itemValue="5min" />
@@ -273,6 +274,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Histórico (días):</label>
                                             <p:selectOneMenu id="vwDaysSelect" value="#{dashboardBean.vwapDaysBack}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="30 días" itemValue="30" />
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
@@ -289,6 +291,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #2563eb; display: block; margin-bottom: 3px;">EMA Rápida:</label>
                                             <p:selectOneMenu id="vwEmaFastSelect" value="#{dashboardBean.vwapEmaFast}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="7" itemValue="7" />
                                                 <f:selectItem itemLabel="9 (Estándar)" itemValue="9" />
@@ -301,6 +304,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #dc2626; display: block; margin-bottom: 3px;">EMA Lenta:</label>
                                             <p:selectOneMenu id="vwEmaSlowSelect" value="#{dashboardBean.vwapEmaSlow}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="18" itemValue="18" />
                                                 <f:selectItem itemLabel="21 (Estándar)" itemValue="21" />
@@ -317,6 +321,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #7c3aed; display: block; margin-bottom: 3px;">ADX Mínimo (14):</label>
                                             <p:selectOneMenu id="vwMinAdxSelect" value="#{dashboardBean.vwapMinAdx}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="18" itemValue="18.0" />
                                                 <f:selectItem itemLabel="20 (Estándar)" itemValue="20.0" />
@@ -330,6 +335,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo (SL:TP):</label>
                                             <p:selectOneMenu id="vwRrSelect" value="#{dashboardBean.vwapMinRr}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
                                                 <f:selectItem itemLabel="1 : 2.0 (Estándar)" itemValue="2.0" />
@@ -347,6 +353,7 @@
                                         <div style="display: flex; justify-content: space-between; align-items: center;">
                                             <span style="font-size: 0.85rem; font-weight: 800; color: #4338ca;">Protección y Ventana de Cruce:</span>
                                             <p:selectOneMenu id="vwCrossAgeSelect" value="#{dashboardBean.vwapMaxCrossAge}"
+                                                disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 108px !important; font-weight: 700; font-size: 0.82rem;">
                                                 <f:selectItem itemLabel="8 velas" itemValue="8" />
                                                 <f:selectItem itemLabel="12 velas" itemValue="12" />
@@ -358,17 +365,17 @@
                                         </div>
                                         <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarBreakEven}" id="chkVwBe">
-                                                    <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarBreakEven}" id="chkVwBe" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onVwapBeTslChange}" process="@this"
+                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:growl"
                                                         oncomplete="renderVwapChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkVwBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarTSL}" id="chkVwTsl">
-                                                    <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarTSL}" id="chkVwTsl" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onVwapBeTslChange}" process="@this"
+                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:growl"
                                                         oncomplete="renderVwapChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkVwTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -377,10 +384,21 @@
                                     </div>
 
                                     <!-- Botones de Acción -->
-                                    <div style="display: flex; gap: 6px; margin-top: 4px;">
+                                    <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;">
+                                        <p:commandButton id="btnEntradaManualVwap" value="Entrada por Riesgo"
+                                            action="#{dashboardBean.abrirEntradaManualVwap}" process="@this"
+                                            disabled="#{dashboardBean.readOnly or dashboardBean.vwapHasActivePosition}"
+                                            update=":entradaManualRiderForm:entradaManualRiderDlg :aetherForm:growl"
+                                            oncomplete="if (!#{dashboardBean.vwapHasActivePosition}) { PF('entradaManualRiderDlg').show(); }"
+                                            styleClass="aether-btn-primary"
+                                            style="width: 100%; min-height: 36px; #{(dashboardBean.readOnly or dashboardBean.vwapHasActivePosition) ? 'background: #94a3b8 !important; border-color: #94a3b8 !important; color: #ffffff !important; opacity: 0.55; cursor: not-allowed;' : 'background: #0284c7 !important; border-color: #0284c7 !important; color: #ffffff !important; font-weight: 800; border-radius: 6px; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);'}"
+                                            icon="pi pi-bolt"
+                                            title="#{dashboardBean.vwapHasActivePosition ? 'Bloqueado: Ya existe una posición abierta en curso para este par VWAP' : 'Abrir ventana para ejecutar entrada manual al mercado calculada conforme al riesgo establecido para este par VWAP'}" />
+
+                                        <div style="display: flex; gap: 6px;">
                                         <p:commandButton value="Guardar Par" icon="pi pi-save"
                                             actionListener="#{dashboardBean.saveUserVwap}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.readOnly or dashboardBean.vwapHasActivePosition}"
                                             process="@this :aetherForm:vwapTabView:vwapLeftAccordion:tabCalibVwap"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderVwapChart(false);"
@@ -405,6 +423,7 @@
                                                 message="¿Eliminar el par VWAP #{dashboardBean.selectedVwapPair}?"
                                                 icon="pi pi-exclamation-triangle" />
                                         </p:commandButton>
+                                        </div>
                                     </div>
                                 </div>
                             </p:tab>

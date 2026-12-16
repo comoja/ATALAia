@@ -1430,6 +1430,14 @@ def fetchCartPriceHistory(symbol: str, timeframe: str, days: int = 180) -> pd.Da
                 if resp.status == 200:
                     rates = json.loads(resp.read().decode()).get('rates', [])
                     if rates and len(rates) >= 20:
+                        last_mt5_ts = int(rates[-1].get('time') or 0)
+                        max_stale_sec = 172800 if interval_param == '1d' else (21600 if interval_param == '4h' else 7200)
+                        if last_mt5_ts <= 0 or (time.time() - last_mt5_ts) > max_stale_sec:
+                            logger.warning(
+                                f"⚠️ MT5 rates obsoletos para {symbol} ({interval_param}, último={datetime.fromtimestamp(last_mt5_ts) if last_mt5_ts > 0 else 'N/A'}); usando MySQL candles."
+                            )
+                            rates = []
+                    if rates and len(rates) >= 20:
                         df_mt5 = pd.DataFrame(rates)
                         # El timestamp Unix devuelto por MT5 Bridge representa el epoch estándar.
                         # datetime.fromtimestamp lo alinea exactamente a la hora local del sistema (CDMX UTC-6).

@@ -721,14 +721,14 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
         tpPrice = float(lastSig["takeProfit"])
         multRiesgo = float(rec.get("multiplicadorRiesgo") or 1.0)
 
-        from backend.services.genericStrategyRuntime import execute_generic_entry
-        ok_entry = execute_generic_entry(
+        from backend.services.genericStrategyRuntime import open_single_asset_trade_with_margin
+        ok_entry = open_single_asset_trade_with_margin(
             db=dbSession,
             idCuenta=idCuenta,
             strategy_name=STRATEGY_NAME,
             symbol=symbol,
-            timeframe=timeframe,
             direction=directionStr,
+            timeframe=timeframe,
             entry_px=entryPx,
             sl_px=slPrice,
             tp_px=tpPrice,

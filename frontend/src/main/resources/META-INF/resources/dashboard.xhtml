@@ -4532,7 +4532,7 @@
                         <i class="pi pi-bolt" style="font-size: 1.55rem; color: #0284c7;"></i>
                         <div>
                             <div style="font-size: 1.25rem; font-weight: 900; color: #0f172a;">
-                                Entrada por Riesgo RIDER — <span
+                                Entrada por Riesgo #{dashboardBean.entradaManualRiderStrategy} — <span
                                     style="color: #0284c7;">#{dashboardBean.entradaManualRiderSymbol}</span>
                             </div>
                             <div style="font-size: 0.92rem; color: #475569; font-weight: 700; margin-top: 2px;">
@@ -4545,6 +4545,46 @@
                 </f:facet>
 
                 <h:panelGroup id="panelDetallesEntradaRider" layout="block" style="padding: 10px 4px;">
+                    <!-- GUÍA TÉCNICA Y REGLAS DE CIERRE (SOLO VWAP) -->
+                    <h:panelGroup layout="block" rendered="#{dashboardBean.entradaManualVwapMode}"
+                        style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="background: #{dashboardBean.entradaManualRiderGuidanceLevel eq 'OK' ? '#ecfdf5' : '#fffbeb'}; border: 1.5px solid #{dashboardBean.entradaManualRiderGuidanceLevel eq 'OK' ? '#6ee7b7' : '#fcd34d'}; border-radius: 8px; padding: 10px 12px;">
+                            <div style="font-size: 0.92rem; font-weight: 900; color: #{dashboardBean.entradaManualRiderGuidanceLevel eq 'OK' ? '#065f46' : '#92400e'};">
+                                #{dashboardBean.entradaManualRiderGuidanceTitle}
+                            </div>
+                            <div style="font-size: 0.80rem; font-weight: 600; color: #334155; margin-top: 3px;">
+                                #{dashboardBean.entradaManualRiderGuidanceDetail}
+                            </div>
+                            <h:panelGroup layout="block" rendered="#{dashboardBean.entradaManualAgainstGuidance}"
+                                style="margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; font-size: 0.82rem; font-weight: 800;">
+                                ⛔ ATENCIÓN: Invertiste la dirección EN CONTRA de la tendencia VWAP sugerida (#{dashboardBean.entradaManualRiderRecommendedDirection}). Verifica antes de enviar.
+                            </h:panelGroup>
+                            <h:panelGroup layout="block" rendered="#{dashboardBean.entradaManualVwapHasLossAlert}"
+                                style="margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; font-size: 0.82rem; font-weight: 800;">
+                                ⚠️ CUIDADO: Esta emisora tiene alerta de pérdida semanal severa ($ / %PLA en rojo). Evita sobreoperar.
+                            </h:panelGroup>
+                            <h:panelGroup layout="block" rendered="#{dashboardBean.entradaManualRequiresAck and dashboardBean.entradaManualRiderAllowed}"
+                                style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #ffffff; border: 1.5px solid #f59e0b; display: flex; align-items: center; gap: 8px;">
+                                <p:selectBooleanCheckbox id="chkAckVwapManual" value="#{dashboardBean.entradaManualVwapAckWarnings}">
+                                    <p:ajax process="@this" update=":entradaManualRiderForm:btnConfirmarEntradaManualRider" />
+                                </p:selectBooleanCheckbox>
+                                <label for="chkAckVwapManual" style="font-size: 0.82rem; font-weight: 800; color: #92400e; cursor: pointer;">
+                                    Confirmo que revisé las advertencias de cuidado del sistema VWAP y autorizo abrir esta posición bajo mi responsabilidad.
+                                </label>
+                            </h:panelGroup>
+                        </div>
+                        <div style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 8px 12px; font-size: 0.82rem; color: #312e81;">
+                            <div style="font-weight: 800; margin-bottom: 3px;">
+                                🛡️ Cierre Automático VWAP: #{dashboardBean.entradaManualVwapProtectionSummary}
+                            </div>
+                            <div style="display: flex; gap: 16px; flex-wrap: wrap; font-weight: 700;">
+                                <span style="color: #dc2626;">SL estimado: #{dashboardBean.formattedEntradaManualVwapSl}</span>
+                                <span style="color: #16a34a;">TP estimado: #{dashboardBean.formattedEntradaManualVwapTp}</span>
+                                <span style="color: #475569;">(o cierre manual en Gráfica / Sección 3)</span>
+                            </div>
+                        </div>
+                    </h:panelGroup>
+
                     <!-- BANNER DIRECCIÓN DE LA OPERACIÓN (CONMUTABLE INTERACTIVAMENTE) -->
                     <div
                         style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
@@ -4712,14 +4752,14 @@
                         <p:commandButton id="btnConfirmarEntradaManualRider"
                             value="Confirmar y Enviar (#{dashboardBean.entradaManualRiderAccion} #{dashboardBean.entradaManualRiderSymbol})"
                             action="#{dashboardBean.ejecutarEntradaManualRider}"
-                            disabled="#{!dashboardBean.entradaManualRiderAllowed}" process="@form"
+                            disabled="#{!dashboardBean.entradaManualCanConfirm}" process="@form"
                             update=":aetherForm :aetherForm:growl :entradaManualRiderForm"
                             onclick="if (window.PF &amp;&amp; PF('statusDialog')) { PF('statusDialog').show(); }"
-                            oncomplete="if (window.PF &amp;&amp; PF('statusDialog')) { PF('statusDialog').hide(); } if (window.PF &amp;&amp; PF('entradaManualRiderDlg')) { PF('entradaManualRiderDlg').hide(); }"
+                            oncomplete="if (window.PF &amp;&amp; PF('statusDialog')) { PF('statusDialog').hide(); } if (window.PF &amp;&amp; PF('entradaManualRiderDlg')) { PF('entradaManualRiderDlg').hide(); } if (typeof renderVwapChart === 'function') { renderVwapChart(false); } if (typeof renderVwapActivePositions === 'function') { renderVwapActivePositions(); }"
                             styleClass="aether-btn-primary"
-                            style="font-weight: 800; font-size: 1.0rem; border-radius: 6px; padding: 8px 22px; #{dashboardBean.entradaManualRiderAllowed ? 'background: #10b981 !important; border-color: #10b981 !important; color: white !important;' : 'opacity: 0.55;'}"
+                            style="font-weight: 800; font-size: 1.0rem; border-radius: 6px; padding: 8px 22px; #{dashboardBean.entradaManualCanConfirm ? 'background: #10b981 !important; border-color: #10b981 !important; color: white !important;' : 'opacity: 0.55;'}"
                             icon="pi pi-send"
-                            title="#{dashboardBean.entradaManualRiderAllowed ? 'Enviar orden calculada por riesgo a FOREX.com' : 'Bloqueado: Margen proyectado insuficiente'}" />
+                            title="#{dashboardBean.entradaManualCanConfirm ? 'Enviar orden calculada por riesgo a FOREX.com' : (dashboardBean.entradaManualRiderAllowed ? 'Marca la casilla de confirmación de cuidado del sistema para habilitar' : 'Bloqueado por los controles de protección del sistema')}" />
                     </div>
                 </f:facet>
             </p:dialog>

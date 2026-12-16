@@ -261,6 +261,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Temporalidad:</label>
                                             <p:selectOneMenu id="spbTfSelect" value="#{dashboardBean.speedBotTimeframe}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="5 min" itemValue="5min" />
@@ -276,6 +277,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Histórico (días):</label>
                                             <p:selectOneMenu id="spbDaysSelect" value="#{dashboardBean.speedBotDaysBack}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="30 días" itemValue="30" />
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
@@ -292,6 +294,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #be123c; display: block; margin-bottom: 3px;">ATR Explosión:</label>
                                             <p:selectOneMenu id="spbAtrSelect" value="#{dashboardBean.speedBotAtrMult}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="1.0x ATR" itemValue="1.0" />
                                                 <f:selectItem itemLabel="1.2x (Estándar)" itemValue="1.2" />
@@ -305,6 +308,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #be123c; display: block; margin-bottom: 3px;">Cuerpo Sólido:</label>
                                             <p:selectOneMenu id="spbBodySelect" value="#{dashboardBean.speedBotBodyRatio}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="65%" itemValue="0.65" />
                                                 <f:selectItem itemLabel="75% (Estándar)" itemValue="0.75" />
@@ -321,6 +325,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #9f1239; display: block; margin-bottom: 3px;">Confirmación:</label>
                                             <p:selectOneMenu id="spbConfSelect" value="#{dashboardBean.speedBotConfirmRatio}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="30% (Estándar)" itemValue="0.30" />
                                                 <f:selectItem itemLabel="45%" itemValue="0.45" />
@@ -333,6 +338,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo (SL:TP):</label>
                                             <p:selectOneMenu id="spbRrSelect" value="#{dashboardBean.speedBotMinRr}"
+                                                disabled="#{dashboardBean.speedBotHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
                                                 <f:selectItem itemLabel="1 : 2.0 (Estándar)" itemValue="2.0" />
@@ -361,17 +367,17 @@
                                         </div>
                                         <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarBreakEven}" id="chkSpbBe">
-                                                    <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarBreakEven}" id="chkSpbBe" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onSpeedBotBeTslChange}" process="@this"
+                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:growl"
                                                         oncomplete="renderSpeedBotChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkSpbBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarTSL}" id="chkSpbTsl">
-                                                    <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarTSL}" id="chkSpbTsl" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onSpeedBotBeTslChange}" process="@this"
+                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:growl"
                                                         oncomplete="renderSpeedBotChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkSpbTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -383,7 +389,7 @@
                                     <div style="display: flex; gap: 6px; margin-top: 4px;">
                                         <p:commandButton value="Guardar Par" icon="pi pi-save"
                                             actionListener="#{dashboardBean.saveUserSpeedBot}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.readOnly or dashboardBean.speedBotHasActivePosition}"
                                             process="@this :aetherForm:speedBotTabView:speedBotLeftAccordion:tabCalibSpeedBot"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderSpeedBotChart(false);"

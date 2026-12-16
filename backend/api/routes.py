@@ -5085,6 +5085,7 @@ class RiderManualPreviewRequest(BaseModel):
     symbol: str
     direction: str = "LARGO"  # "LARGO" or "CORTO"
     units: Optional[float] = None
+    strategy: Optional[str] = "RIDER"
 
 
 class RiderManualOpenRequest(BaseModel):
@@ -5094,6 +5095,7 @@ class RiderManualOpenRequest(BaseModel):
     units: float
     setup: Optional[str] = None
     timeframe: Optional[str] = "1h"
+    strategy: Optional[str] = "RIDER"
 
 @router.post("/trades/close-all-ratios/{idCuenta}")
 def manual_close_all_ratios(
@@ -5650,14 +5652,26 @@ def preview_manual_rider(
 
     canOperate, marginInd, totalMargin, equity, minMarginRequired = check_account_margin_health(db, req.idCuenta, cap)
 
-    existingTrade = db.execute(text("""
-        SELECT idTrade, direction, entryPrice, size FROM trades
-        WHERE idCuenta = :idc
-          AND (strategy = 'RIDER' OR strategy LIKE '%CART%')
-          AND (symbol = :sym OR setup = :sym)
-          AND status = 'OPEN'
-        LIMIT 1
-    """), {"idc": req.idCuenta, "sym": req.symbol}).mappings().fetchone()
+    targetStrategy = (req.strategy or "RIDER").strip().upper()
+    if targetStrategy in ("", "CART", "RIDER"):
+        targetStrategy = "RIDER"
+        existingTrade = db.execute(text("""
+            SELECT idTrade, direction, entryPrice, size FROM trades
+            WHERE idCuenta = :idc
+              AND (strategy = 'RIDER' OR strategy LIKE '%%CART%%')
+              AND (symbol = :sym OR setup = :sym)
+              AND status = 'OPEN'
+            LIMIT 1
+        """), {"idc": req.idCuenta, "sym": req.symbol}).mappings().fetchone()
+    else:
+        existingTrade = db.execute(text("""
+            SELECT idTrade, direction, entryPrice, size FROM trades
+            WHERE idCuenta = :idc
+              AND UPPER(strategy) LIKE :strat_pat
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+              AND status = 'OPEN'
+            LIMIT 1
+        """), {"idc": req.idCuenta, "strat_pat": f"%{targetStrategy}%", "sym": req.symbol}).mappings().fetchone()
     hasActivePosition = existingTrade is not None
 
     availableEquity = max(0.0, equity - totalMargin)
@@ -5676,17 +5690,59 @@ def preview_manual_rider(
 
     from backend.services.trade_executor import check_bucket_margin_budget
     bucketOk, bucketInfo = check_bucket_margin_budget(
-        db, req.idCuenta, "RIDER", marginUsed, equity, minMarginRequired
+        db, req.idCuenta, targetStrategy, marginUsed, equity, minMarginRequired
     )
 
-    isAllowed = bool(canOperate and not hasActivePosition and (marginUsed <= availableEquity) and (projectedIndicator >= minMarginRequired) and bucketOk)
+    hardGuardBlock = None
+    if targetStrategy == "VWAP":
+        try:
+            from backend.core.market_hours import is_market_open_at as _is_mo_prev
+            now_cdmx_str = datetime.now(pytz.timezone("America/Mexico_City")).strftime("%Y-%m-%d %H:%M")
+            if not _is_mo_prev(req.symbol, now_cdmx_str):
+                hardGuardBlock = f"⛔ Mercado CERRADO para {req.symbol} en este horario. VWAP no permite entradas fuera de sesión."
+        except Exception:
+            pass
+        if not hardGuardBlock:
+            try:
+                from backend.services.weekendGuardService import isWeekendClosingWindow
+                if isWeekendClosingWindow(symbol=req.symbol, dbSession=db):
+                    hardGuardBlock = f"⛔ Ventana de cierre de fin de semana activa para {req.symbol}. Entrada bloqueada por protección."
+            except Exception:
+                pass
+        if not hardGuardBlock:
+            try:
+                from backend.services.holidayService import isHolidayEntryBlocked
+                is_hol, hol_reason = isHolidayEntryBlocked()
+                if is_hol:
+                    hardGuardBlock = f"⛔ Día festivo / liquidez reducida: {hol_reason or 'entradas suspendidas'}."
+            except Exception:
+                pass
+        if not hardGuardBlock and dirReq == "CORTO":
+            try:
+                from backend.services.dividendService import isDividendShortRestricted
+                is_div, div_reason = isDividendShortRestricted(db, req.symbol)
+                if is_div:
+                    hardGuardBlock = f"⛔ Venta en CORTO bloqueada por restricción de dividendo en {req.symbol}: {div_reason or 'ex-dividend'}."
+            except Exception:
+                pass
+        if not hardGuardBlock:
+            try:
+                comp_list = annotate_strategy_list_compatibility(db, "VWAP", [{"symbol": req.symbol, "idCuenta": req.idCuenta}])
+                if comp_list and not comp_list[0].get("compatible", True):
+                    hardGuardBlock = f"⛔ Emisora {req.symbol} incompatible con VWAP: {comp_list[0].get('incompatibleReason') or 'no apta para esta estrategia'}."
+            except Exception:
+                pass
+
+    isAllowed = bool(canOperate and not hasActivePosition and (marginUsed <= availableEquity) and (projectedIndicator >= minMarginRequired) and bucketOk and not hardGuardBlock)
     warningMessage = None
     if hasActivePosition:
         warningMessage = (
-            f"⛔ Ya existe una posición abierta en RIDER para {req.symbol} "
+            f"⛔ Ya existe una posición abierta en {targetStrategy} para {req.symbol} "
             f"(Trade #{existingTrade['idTrade']}, {existingTrade['direction']}, {existingTrade['size']:g} uds). "
             f"No se permiten entradas adicionales mientras esté en curso."
         )
+    elif hardGuardBlock:
+        warningMessage = hardGuardBlock
     elif not canOperate:
         warningMessage = (
             f"⛔ Indicador de Margen actual ({marginInd:.1f}%) es inferior al {minMarginRequired:.0f}% mínimo requerido para la cuenta. "
@@ -5744,14 +5800,26 @@ def open_manual_rider(
     if req.units <= 0:
         raise HTTPException(status_code=400, detail="La cantidad de unidades debe ser mayor a 0")
 
-    existingTrade = db.execute(text("""
-        SELECT idTrade, direction, size FROM trades
-        WHERE idCuenta = :idc
-          AND (strategy = 'RIDER' OR strategy LIKE '%CART%')
-          AND (symbol = :sym OR setup = :sym)
-          AND status = 'OPEN'
-        LIMIT 1
-    """), {"idc": req.idCuenta, "sym": req.symbol}).fetchone()
+    targetStrategy = (req.strategy or "RIDER").strip().upper()
+    if targetStrategy in ("", "CART", "RIDER"):
+        targetStrategy = "RIDER"
+        existingTrade = db.execute(text("""
+            SELECT idTrade, direction, size FROM trades
+            WHERE idCuenta = :idc
+              AND (strategy = 'RIDER' OR strategy LIKE '%%CART%%')
+              AND (symbol = :sym OR setup = :sym)
+              AND status = 'OPEN'
+            LIMIT 1
+        """), {"idc": req.idCuenta, "sym": req.symbol}).fetchone()
+    else:
+        existingTrade = db.execute(text("""
+            SELECT idTrade, direction, size FROM trades
+            WHERE idCuenta = :idc
+              AND UPPER(strategy) LIKE :strat_pat
+              AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+              AND status = 'OPEN'
+            LIMIT 1
+        """), {"idc": req.idCuenta, "strat_pat": f"%{targetStrategy}%", "sym": req.symbol}).fetchone()
     if existingTrade:
         raise HTTPException(
             status_code=400,
@@ -5789,24 +5857,97 @@ def open_manual_rider(
             detail=f"Margen proyectado insuficiente ({projInd:.1f}% < {minMarginReq:.0f}% requerido). Margen requerido: ${marginUsed:,.2f}"
         )
 
+    if targetStrategy == "VWAP":
+        from backend.services.trade_executor import check_bucket_margin_budget
+        b_ok, b_info = check_bucket_margin_budget(db, req.idCuenta, "VWAP", marginUsed, equity, minMarginReq)
+        if not b_ok:
+            raise HTTPException(status_code=400, detail=str(b_info.get("reason") or "Cupo de rubro excedido"))
+        try:
+            from backend.core.market_hours import is_market_open_at as _is_mo_open
+            now_cdmx_str = datetime.now(pytz.timezone("America/Mexico_City")).strftime("%Y-%m-%d %H:%M")
+            if not _is_mo_open(req.symbol, now_cdmx_str):
+                raise HTTPException(status_code=400, detail=f"Mercado cerrado para {req.symbol}. Entrada VWAP bloqueada.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+        try:
+            from backend.services.weekendGuardService import isWeekendClosingWindow
+            if isWeekendClosingWindow(symbol=req.symbol, dbSession=db):
+                raise HTTPException(status_code=400, detail=f"Ventana de cierre de fin de semana activa para {req.symbol}.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+        try:
+            from backend.services.holidayService import isHolidayEntryBlocked
+            is_hol, hol_reason = isHolidayEntryBlocked()
+            if is_hol:
+                raise HTTPException(status_code=400, detail=f"Entradas bloqueadas por día festivo: {hol_reason or 'feriado'}.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+        if dirReq == "CORTO":
+            try:
+                from backend.services.dividendService import isDividendShortRestricted
+                is_div, div_reason = isDividendShortRestricted(db, req.symbol)
+                if is_div:
+                    raise HTTPException(status_code=400, detail=f"CORTO bloqueado por dividendo en {req.symbol}: {div_reason or 'ex-dividend'}.")
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+        try:
+            comp_list = annotate_strategy_list_compatibility(db, "VWAP", [{"symbol": req.symbol, "idCuenta": req.idCuenta}])
+            if comp_list and not comp_list[0].get("compatible", True):
+                raise HTTPException(status_code=400, detail=f"Emisora {req.symbol} incompatible con VWAP: {comp_list[0].get('incompatibleReason') or 'no apta'}.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
     setupName = req.setup or req.symbol
     now = datetime.now()
+
+    slVal = None
+    tpVal = None
+    if targetStrategy == "VWAP" and px and px > 0:
+        minRrVal = 2.0
+        try:
+            rrRow = db.execute(text("""
+                SELECT minRr FROM userVWAP
+                WHERE idCuenta = :idc AND UPPER(REPLACE(symbol, '/', '')) = :s
+                  AND (borrado = 0 OR borrado IS NULL)
+                LIMIT 1
+            """), {"idc": req.idCuenta, "s": cleanSym}).fetchone()
+            if rrRow and rrRow[0] and float(rrRow[0]) > 0:
+                minRrVal = float(rrRow[0])
+        except Exception:
+            pass
+        slDist = px * 0.005
+        if dirReq == "LARGO":
+            slVal = round(px - slDist, 5)
+            tpVal = round(px + slDist * minRrVal, 5)
+        else:
+            slVal = round(px + slDist, 5)
+            tpVal = round(px - slDist * minRrVal, 5)
 
     res = execute_single_asset_entry(
         dbSession=db,
         idCuenta=req.idCuenta,
-        strategy="RIDER",
+        strategy=targetStrategy,
         setup=setupName,
         symbol=req.symbol,
         direction=dirReq,
-        timeframe=req.timeframe or "1h",
+        timeframe=req.timeframe or ("15min" if targetStrategy == "VWAP" else "1h"),
         size=req.units,
         price=px,
-        sl=None,
-        tp=None,
+        sl=slVal,
+        tp=tpVal,
         margenPct=margenPct,
-        comment=f"Entrada Manual RIDER ({dirReq})",
-        signalType="RIDER Manual",
+        comment=f"Entrada Manual {targetStrategy} ({dirReq})",
+        signalType=f"{targetStrategy} Manual",
         candleDt=now
     )
 
@@ -5815,7 +5956,7 @@ def open_manual_rider(
 
     return {
         "success": True,
-        "message": f"Orden RIDER manual de {dirReq} para {req.symbol} ({req.units} uds) ejecutada exitosamente.",
+        "message": f"Orden {targetStrategy} manual de {dirReq} para {req.symbol} ({req.units} uds) ejecutada exitosamente.",
         "data": res
     }
 
@@ -10752,6 +10893,18 @@ def getItemsCuentaEstrategia(estrategia: str, idCuenta: int, db: Session = Depen
                 sym = str(r.symbol or "").strip()
                 if sym and sym not in items:
                     items.append(sym)
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT"):
+            tbl_map = {"VWAP": "userVWAP", "PATRON4H": "userPATRON4H", "SPEEDBOT": "userSPEEDBOT"}
+            tbl_q = tbl_map[strat]
+            rows = db.execute(text(f"""
+                SELECT DISTINCT symbol FROM `{tbl_q}`
+                WHERE idCuenta = :idc AND (borrado = 0 OR borrado IS NULL)
+                ORDER BY symbol ASC
+            """), {"idc": idCuenta}).fetchall()
+            for r in rows:
+                sym = str(r[0] or "").strip()
+                if sym and sym not in items:
+                    items.append(sym)
         else:
             raise HTTPException(status_code=400, detail=f"Estrategia '{estrategia}' no soportada")
 
@@ -11383,6 +11536,54 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                         fechaRecomendacion=sourceRow.fechaRecomendacion,
                         borrado=False
                     ))
+                    insertedCount += 1
+                copiedCount += 1
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT"):
+            tbl_cols = {
+                "VWAP": ("userVWAP", ["Temporalidad", "periodo", "emaFast", "emaSlow", "adxPeriod", "minAdx", "minRr", "maxCrossAge", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "PATRON4H": ("userPATRON4H", ["Temporalidad", "periodo", "fvgMinPct", "displacementPct", "atrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "SPEEDBOT": ("userSPEEDBOT", ["Temporalidad", "periodo", "atrMult", "bodyRatio", "confirmRatio", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+            }
+            tbl_name, cols = tbl_cols[strat]
+            col_sql = ", ".join(f"`{c}`" for c in cols)
+            for item in payload.items:
+                sym = str(item.get("symbol") if isinstance(item, dict) else (item or "")).strip()
+                if not sym:
+                    continue
+                src_row = db.execute(text(f"""
+                    SELECT {col_sql} FROM `{tbl_name}`
+                    WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)
+                    LIMIT 1
+                """), {"idc": payload.idCuentaOrigen, "sym": sym}).mappings().first()
+                if not src_row:
+                    continue
+                has_open_dst = db.execute(text("""
+                    SELECT 1 FROM trades
+                    WHERE idCuenta = :idc AND UPPER(strategy) LIKE :pat
+                      AND (REPLACE(symbol, '/', '') = REPLACE(:sym, '/', '') OR setup = :sym)
+                      AND status = 'OPEN'
+                    LIMIT 1
+                """), {"idc": payload.idCuentaDestino, "pat": f"%{strat}%", "sym": sym}).first()
+                if has_open_dst:
+                    omittedItems.append(sym)
+                    continue
+                dst_row = db.execute(text(f"""
+                    SELECT id FROM `{tbl_name}`
+                    WHERE idCuenta = :idc AND symbol = :sym
+                    LIMIT 1
+                """), {"idc": payload.idCuentaDestino, "sym": sym}).first()
+                params = {c: src_row[c] for c in cols}
+                params["idc"] = payload.idCuentaDestino
+                params["uid"] = payload.idUsuarioDestino
+                params["sym"] = sym
+                if dst_row:
+                    set_sql = ", ".join(f"`{c}` = :{c}" for c in cols)
+                    params["rid"] = int(dst_row[0])
+                    db.execute(text(f"UPDATE `{tbl_name}` SET {set_sql}, borrado = 0 WHERE id = :rid"), params)
+                    updatedCount += 1
+                else:
+                    val_sql = ", ".join(f":{c}" for c in cols)
+                    db.execute(text(f"INSERT INTO `{tbl_name}` (idUsuario, idCuenta, symbol, {col_sql}, borrado) VALUES (:uid, :idc, :sym, {val_sql}, 0)"), params)
                     insertedCount += 1
                 copiedCount += 1
         else:
@@ -14935,6 +15136,7 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                 "origen": str(r["origen"] or "MANUAL"),
                 "estadoRecomendacion": str(r["estadoRecomendacion"] or "MANUAL"),
                 "fechaRecomendacion": str(r["fechaRecomendacion"]) if r.get("fechaRecomendacion") else "",
+                "hasOpenTrades": (open_cnt > 0),
                 "openTrades": open_cnt,
                 "closedTrades": closed_cnt,
                 "winningTrades": win_cnt,
@@ -15041,33 +15243,15 @@ def getActiveSummaryVwap(idCuenta: int, db: Session = Depends(get_db)):
 
 
 @router.post("/trades/close-vwap/{idCuenta}")
-def closeVwapManual(idCuenta: int, payload: Dict[str, Any], db: Session = Depends(get_db)):
-    from backend.services.trade_executor import execute_single_asset_close
-    symbol = str(payload.get("symbol") or "").strip()
-    idTrade = payload.get("idTrade")
-    sql = "SELECT * FROM trades WHERE idCuenta = :idc AND UPPER(strategy) LIKE '%%VWAP%%' AND status = 'OPEN'"
-    params: Dict[str, Any] = {"idc": idCuenta}
-    if idTrade:
-        sql += " AND idTrade = :idt"
-        params["idt"] = int(idTrade)
-    elif symbol:
-        sql += " AND (symbol = :sym OR setup = :sym)"
-        params["sym"] = symbol
-    rows = db.execute(text(sql), params).mappings().fetchall()
-    if not rows:
-        return {"status": "error", "message": "No se encontraron posiciones VWAP abiertas."}
-    closed = 0
-    errors = []
-    for tr in rows:
-        live = get_broker_live_price(tr["symbol"], idCuenta=idCuenta, db=db, direction=tr["direction"]) or float(tr["entryPrice"] or 0.0)
-        res = execute_single_asset_close(db, idCuenta, dict(tr), "VWAP", live, "Cierre Manual VWAP")
-        if res.get("success"):
-            closed += 1
-        else:
-            errors.append(res.get("error"))
-    if errors and closed == 0:
-        return {"status": "error", "message": "; ".join(str(e) for e in errors)}
-    return {"status": "success", "closed": closed}
+async def closeVwapManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "VWAP", "UPPER(strategy) LIKE '%%VWAP%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/vwap/analysis/{symbol:path}")
@@ -15280,6 +15464,7 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
             "usarTSL": bool(r["usarTSL"]),
             "origen": str(r["origen"] or "MANUAL"),
             "estadoRecomendacion": str(r["estadoRecomendacion"] or "MANUAL"),
+            "hasOpenTrades": (st["open"] > 0),
             "openTrades": st["open"],
             "closedTrades": st["closed"],
             "winningTrades": st["wins"],
@@ -15482,8 +15667,15 @@ def activeSummaryPatron4h(idCuenta: int, db: Session = Depends(get_db)):
 
 
 @router.post("/trades/close-patron4h/{idCuenta}")
-def closePatron4hManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
-    return _close_single_strategy_manual(db, idCuenta, "PATRON4H", payload.get("symbol"))
+async def closePatron4hManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "PATRON4H", "UPPER(strategy) LIKE '%%PATRON4H%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/patron4h/analysis/{symbol:path}")
@@ -15583,8 +15775,15 @@ def activeSummarySpeedBot(idCuenta: int, db: Session = Depends(get_db)):
 
 
 @router.post("/trades/close-speedbot/{idCuenta}")
-def closeSpeedBotManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
-    return _close_single_strategy_manual(db, idCuenta, "SPEEDBOT", payload.get("symbol"))
+async def closeSpeedBotManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "SPEEDBOT", "UPPER(strategy) LIKE '%%SPEEDBOT%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/speedbot/analysis/{symbol:path}")

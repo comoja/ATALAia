@@ -258,6 +258,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Temporalidad:</label>
                                             <p:selectOneMenu id="p4TfSelect" value="#{dashboardBean.patron4hTimeframe}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="5 min" itemValue="5min" />
@@ -273,6 +274,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Histórico (días):</label>
                                             <p:selectOneMenu id="p4DaysSelect" value="#{dashboardBean.patron4hDaysBack}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="30 días" itemValue="30" />
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
@@ -289,6 +291,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #047857; display: block; margin-bottom: 3px;">FVG Mínimo (%):</label>
                                             <p:selectOneMenu id="p4FvgSelect" value="#{dashboardBean.patron4hFvgMinPct}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="0.005%" itemValue="0.00005" />
                                                 <f:selectItem itemLabel="0.01% (Estándar)" itemValue="0.0001" />
@@ -301,6 +304,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #047857; display: block; margin-bottom: 3px;">Desplazamiento (%):</label>
                                             <p:selectOneMenu id="p4DispSelect" value="#{dashboardBean.patron4hDisplacementPct}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="0.03%" itemValue="0.0003" />
                                                 <f:selectItem itemLabel="0.05% (Estándar)" itemValue="0.0005" />
@@ -317,6 +321,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #dc2626; display: block; margin-bottom: 3px;">Stop Loss (ATR):</label>
                                             <p:selectOneMenu id="p4AtrSelect" value="#{dashboardBean.patron4hAtrMult}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="1.2x ATR" itemValue="1.2" />
                                                 <f:selectItem itemLabel="1.5x ATR (Estándar)" itemValue="1.5" />
@@ -329,6 +334,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Objetivo (SL:TP):</label>
                                             <p:selectOneMenu id="p4RrSelect" value="#{dashboardBean.patron4hMinRr}"
+                                                disabled="#{dashboardBean.patron4hHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="1 : 1.5" itemValue="1.5" />
                                                 <f:selectItem itemLabel="1 : 2.0 (Estándar)" itemValue="2.0" />
@@ -357,17 +363,17 @@
                                         </div>
                                         <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarBreakEven}" id="chkP4Be">
-                                                    <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarBreakEven}" id="chkP4Be" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onPatron4hBeTslChange}" process="@this"
+                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:growl"
                                                         oncomplete="renderPatron4hChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkP4Be" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarTSL}" id="chkP4Tsl">
-                                                    <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarTSL}" id="chkP4Tsl" disabled="#{dashboardBean.readOnly}">
+                                                    <p:ajax listener="#{dashboardBean.onPatron4hBeTslChange}" process="@this"
+                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:growl"
                                                         oncomplete="renderPatron4hChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkP4Tsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -379,7 +385,7 @@
                                     <div style="display: flex; gap: 6px; margin-top: 4px;">
                                         <p:commandButton value="Guardar Par" icon="pi pi-save"
                                             actionListener="#{dashboardBean.saveUserPatron4h}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.readOnly or dashboardBean.patron4hHasActivePosition}"
                                             process="@this :aetherForm:patron4hTabView:patron4hLeftAccordion:tabCalibPatron4h"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderPatron4hChart(false);"
