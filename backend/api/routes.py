@@ -33,6 +33,7 @@ from backend.services.monthlyBalanceService import (
 from backend.services.conciliacionService import (
     obtenerConciliacionPosiciones,
     conciliarHuerfanaManual,
+    corregirHuerfanasAutomatico,
     solicitarCorreccionHuerfana,
 )
 from fastapi.responses import Response, JSONResponse
@@ -81,7 +82,10 @@ def get_live_price_from_mt5(symbol: str, direction: Optional[str] = None):
                     body_tick = json.loads(resp_tick.read().decode())
                     bid = float(body_tick.get("bid", 0.0))
                     ask = float(body_tick.get("ask", 0.0))
-                    if bid > 0 and ask > 0:
+                    tick_ts = int(body_tick.get("time") or 0)
+                    # Descartar ticks congelados/viejos (>10 min) para evitar saltos artificiales en las gráficas
+                    is_fresh_tick = (tick_ts <= 0) or (abs(time.time() - tick_ts) <= 600)
+                    if bid > 0 and ask > 0 and is_fresh_tick:
                         d = str(direction or "").upper()
                         if ("CORT" in d) or ("SELL" in d) or ("SHORT" in d) or ("VENTA" in d):
                             # Para cerrar o liquidar un CORTO, el broker cobra al precio ASK (incluye spread)
@@ -103,7 +107,9 @@ def get_live_price_from_mt5(symbol: str, direction: Optional[str] = None):
                 body = json.loads(response.read().decode())
                 rates = body.get("rates", [])
                 if rates and len(rates) > 0:
-                    return float(rates[-1]["close"])
+                    rate_ts = int(rates[-1].get("time") or 0)
+                    if rate_ts <= 0 or abs(time.time() - rate_ts) <= 600:
+                        return float(rates[-1]["close"])
     except Exception as e:
         logger.warning(f"No se pudo obtener el precio en vivo de MT5 para {symbol}: {e}")
     return None
@@ -358,7 +364,46 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
         item["insufficientCapital"] = insuff_cap
         item["insufficientCapitalReason"] = insuff_reason
 
-        # Auto-desactivar (operar = 0) si tiene uña naranja (capital insuficiente) o alerta %PLA rojo intenso
+        # Evaluar alerta de pérdida semanal en $ contra cuenta.porcentajePerdida (NO aplica a RATIOS: tiene su propio mecanismo)
+        loss_usd_alert = False
+        loss_usd_limit = 0.0
+        pct_perdida_val = 1.5
+        if s not in ("RATIO", "RATIOS"):
+            try:
+                from backend.services.genericStrategyRuntime import (
+                    is_pla_red_alert,
+                    is_loss_usd_red_alert,
+                    _STRATEGY_USER_TABLE_MAP,
+                )
+                if idc:
+                    if not hasattr(annotate_strategy_list_compatibility, "_loss_pct_cache"):
+                        annotate_strategy_list_compatibility._loss_pct_cache = {}
+                    l_cache = annotate_strategy_list_compatibility._loss_pct_cache
+                    now_lc = time.time()
+                    cached_lp = l_cache.get(int(idc))
+                    if cached_lp and (now_lc - cached_lp[0]) < 30.0:
+                        cap_cur_val, pct_perdida_val = cached_lp[1], cached_lp[2]
+                    else:
+                        lp_row = db.execute(
+                            text("SELECT COALESCE(Capital, 0), COALESCE(porcentajePerdida, 1.5) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+                            {"idc": int(idc)}
+                        ).fetchone()
+                        cap_cur_val = float(lp_row[0] or 0.0) if lp_row else 0.0
+                        pct_perdida_val = float(lp_row[1] if (lp_row and lp_row[1] is not None) else 1.5)
+                        l_cache[int(idc)] = (now_lc, cap_cur_val, pct_perdida_val)
+                    cl_chk = int(item.get("closedTrades") or 0)
+                    closed_pnl_chk = round(float(item.get("netProfit") or 0.0) - float(item.get("openPnl") or 0.0), 2) if cl_chk > 0 else 0.0
+                    loss_usd_alert, loss_usd_limit = is_loss_usd_red_alert(closed_pnl_chk, cap_cur_val, pct_perdida_val)
+            except Exception:
+                pass
+
+        item["lossUsdAlert"] = loss_usd_alert
+        item["lossUsdLimit"] = loss_usd_limit
+        item["porcentajePerdida"] = pct_perdida_val
+
+        # Auto-desactivar (operar = 0):
+        # - Uña roja (emisora/par incompatible): aplica a TODAS las estrategias (incluyendo RATIOS)
+        # - Uña naranja (capital insuficiente), pérdida $ rojo intenso y alerta %PLA rojo intenso: solo estrategias distintas a RATIOS
         if item.get("operar") and item.get("id"):
             try:
                 from backend.services.genericStrategyRuntime import is_pla_red_alert, _STRATEGY_USER_TABLE_MAP
@@ -366,16 +411,24 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                 if spec:
                     tbl_name = spec[0]
                     auto_off_reason = ""
-                    if insuff_cap:
-                        auto_off_reason = f"Uña Naranja (Capital Insuficiente): {insuff_reason}"
-                    else:
-                        np_v = float(item.get("netProfit") or 0.0)
-                        pct_v = float(item.get("pnlPct") if item.get("pnlPct") is not None else (item.get("plaPct") or 0.0))
-                        cl_v = int(item.get("closedTrades") or 0)
-                        op_v = int(item.get("openTrades") or 0)
-                        wr_v = float(item.get("winRate") or 0.0)
-                        if is_pla_red_alert(np_v, pct_v, cl_v, op_v, wr_v):
-                            auto_off_reason = f"Alerta %PLA Rojo Intenso (WR={wr_v:.0f}% PnL=${np_v:,.2f} %PLA={pct_v:+.1f}%)"
+                    if not item.get("compatible", True):
+                        auto_off_reason = f"Uña Roja (Emisora Incompatible): {reason}"
+                    elif s not in ("RATIO", "RATIOS"):
+                        if insuff_cap:
+                            auto_off_reason = f"Uña Naranja (Capital Insuficiente): {insuff_reason}"
+                        elif loss_usd_alert:
+                            closed_np_v = round(float(item.get("netProfit") or 0.0) - float(item.get("openPnl") or 0.0), 2)
+                            auto_off_reason = f"Pérdida $ Cerrada Rojo Intenso (PnL Cerrado=${closed_np_v:,.2f} <= -${loss_usd_limit:,.2f} [{pct_perdida_val:.2f}%])"
+                        else:
+                            cl_v = int(item.get("closedTrades") or 0)
+                            if cl_v > 0:
+                                closed_np_v = round(float(item.get("netProfit") or 0.0) - float(item.get("openPnl") or 0.0), 2)
+                                mrg_v = float(item.get("totalWeekMargin") or 0.0)
+                                closed_pct_v = round((closed_np_v / mrg_v) * 100.0, 2) if mrg_v > 0 else 0.0
+                                op_v = int(item.get("openTrades") or 0)
+                                wr_v = float(item.get("winRate") or 0.0)
+                                if is_pla_red_alert(closed_np_v, closed_pct_v, cl_v, op_v, wr_v):
+                                    auto_off_reason = f"Alerta %PLA Cerrado Rojo Intenso (WR={wr_v:.0f}% PnL Cerrado=${closed_np_v:,.2f} %PLA={closed_pct_v:+.1f}%)"
                     if auto_off_reason:
                         db.execute(text(f"UPDATE `{tbl_name}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(item["id"])})
                         db.commit()
@@ -386,6 +439,18 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                         )
             except Exception:
                 pass
+
+    # Ordenar la Sección 1 con la MISMA prioridad de entrada en vivo que usan los microservicios
+    try:
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        first_idc = next((int(it["idCuenta"]) for it in items if it.get("idCuenta")), 0)
+        if first_idc > 0 and len(items) > 1:
+            sorted_items = sort_configs_by_entry_priority(db, first_idc, s, items)
+            items[:] = sorted_items
+        for idx, it in enumerate(items, start=1):
+            it["priorityRank"] = idx
+    except Exception:
+        pass
 
     return items
 
@@ -432,7 +497,7 @@ def _patch_last_candle_with_live_tick(history_list: list, symbol: str) -> Option
         last = dict(history_list[-1])
         # Respetar escala coherente con la serie (ej. si la serie está en USD o MT5)
         ref_px = float(last.get("close") or last.get("price") or 0.0)
-        if ref_px > 0 and 0.5 < (live_px / ref_px) < 2.0:
+        if ref_px > 0 and 0.985 < (live_px / ref_px) < 1.015:
             if "close" in last:
                 last["close"] = round(live_px, 5)
             if "price" in last:
@@ -2045,6 +2110,7 @@ class CrearCuentaRequest(BaseModel):
     pctModerado: Optional[float] = Field(30.0, description="Porcentaje perfil Moderado (Riesgo Medio)")
     pctAgresivo: Optional[float] = Field(30.0, description="Porcentaje perfil Agresivo (Riesgo Alto)")
     pctBlindaje: Optional[float] = Field(30.0, description="Porcentaje de capital reservado como blindaje")
+    porcentajePerdida: Optional[float] = Field(1.5, description="Porcentaje máximo de pérdida semanal por emisora (%)")
 
 @router.post("/cuentas/crear")
 def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db)):
@@ -2060,6 +2126,7 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
         m = float(payload.pctModerado if payload.pctModerado is not None else 30.0)
         a = float(payload.pctAgresivo if payload.pctAgresivo is not None else 30.0)
         b_pct = max(0.0, min(95.0, float(payload.pctBlindaje if payload.pctBlindaje is not None else 30.0)))
+        loss_pct = max(0.0, min(100.0, float(payload.porcentajePerdida if payload.porcentajePerdida is not None else 1.5)))
         sum_pct = round(c + m + a, 2)
         if abs(sum_pct - 100.0) > 0.05:
             raise HTTPException(
@@ -2080,7 +2147,8 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
             pctConservador=c,
             pctModerado=m,
             pctAgresivo=a,
-            pctBlindaje=b_pct
+            pctBlindaje=b_pct,
+            porcentajePerdida=loss_pct
         )
         db.add(nueva_cuenta)
         db.commit()
@@ -2122,7 +2190,8 @@ def crearNuevaCuenta(payload: CrearCuentaRequest, db: Session = Depends(get_db))
             "pctConservador": nueva_cuenta.pctConservador,
             "pctModerado": nueva_cuenta.pctModerado,
             "pctAgresivo": nueva_cuenta.pctAgresivo,
-            "pctBlindaje": getattr(nueva_cuenta, "pctBlindaje", 30.0)
+            "pctBlindaje": getattr(nueva_cuenta, "pctBlindaje", 30.0),
+            "porcentajePerdida": float(getattr(nueva_cuenta, "porcentajePerdida", 1.5) if getattr(nueva_cuenta, "porcentajePerdida", None) is not None else 1.5)
         }
     except HTTPException as he:
         raise he
@@ -2147,6 +2216,7 @@ class EditarCuentaRequest(BaseModel):
     pctModerado: Optional[float] = Field(None, description="Porcentaje perfil Moderado (Riesgo Medio)")
     pctAgresivo: Optional[float] = Field(None, description="Porcentaje perfil Agresivo (Riesgo Alto)")
     pctBlindaje: Optional[float] = Field(None, description="Porcentaje de capital reservado como blindaje")
+    porcentajePerdida: Optional[float] = Field(None, description="Porcentaje máximo de pérdida semanal por emisora (%)")
 
 @router.get("/cuentas/has-concentradora")
 def hasConcentradora(excludeId: Optional[int] = None, db: Session = Depends(get_db)):
@@ -2196,6 +2266,7 @@ def getCuentaDetalle(idCuenta: int, db: Session = Depends(get_db)):
         "pctModerado": float(cuenta.pctModerado if getattr(cuenta, "pctModerado", None) is not None else 30.0),
         "pctAgresivo": float(cuenta.pctAgresivo if getattr(cuenta, "pctAgresivo", None) is not None else 30.0),
         "pctBlindaje": float(getattr(cuenta, "pctBlindaje", 30.0) if getattr(cuenta, "pctBlindaje", None) is not None else 30.0),
+        "porcentajePerdida": float(getattr(cuenta, "porcentajePerdida", 1.5) if getattr(cuenta, "porcentajePerdida", None) is not None else 1.5),
         "idUsuario": uid,
         "username": uname,
         "nombreUsuario": unom
@@ -2279,6 +2350,8 @@ def editarCuenta(payload: EditarCuentaRequest, db: Session = Depends(get_db)):
             cuenta.pctAgresivo = a
         if payload.pctBlindaje is not None:
             cuenta.pctBlindaje = max(0.0, min(95.0, float(payload.pctBlindaje)))
+        if payload.porcentajePerdida is not None:
+            cuenta.porcentajePerdida = max(0.0, min(100.0, float(payload.porcentajePerdida)))
 
         if payload.nombre is not None and payload.nombre.strip():
             cuenta.Nombre = payload.nombre.strip()
@@ -2369,6 +2442,7 @@ def getUsuarioCuentas(idUsuario: int, db: Session = Depends(get_db)):
             "activo": bool(uc.activo and c.Activo),
             "concentradora": bool(getattr(c, "Concentradora", False) or False),
             "riesgoPorOperacion": float(getattr(c, "riesgoPorOperacion", 1.0) or 1.0),
+            "porcentajePerdida": float(getattr(c, "porcentajePerdida", 1.5) if getattr(c, "porcentajePerdida", None) is not None else 1.5),
             "createdAt": uc.createdAt
         }
         for uc, c in relaciones
@@ -6896,13 +6970,30 @@ async def postPedirCorreccionHuerfana(
     db: Session = Depends(get_db)
 ):
     """
-    Envía al administrador una solicitud de corrección de posición huérfana vía Telegram.
+    Ejecuta la corrección automática completa de huérfanas y discrepancias
+    (cierre de HUERFANO_ATALAIA contra historial del bróker + devolución de margen/PnL,
+    sincronización de HUERFANO_FOREX y ajuste de DIFERENCIA).
     """
     try:
-        res = await solicitarCorreccionHuerfana(db, payload)
+        id_cuenta_raw = payload.get("idCuenta")
+        id_usuario_raw = payload.get("idUsuario")
+        id_trade_raw = payload.get("idTrade")
+        id_cuenta = int(id_cuenta_raw) if id_cuenta_raw not in (None, "", 0, "0") else None
+        id_usuario = int(id_usuario_raw) if id_usuario_raw not in (None, "", 0, "0") else None
+        id_trade = int(id_trade_raw) if id_trade_raw not in (None, "", 0, "0") else None
+        ticket_id = str(payload.get("ticketId") or "").strip() or None
+        status_pos = str(payload.get("status") or "").strip() or None
+        res = await corregirHuerfanasAutomatico(
+            db,
+            idCuenta=id_cuenta,
+            idUsuario=id_usuario,
+            idTrade=id_trade,
+            ticketId=ticket_id,
+            statusPos=status_pos,
+        )
         return res
     except Exception as e:
-        logger.error(f"Error enviando solicitud de corrección: {e}", exc_info=True)
+        logger.error(f"Error en corrección automática de huérfanas: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -11961,6 +12052,17 @@ def _enrich_backtest_metrics(
         else:
             alloc_cap = round(entry_budget, 2)
             units_val = round(min_lots, 4)
+
+        # Recalcular PnL real en USD con el volumen real (units_val) y precios reales (entryPrice -> exitPrice)
+        xpx = float(t.get("exitPrice") or t.get("exitPriceA") or 0.0)
+        if epx > 0 and xpx > 0 and t_sym and units_val > 0:
+            from backend.core.pnl_calculator import calculate_unrealized_pnl
+            dir_raw = str(t.get("direction") or t.get("type") or t.get("side") or "LARGO").strip()
+            try:
+                p_real, _, _, _ = calculate_unrealized_pnl(t_sym, dir_raw, epx, xpx, units_val)
+                p = round(float(p_real), 2)
+            except Exception:
+                pass
 
         avail_cap = round(eq_before - alloc_cap, 2)
         ret_trade_pct = round((p / eq_before) * 100.0, 2) if eq_before > 0 else 0.0

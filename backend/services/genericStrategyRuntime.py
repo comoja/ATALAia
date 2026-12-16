@@ -62,6 +62,8 @@ def get_broker_live_price(db, idCuenta: int, symbol: str, fallback_px: float) ->
 _FOREX_RECONCILE_CACHE: Dict[int, Tuple[float, Set[str]]] = {}
 _EXCENT_RECONCILE_CACHE: Dict[int, Tuple[float, Set[str]]] = {}
 _PLA_KILL_CACHE: Dict[Tuple[int, str], float] = {}
+_PRIORITY_WEEK_CACHE: Dict[Tuple[int, str], Tuple[float, Dict[str, Tuple[int, float, float]]]] = {}
+_PRIORITY_HIST_CACHE: Dict[str, Tuple[float, Dict[str, Tuple[float, float]]]] = {}
 _FOREX_RECONCILE_LOCK = threading.Lock()
 
 _STRATEGY_USER_TABLE_MAP: Dict[str, Tuple[str, str, str]] = {
@@ -78,6 +80,25 @@ _STRATEGY_USER_TABLE_MAP: Dict[str, Tuple[str, str, str]] = {
     "PATRON4H": ("userPATRON4H", "PATRON4H", "UPPER(strategy) LIKE '%PATRON4H%'"),
     "SPEEDBOT": ("userSPEEDBOT", "SPEEDBOT", "UPPER(strategy) LIKE '%SPEEDBOT%'"),
 }
+
+
+def is_loss_usd_red_alert(
+    net_profit: float,
+    account_capital: float,
+    porcentaje_perdida: float = 1.5,
+) -> Tuple[bool, float]:
+    """
+    Alarma rojo intenso en columna $ (Sección 1) cuando la pérdida semanal (net_profit < 0)
+    es mayor o igual al `porcentaje_perdida`% del Capital de la cuenta:
+      threshold_usd = account_capital * (porcentaje_perdida / 100.0)
+      is_alert = (net_profit <= -threshold_usd)
+    """
+    cap = float(account_capital or 0.0)
+    pct = float(porcentaje_perdida if porcentaje_perdida is not None else 1.5)
+    if cap <= 0.0 or pct <= 0.0:
+        return False, 0.0
+    threshold = round(cap * (pct / 100.0), 2)
+    return (float(net_profit or 0.0) <= -threshold and threshold > 0.0), threshold
 
 
 def is_pla_red_alert(
@@ -116,6 +137,7 @@ def enforce_pla_alert_auto_disable(
     No cierra posiciones abiertas en curso; únicamente evita nuevas entradas.
     """
     s_key = str(strategy_name or "").strip().upper().replace(" ", "").replace("_", "")
+    is_ratios = s_key in ("RATIO", "RATIOS")
     spec = _STRATEGY_USER_TABLE_MAP.get(s_key)
     if not spec or not idCuenta:
         return 0
@@ -148,43 +170,60 @@ def enforce_pla_alert_auto_disable(
         if not active_rows:
             return 0
 
-        # A. Auto-desactivar también emisoras activas sin capital suficiente (uña naranja)
+        # A. Auto-desactivar emisoras activas incompatibles (uña roja: TODAS incl. RATIOS) o sin capital suficiente (uña naranja: excepto RATIOS)
         try:
-            from backend.api.routes import check_account_capital_for_symbol
-            acc_cap_c: Dict[int, Tuple[float, float]] = {}
-            sym_px_c: Dict[str, Tuple[float, float, float]] = {}
+            from backend.api.routes import annotate_strategy_list_compatibility
+            if tbl == "user_ratios":
+                probe_items = [
+                    {
+                        "id": int(r["id"]),
+                        "idCuenta": int(idCuenta),
+                        "numerador": str(r["numerador"] or ""),
+                        "denominador": str(r["denominador"] or ""),
+                        "operar": False,
+                    }
+                    for r in active_rows
+                ]
+            else:
+                probe_items = [
+                    {
+                        "id": int(r["id"]),
+                        "idCuenta": int(idCuenta),
+                        "symbol": str(r["symbol"] or ""),
+                        "operar": False,
+                    }
+                    for r in active_rows
+                ]
+            annotate_strategy_list_compatibility(db, label, probe_items)
             remaining_active = []
-            for r in active_rows:
-                can_aff = True
-                cap_rsn = ""
+            for r, p_it in zip(active_rows, probe_items):
                 sym_lbl = f"{r['numerador']}/{r['denominador']}" if tbl == "user_ratios" else str(r["symbol"] or "")
-                if tbl == "user_ratios":
-                    _, _, reqA = check_account_capital_for_symbol(db, int(idCuenta), str(r["numerador"] or ""), acc_cap_c, sym_px_c)
-                    _, _, reqB = check_account_capital_for_symbol(db, int(idCuenta), str(r["denominador"] or ""), acc_cap_c, sym_px_c)
-                    cap_cur = acc_cap_c.get(int(idCuenta), (0.0, 200.0))[0]
-                    req_tot = round(reqA + reqB, 2)
-                    if req_tot > 0 and cap_cur < req_tot:
-                        can_aff = False
-                        cap_rsn = f"req ${req_tot:,.2f} > cap ${cap_cur:,.2f}"
-                else:
-                    can_aff, cap_rsn, _ = check_account_capital_for_symbol(db, int(idCuenta), sym_lbl, acc_cap_c, sym_px_c)
-                if not can_aff:
+                is_incompat = not bool(p_it.get("compatible", True))
+                is_insuff = (not is_ratios) and bool(p_it.get("insufficientCapital", False))
+                if is_incompat or is_insuff:
                     res = db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(r["id"])})
                     if res.rowcount == 1:
                         disabled += 1
-                        logger.warning(
-                            f"🟠 [{label}] AUTO-DESACTIVADA (Uña Naranja / Capital Insuficiente): {sym_lbl} "
-                            f"(id={r['id']}, Cuenta #{idCuenta}) | {cap_rsn}"
-                        )
+                        if is_incompat:
+                            logger.warning(
+                                f"🔴 [{label}] AUTO-DESACTIVADA (Uña Roja / Emisora Incompatible): {sym_lbl} "
+                                f"(id={r['id']}, Cuenta #{idCuenta}) | {p_it.get('incompatibleReason', '')}"
+                            )
+                        else:
+                            logger.warning(
+                                f"🟠 [{label}] AUTO-DESACTIVADA (Uña Naranja / Capital Insuficiente): {sym_lbl} "
+                                f"(id={r['id']}, Cuenta #{idCuenta}) | {p_it.get('insufficientCapitalReason', '')}"
+                            )
                 else:
                     remaining_active.append(r)
             active_rows = remaining_active
             if disabled > 0:
                 db.commit()
         except Exception as ex_cap:
-            logger.debug(f"[{label}] Capital auto-disable skip acc #{idCuenta}: {ex_cap}")
+            logger.debug(f"[{label}] Compat/Capital auto-disable skip acc #{idCuenta}: {ex_cap}")
 
-        if not active_rows:
+        # RATIOS solo aplica uña roja; las alertas de $ y %PLA no aplican a RATIOS
+        if is_ratios or not active_rows:
             return disabled
 
         t_rows = db.execute(text(f"""
@@ -216,6 +255,13 @@ def enforce_pla_alert_auto_disable(
                     st["wins"] += 1
             st["margin"] += float(tr["margin_used"] or 0.0)
 
+        acc_meta = db.execute(
+            text("SELECT COALESCE(Capital, 0), COALESCE(porcentajePerdida, 1.5) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+            {"idc": int(idCuenta)}
+        ).fetchone()
+        acc_cap_val = float(acc_meta[0] or 0.0) if acc_meta else 0.0
+        acc_loss_pct = float(acc_meta[1] if (acc_meta and acc_meta[1] is not None) else 1.5)
+
         for r in active_rows:
             if tbl == "user_ratios":
                 k1 = f"{str(r['numerador'] or '').strip()} - {str(r['denominador'] or '').strip()}".upper()
@@ -230,25 +276,146 @@ def enforce_pla_alert_auto_disable(
                 continue
             closed_c = st["closed"]
             open_c = st["open"]
+            if closed_c <= 0:
+                continue
             mrg = st["margin"]
             np = round(st["pnl"], 2)
             pla_pct = round((np / mrg) * 100.0, 2) if mrg > 0 else 0.0
             wr = round((st["wins"] / closed_c) * 100.0, 1) if closed_c > 0 else 0.0
 
-            if is_pla_red_alert(np, pla_pct, closed_c, open_c, wr):
+            loss_alert, loss_limit = (False, 0.0) if tbl == "user_ratios" else is_loss_usd_red_alert(np, acc_cap_val, acc_loss_pct)
+            pla_alert = is_pla_red_alert(np, pla_pct, closed_c, open_c, wr)
+            if loss_alert or pla_alert:
                 res = db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(r["id"])})
                 if res.rowcount == 1:
                     disabled += 1
+                    motivo = (
+                        f"Pérdida $ Rojo Intenso (PnL=${np:,.2f} <= -${loss_limit:,.2f} [{acc_loss_pct:.2f}% de ${acc_cap_val:,.2f}])"
+                        if loss_alert
+                        else f"Alerta %PLA Rojo Intenso (Cerradas={closed_c} WR={wr:.0f}% PnL=${np:,.2f} %PLA={pla_pct:+.1f}%)"
+                    )
                     logger.warning(
-                        f"🛑 [{label}] AUTO-DESACTIVADA (Alerta %PLA Rojo Intenso): {sym_lbl} "
-                        f"(id={r['id']}, Cuenta #{idCuenta}) | Cerradas={closed_c} WR={wr:.0f}% | "
-                        f"PnL=${np:,.2f} | %PLA={pla_pct:+.1f}%"
+                        f"🛑 [{label}] AUTO-DESACTIVADA ({motivo}): {sym_lbl} (id={r['id']}, Cuenta #{idCuenta})"
                     )
         if disabled > 0:
             db.commit()
     except Exception as e:
         logger.debug(f"[{label}] PLA auto-disable skip acc #{idCuenta}: {e}")
     return disabled
+
+
+def sort_configs_by_entry_priority(
+    db,
+    idCuenta: int,
+    strategy_name: str,
+    rows: List[Any],
+) -> List[Any]:
+    """
+    Ordena las emisoras activas de una cuenta por prioridad de entrada en cascada:
+      0) Emisoras con posición OPEN en curso (gestionar cierres/TSL/BE y liberar margen primero)
+      1) Desempeño semanal real de la cuenta (Dom 00:00 -> hoy): %PLA DESC, PnL $ DESC
+      2) Desempate por calidad histórica 30d de esa estrategia: Profit Factor DESC, Win Rate DESC
+      3) Desempate determinista por calidad configurada (minConfidence/minRr DESC) y símbolo ASC
+    Usa caché en RAM (60s semanal, 300s histórico) para latencia ~0ms en el ciclo operativo.
+    """
+    if not rows or len(rows) <= 1:
+        return list(rows) if rows else []
+
+    s_key = str(strategy_name or "").strip().upper().replace(" ", "").replace("_", "")
+    spec = _STRATEGY_USER_TABLE_MAP.get(s_key)
+    if not spec:
+        return list(rows)
+    _, label, strat_sql = spec
+    now_ts = time.time()
+
+    # 1. Métricas semanales por (idCuenta, label) — TTL 60s
+    wk_key = (int(idCuenta), label)
+    wk_map: Optional[Dict[str, Tuple[int, float, float]]] = None
+    with _FOREX_RECONCILE_LOCK:
+        cached_wk = _PRIORITY_WEEK_CACHE.get(wk_key)
+        if cached_wk and (now_ts - cached_wk[0]) < 60.0:
+            wk_map = cached_wk[1]
+
+    if wk_map is None:
+        wk_map = {}
+        try:
+            now_dt = datetime.now()
+            days_since_sun = (now_dt.weekday() + 1) % 7
+            week_start = (now_dt - timedelta(days=days_since_sun)).replace(hour=0, minute=0, second=0, microsecond=0)
+            t_rows = db.execute(text(f"""
+                SELECT symbol, setup, status, COALESCE(pnl, 0) AS pnl, COALESCE(margin_used, 0) AS margin_used
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND {strat_sql}
+                  AND (status = 'OPEN' OR COALESCE(closeTime, openTime, candleTime) >= :ws)
+            """), {"idc": int(idCuenta), "ws": week_start}).mappings().fetchall()
+            agg: Dict[str, List[float]] = {}  # [has_open, pnl, margin]
+            for tr in t_rows:
+                k = str(tr["symbol"] or tr["setup"] or "").replace("/", "").replace("_", "").upper().strip()
+                if not k:
+                    continue
+                cur = agg.setdefault(k, [0.0, 0.0, 0.0])
+                if str(tr["status"] or "").upper() == "OPEN":
+                    cur[0] = 1.0
+                else:
+                    cur[1] += float(tr["pnl"] or 0.0)
+                cur[2] += float(tr["margin_used"] or 0.0)
+            for k, (h_open, pnl_s, mrg_s) in agg.items():
+                pla_s = round((pnl_s / mrg_s) * 100.0, 2) if mrg_s > 0 else 0.0
+                wk_map[k] = (int(h_open), pla_s, round(pnl_s, 2))
+        except Exception:
+            wk_map = {}
+        with _FOREX_RECONCILE_LOCK:
+            _PRIORITY_WEEK_CACHE[wk_key] = (now_ts, wk_map)
+
+    # 2. Métricas históricas 30d por estrategia (PF y WR por símbolo) — TTL 300s
+    hist_map: Optional[Dict[str, Tuple[float, float]]] = None
+    with _FOREX_RECONCILE_LOCK:
+        cached_h = _PRIORITY_HIST_CACHE.get(label)
+        if cached_h and (now_ts - cached_h[0]) < 300.0:
+            hist_map = cached_h[1]
+
+    if hist_map is None:
+        hist_map = {}
+        try:
+            dt_30 = datetime.now() - timedelta(days=30)
+            h_rows = db.execute(text(f"""
+                SELECT symbol,
+                       SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN pnl ELSE 0 END) AS gross_win,
+                       SUM(CASE WHEN COALESCE(pnl, 0) < 0 THEN ABS(pnl) ELSE 0 END) AS gross_loss,
+                       SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                       COUNT(*) AS total
+                FROM trades
+                WHERE {strat_sql}
+                  AND status = 'CLOSED'
+                  AND COALESCE(closeTime, openTime, candleTime) >= :dt30
+                GROUP BY symbol
+            """), {"dt30": dt_30}).mappings().fetchall()
+            for hr in h_rows:
+                k = str(hr["symbol"] or "").replace("/", "").replace("_", "").upper().strip()
+                if not k:
+                    continue
+                gw = float(hr["gross_win"] or 0.0)
+                gl = float(hr["gross_loss"] or 0.0)
+                tot = int(hr["total"] or 0)
+                wins = int(hr["wins"] or 0)
+                pf = round(gw / gl, 3) if gl > 0.01 else (min(5.0, gw) if gw > 0 else 0.0)
+                wr = round((wins / tot) * 100.0, 1) if tot > 0 else 0.0
+                hist_map[k] = (pf, wr)
+        except Exception:
+            hist_map = {}
+        with _FOREX_RECONCILE_LOCK:
+            _PRIORITY_HIST_CACHE[label] = (now_ts, hist_map)
+
+    def _priority_key(rec):
+        sym_raw = str(rec.get("symbol") or rec.get("numerador") or "")
+        k = sym_raw.replace("/", "").replace("_", "").upper().strip()
+        has_open, pla_pct, net_pnl = wk_map.get(k, (0, 0.0, 0.0))
+        pf_30, wr_30 = hist_map.get(k, (0.0, 0.0))
+        cfg_q = float(rec.get("minConfidence") or rec.get("minRr") or 0.0)
+        return (-has_open, -pla_pct, -net_pnl, -pf_30, -wr_30, -cfg_q, sym_raw)
+
+    return sorted(list(rows), key=_priority_key)
 
 
 def _reconcile_excent_closed_trades(
@@ -668,12 +835,14 @@ def open_single_asset_trade_with_margin(
     sizing_base = float(equity) if float(equity) > 0 else capital
 
     sym_row = db.execute(text("""
-        SELECT COALESCE(loteMinimo, 0.01) AS lm FROM symbols
-        WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) LIMIT 1
+        SELECT COALESCE(min_lots, 0.01) AS lm, COALESCE(margen, 3.33) AS mp FROM symbols
+        WHERE UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = UPPER(REPLACE(REPLACE(:sym, '/', ''), '_', '')) LIMIT 1
     """), {"sym": symbol}).mappings().first()
     min_lots = float(sym_row["lm"]) if (sym_row and sym_row["lm"] and float(sym_row["lm"]) > 0) else 0.01
+    if sym_row and sym_row["mp"] and float(sym_row["mp"]) > 0:
+        margen_pct = float(sym_row["mp"])
 
-    min_m1 = calculate_margin(symbol, min_lots, entry_px, margen_pct, db)
+    min_m1 = calculate_margin(symbol, min_lots, entry_px, margen_pct)
     if min_m1 <= 0:
         return False
 

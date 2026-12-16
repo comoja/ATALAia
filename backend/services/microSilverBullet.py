@@ -1083,6 +1083,8 @@ def processSilverBulletForAccount(idCuenta: int) -> None:
             ORDER BY s.operar DESC, s.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "SILVERBULLET", records)
         for rec in records:
             try:
                 evaluateSingleSilverBullet(db, dict(rec))

@@ -2497,6 +2497,8 @@ def processCartForAccount(idCuenta: int, isHourlyTick: bool = False) -> None:
 
             if not rows:
                 return
+            from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+            rows = sort_configs_by_entry_priority(dbSession, idCuenta, "RIDER", rows)
 
             for rec in rows:
                 tf = str(rec.get("Temporalidad") or "1h").lower().strip()

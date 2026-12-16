@@ -1076,14 +1076,19 @@
 
                 var sList = [];
                 try { if (sigEl && sigEl.value) sList = JSON.parse(sigEl.value) || []; } catch (e) { }
+                var actPair = document.querySelector("[id$='activeQTrendPair']");
+                var pName = actPair ? String(actPair.value || '').toUpperCase() : '';
+                var cleanPair = pName.replace(/[\/_\s-]/g, '');
                 var activeTrade = null;
                 try {
                     var atList = actEl && actEl.value ? JSON.parse(actEl.value) : [];
-                    if (Array.isArray(atList) && atList.length > 0) activeTrade = atList[0];
+                    if (Array.isArray(atList)) {
+                        for (var ai = 0; ai < atList.length; ai++) {
+                            var aSym = String(atList[ai].symbol || atList[ai].setup || '').toUpperCase().replace(/[\/_\s-]/g, '');
+                            if (cleanPair && aSym === cleanPair) { activeTrade = atList[ai]; break; }
+                        }
+                    }
                 } catch (e) { }
-
-                var actPair = document.querySelector("[id$='activeQTrendPair']");
-                var pName = actPair ? String(actPair.value || '').toUpperCase() : '';
                 var dec = 5;
                 if (pName.indexOf('JPY') !== -1 || pName.indexOf('XAG') !== -1) dec = 3;
                 else if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(pName)) dec = 2;

@@ -1175,6 +1175,8 @@ def processSniperForAccount(idCuenta: int, botInstance: SniperBot) -> None:
             ORDER BY s.operar DESC, s.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "SNIPER", records)
         for rec in records:
             try:
                 evaluateSingleSniper(db, dict(rec), botInstance)

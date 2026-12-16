@@ -907,6 +907,212 @@ async def conciliarHuerfanaManual(
     }
 
 
+async def corregirHuerfanasAutomatico(
+    dbSession: Session,
+    idCuenta: Optional[int] = None,
+    idUsuario: Optional[int] = None,
+    idTrade: Optional[int] = None,
+    ticketId: Optional[str] = None,
+    statusPos: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Corrige automáticamente posiciones huérfanas y discrepancias entre ATALAia y el bróker
+    (FOREX.com / Excent Capital), igual que una corrección manual asistida:
+      - HUERFANO_ATALAIA: verifica cierre en el bróker, consulta precio/PnL real del historial
+        (TradeHistory FOREX.com o fetchClosedPositionResult Excent Capital), cierra en `trades`
+        y devuelve atómicamente `margin_used + pnl` a `cuenta.Capital`.
+      - HUERFANO_FOREX: verifica que el ticket no pertenezca a otra cuenta del mismo login y,
+        si falta en ATALAia, lo registra en `trades` (status='OPEN', strategy='CONCILIACION')
+        para cuadrar BD con la posición real abierta en el bróker.
+      - DIFERENCIA: sincroniza dirección y volumen en `trades` con la fuente de verdad del bróker.
+    """
+    from middleware.utils.communications import alertaInmediata
+
+    # 1. Ejecutar auditoría en vivo para conocer el estado exacto actual
+    audit = await obtenerConciliacionPosiciones(dbSession, idUsuarioFiltro=idUsuario)
+    usuarios_list = audit.get("usuarios") or []
+
+    # Mapeo rápido de cuentas -> posiciones con discrepancia filtradas por los parámetros solicitados
+    cuentas_objetivo: Dict[int, Dict[str, Any]] = {}
+    for u in usuarios_list:
+        for c in (u.get("cuentas") or []):
+            cid = int(c.get("idCuenta") or 0)
+            if idCuenta and cid != int(idCuenta):
+                continue
+            discs = []
+            for e in (c.get("estrategias") or []):
+                for s in (e.get("simbolos") or []):
+                    for p in (s.get("posiciones") or []):
+                        st = str(p.get("status") or "MATCH")
+                        if st == "MATCH":
+                            continue
+                        if statusPos and st != statusPos:
+                            continue
+                        if idTrade and p.get("idTrade") != int(idTrade):
+                            continue
+                        if ticketId and str(ticketId).strip() not in ("", "-") and str(p.get("ticketId") or "").strip() != str(ticketId).strip():
+                            continue
+                        discs.append({**p, "estrategia": e.get("estrategia") or "CONCILIACION"})
+            if discs:
+                cuentas_objetivo[cid] = {
+                    "idCuenta": cid,
+                    "nombreCuenta": c.get("nombreCuenta") or f"Cuenta #{cid}",
+                    "discrepancias": discs,
+                }
+
+    if not cuentas_objetivo:
+        return {
+            "status": "success",
+            "corregidas": 0,
+            "resumen": [],
+            "message": "No se encontraron posiciones huérfanas o discrepancias pendientes para corregir."
+        }
+
+    # Cargar tickets OPEN de todas las cuentas para evitar duplicar tickets de logins compartidos
+    all_open_tickets = {
+        str(r[0]).strip()
+        for r in dbSession.execute(text("SELECT ticketId FROM trades WHERE status = 'OPEN' AND ticketId IS NOT NULL")).fetchall()
+        if r[0]
+    }
+
+    total_corregidas = 0
+    total_pnl = 0.0
+    total_margin_rel = 0.0
+    resumen_items: List[str] = []
+
+    for cid, cinfo in cuentas_objetivo.items():
+        nombre_cta = cinfo["nombreCuenta"]
+        discs = cinfo["discrepancias"]
+
+        # A) Corregir HUERFANO_ATALAIA de esta cuenta usando conciliarHuerfanaManual (reusa historial FOREX/Excent)
+        at_orphans = [d for d in discs if d.get("status") == "HUERFANO_ATALAIA"]
+        if at_orphans:
+            if len(at_orphans) == 1 and idTrade:
+                res_m = await conciliarHuerfanaManual(dbSession, cid, idTrade=int(idTrade), ticketId=ticketId)
+            else:
+                res_m = await conciliarHuerfanaManual(dbSession, cid, idTrade=None, ticketId=None)
+            rc = int(res_m.get("reconciledCount") or 0)
+            if rc > 0:
+                total_corregidas += rc
+                total_pnl += float(res_m.get("totalPnl") or 0.0)
+                total_margin_rel += float(res_m.get("totalMarginReleased") or 0.0)
+                for det in (res_m.get("details") or []):
+                    resumen_items.append(
+                        f"[{nombre_cta}] Cerrado huérfano BD #{det['idTrade']} ({det['symbol']} · Ticket {det['ticketId']}) "
+                        f"a {det['exitPrice']} | PnL {det['pnl']:+.2f} USD | Margen +${det['marginReleased']:,.2f} ({det['source']})"
+                    )
+
+        # B) Corregir HUERFANO_FOREX (posiciones en bróker sin registro OPEN en ATALAia)
+        fx_orphans = [d for d in discs if d.get("status") == "HUERFANO_FOREX"]
+        if fx_orphans:
+            dbSession.execute(text("INSERT IGNORE INTO strategyconfig (strategy, enabled) VALUES ('CONCILIACION', 0)"))
+        for d in fx_orphans:
+            tid = str(d.get("ticketId") or "").strip()
+            if not tid or tid == "-" or tid in all_open_tickets:
+                continue
+            sym = str(d.get("symbol") or "").strip()
+            dir_fx = str(d.get("direccionForex") or "BUY").strip().upper()
+            dir_bd = "LARGO" if dir_fx in ("BUY", "LARGO", "LONG") else "CORTO"
+            lotes_fx = float(d.get("lotesForex") or 0.0)
+            px_fx = float(d.get("precioForex") or 0.0)
+            now_dt = datetime.now()
+            dbSession.execute(text("""
+                INSERT INTO trades (
+                    idCuenta, strategy, setup, symbol, direction,
+                    size, entryPrice, status, openTime, candleTime,
+                    ticketId, margin_used, pnl
+                ) VALUES (
+                    :idc, 'CONCILIACION', 'SYNC_BROKER', :sym, :dir,
+                    :sz, :px, 'OPEN', :ot, :ot,
+                    :tid, 0.0, 0.0
+                )
+            """), {
+                "idc": cid,
+                "sym": sym,
+                "dir": dir_bd,
+                "sz": lotes_fx,
+                "px": px_fx,
+                "ot": now_dt,
+                "tid": tid,
+            })
+            all_open_tickets.add(tid)
+            total_corregidas += 1
+            resumen_items.append(
+                f"[{nombre_cta}] Sincronizado huérfano Bróker Ticket #{tid} ({sym} {dir_bd} {lotes_fx} @ {px_fx}) en ATALAia."
+            )
+
+        # C) Corregir DIFERENCIA (sincronizar dirección y lotes de BD con el bróker)
+        dif_items = [d for d in discs if d.get("status") == "DIFERENCIA" and d.get("idTrade")]
+        for d in dif_items:
+            idt = int(d["idTrade"])
+            dir_fx = str(d.get("direccionForex") or "BUY").strip().upper()
+            dir_bd = "LARGO" if dir_fx in ("BUY", "LARGO", "LONG") else "CORTO"
+            lotes_fx = float(d.get("lotesForex") or 0.0)
+            if lotes_fx > 0:
+                upd = dbSession.execute(text("""
+                    UPDATE trades
+                    SET size = :sz, direction = :dir
+                    WHERE idTrade = :idt AND idCuenta = :idc AND status = 'OPEN'
+                """), {"sz": lotes_fx, "dir": dir_bd, "idt": idt, "idc": cid})
+                if upd.rowcount == 1:
+                    total_corregidas += 1
+                    resumen_items.append(
+                        f"[{nombre_cta}] Ajustada diferencia Trade #{idt} ({d.get('symbol')}): {dir_bd} · {lotes_fx} lotes (igualado al bróker)."
+                    )
+
+        dbSession.commit()
+
+    if total_corregidas == 0:
+        return {
+            "status": "warning",
+            "corregidas": 0,
+            "resumen": resumen_items,
+            "message": "No fue posible aplicar correcciones automáticas (las posiciones pueden seguir abiertas o pertenecer a otra cuenta del mismo login)."
+        }
+
+    msg = (
+        f"Corrección completada: {total_corregidas} posición(es) conciliada(s). "
+        f"PnL realizado: {total_pnl:+.2f} USD | Margen liberado: ${total_margin_rel:,.2f} USD."
+    )
+    logger.info(f"✅ [CORRECCIÓN HUÉRFANAS] {msg} | Detalle: {resumen_items}")
+
+    # Notificar resumen breve por Telegram al administrador como bitácora
+    try:
+        admin_acc = dbSession.execute(text("""
+            SELECT c.idCuenta
+            FROM cuenta c
+            JOIN usuarioCuenta uc ON uc.idCuenta = c.idCuenta AND uc.activo = 1
+            JOIN usuario u ON u.idUsuario = uc.idUsuario
+            WHERE u.esAdmin = 1 AND c.Activo = 1
+            ORDER BY c.idCuenta ASC
+            LIMIT 1
+        """)).fetchone()
+        admin_acc_id = int(admin_acc[0]) if admin_acc else 2
+        bullets = "\n".join(f"• {x}" for x in resumen_items[:12])
+        if len(resumen_items) > 12:
+            bullets += f"\n• ... y {len(resumen_items) - 12} más"
+        tg_msg = (
+            f"🤝 <b>CORRECCIÓN AUTOMÁTICA DE HUÉRFANAS · ATALA.ia</b>\n"
+            f"━━━━━━━━━━━━━━━━━\n"
+            f"✅ <b>Corregidas:</b> {total_corregidas}\n"
+            f"💵 <b>PnL Realizado:</b> {total_pnl:+.2f} USD\n"
+            f"🔓 <b>Margen Liberado:</b> ${total_margin_rel:,.2f} USD\n"
+            f"{bullets}"
+        )
+        await alertaInmediata(admin_acc_id, tg_msg, prioridad=False)
+    except Exception as ex_tg:
+        logger.debug(f"[CORRECCIÓN HUÉRFANAS] Telegram log skip: {ex_tg}")
+
+    return {
+        "status": "success",
+        "corregidas": total_corregidas,
+        "totalPnl": round(total_pnl, 2),
+        "totalMarginReleased": round(total_margin_rel, 2),
+        "resumen": resumen_items,
+        "message": msg,
+    }
+
+
 async def solicitarCorreccionHuerfana(
     dbSession: Session,
     payload: Dict[str, Any],

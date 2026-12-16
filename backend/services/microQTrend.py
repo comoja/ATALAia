@@ -796,6 +796,8 @@ def processQTrendForAccount(idCuenta: int) -> None:
             ORDER BY q.operar DESC, q.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "QTREND", records)
         for rec in records:
             try:
                 evaluateSingleQTrend(db, dict(rec))

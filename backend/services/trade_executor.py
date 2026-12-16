@@ -18,6 +18,7 @@ import sys
 import time
 import asyncio
 import logging
+import threading
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -334,7 +335,7 @@ def send_broker_order(
     }
 
     try:
-        resp = requests.post(webhookUrl, json=orderPayload, timeout=35)
+        resp = requests.post(webhookUrl, json=orderPayload, timeout=95)
         if resp.status_code == 200:
             resData = resp.json() if resp.text else {}
             isSuccess = (resData.get("status") == "success") or (resData.get("success") is True)
@@ -411,7 +412,7 @@ def rollback_broker_orders(
         }
         try:
             logger.warning(f"🔄 [ROLLBACK DE EMERGENCIA] Cerrando posición en bróker {rbSym} (Ticket: {rbTicket}, Qty: {rbQty:g})...")
-            resp = requests.post(webhookUrl, json=closePayload, timeout=25)
+            resp = requests.post(webhookUrl, json=closePayload, timeout=60)
             logger.info(f"🔄 [ROLLBACK RESPUESTA] Ticket {rbTicket}: HTTP {resp.status_code}")
         except Exception as exRb:
             logger.error(f"❌ [ROLLBACK ERROR] No se pudo cerrar ticket {rbTicket} en bróker: {exRb}")
@@ -445,7 +446,74 @@ def dispatch_strategy_telegram_alert(idCuenta: int, messageHtml: str) -> None:
 # 6. EJECUCIÓN ESTANDARIZADA DE ENTRADA (SINGLE ASSET: CART / SNIPER)
 # ============================================================================
 
+# Candado en vuelo por (idCuenta, strategy, symbol) para evitar dobles disparos mientras la cola del bróker procesa
+_INFLIGHT_ENTRY_LOCK = threading.Lock()
+_INFLIGHT_ENTRIES: Dict[Tuple[int, str, str], float] = {}
+_INFLIGHT_ENTRY_TTL_SEC: float = 120.0
+
+
 def execute_single_asset_entry(
+    dbSession,
+    idCuenta: int,
+    strategy: str,
+    setup: str,
+    symbol: str,
+    direction: str,
+    timeframe: str,
+    size: float,
+    price: float,
+    sl: Optional[float] = None,
+    tp: Optional[float] = None,
+    margenPct: float = 0.5,
+    comment: str = "",
+    signalType: str = "PRECISION",
+    candleDt: Optional[datetime] = None
+) -> Dict[str, Any]:
+    """
+    Wrapper con candado en vuelo (in-flight lock) por (idCuenta, strategy, symbol) para impedir
+    disparos duplicados mientras el Webhook espera la cola anti-SPAM del bróker.
+    """
+    inflight_key = (
+        int(idCuenta or 0),
+        str(strategy or "").strip().upper(),
+        str(symbol or "").strip().upper(),
+    )
+    now_ts = time.time()
+    with _INFLIGHT_ENTRY_LOCK:
+        prev_ts = _INFLIGHT_ENTRIES.get(inflight_key)
+        if prev_ts is not None and (now_ts - prev_ts) < _INFLIGHT_ENTRY_TTL_SEC:
+            msg = (
+                f"⏳ [{strategy}] Orden en vuelo para {symbol} (Cuenta #{idCuenta}, "
+                f"hace {now_ts - prev_ts:.1f}s). Se omite duplicado mientras el bróker confirma."
+            )
+            logger.info(msg)
+            return {"success": False, "error": msg, "inflight_duplicate": True}
+        _INFLIGHT_ENTRIES[inflight_key] = now_ts
+
+    try:
+        return _execute_single_asset_entry_impl(
+            dbSession=dbSession,
+            idCuenta=idCuenta,
+            strategy=strategy,
+            setup=setup,
+            symbol=symbol,
+            direction=direction,
+            timeframe=timeframe,
+            size=size,
+            price=price,
+            sl=sl,
+            tp=tp,
+            margenPct=margenPct,
+            comment=comment,
+            signalType=signalType,
+            candleDt=candleDt,
+        )
+    finally:
+        with _INFLIGHT_ENTRY_LOCK:
+            _INFLIGHT_ENTRIES.pop(inflight_key, None)
+
+
+def _execute_single_asset_entry_impl(
     dbSession,
     idCuenta: int,
     strategy: str,

@@ -127,6 +127,7 @@ class Cuenta(Base):
     pctModerado = Column(Float, default=30.0)
     pctAgresivo = Column(Float, default=30.0)
     pctBlindaje = Column(Float, default=30.0)
+    porcentajePerdida = Column(Float, default=1.5)
 
 class SentinelSymbol(Base):
     """

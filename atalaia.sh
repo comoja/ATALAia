@@ -182,6 +182,19 @@ startServices() {
         echo "⚠️ No se encontró el JAR del Frontend en $jarPath"
     fi
 
+    # --- 5. LEVANTAR MICROSERVICIOS DE ESTRATEGIAS (1 INSTANCIA CADA UNO) ---
+    strategyDaemons=(microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot)
+    for strat in "${strategyDaemons[@]}"; do
+        stratScript="$scriptDir/${strat}.py"
+        if [ -f "$stratScript" ] && ! pgrep -f "$stratScript" >/dev/null 2>&1; then
+            cd "$scriptDir" || exit 1
+            nohup "$pythonCmd" "$stratScript" >> "$logsDir/${strat}.log" 2>&1 &
+            sPid=$!
+            disown $sPid 2>/dev/null || true
+            echo "✅ Estrategia ${strat} levantada (PID: $sPid)."
+        fi
+    done
+
     echo "----------------------------------------------------------"
     echo "🎉 ¡Servicios de ATALA.ia iniciados con éxito!"
     echo "🔌 MT5 Wine Bridge:   http://localhost:8005"
@@ -246,6 +259,17 @@ startServices() {
                 disown $frontendPid 2>/dev/null || true
                 echo "$frontendPid" > "$frontendPidFile"
             fi
+
+            # Watchdog Microservicios de Estrategias (asegura exactamente 1 instancia por estrategia)
+            for strat in microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot; do
+                stratScript="$scriptDir/${strat}.py"
+                if [ -f "$stratScript" ] && ! pgrep -f "$stratScript" >/dev/null 2>&1; then
+                    echo "⚠️ [Daemon Watchdog] Estrategia ${strat} no está corriendo. Reiniciando..."
+                    cd "$scriptDir" || exit 1
+                    nohup "$pythonCmd" "$stratScript" >> "$logsDir/${strat}.log" 2>&1 &
+                    disown $! 2>/dev/null || true
+                fi
+            done
             sleep 5 & wait $!
         done
     fi

@@ -960,6 +960,8 @@ def processIchimokuForAccount(idCuenta: int) -> None:
             ORDER BY i.operar DESC, i.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "ICHIMOKU", records)
         for rec in records:
             try:
                 evaluateSingleIchimoku(db, dict(rec))

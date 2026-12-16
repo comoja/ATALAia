@@ -1329,6 +1329,8 @@ def processBreakoutForAccount(idCuenta: int) -> None:
             ORDER BY b.operar DESC, b.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "BREAKOUT", records)
         for rec in records:
             try:
                 evaluateSingleBreakout(db, dict(rec))

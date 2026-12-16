@@ -3459,14 +3459,18 @@
                                 listener="#{dashboardBean.onUsuarioChange}" />
                         </p:selectOneMenu>
                     </h:panelGroup>
+                </div>
 
+                <!-- Riel Deslizable de Estrategias con Swipe Táctil Horizontal Fluido -->
+                <div id="strategiesScrollTrack" class="strategies-swipe-container">
                     <!-- Botón Conciliación de Posiciones (a la izquierda de Balance General Global) -->
                     <p:commandLink id="btnConciliacionPosiciones" title="Conciliación de Posiciones (ATALAia vs Bróker)"
                         action="#{conciliacionBean.abrirModalConciliacion}"
                         process="@this"
                         update=":conciliacionForm"
                         oncomplete="PF('conciliacionDlg').show();"
-                        style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center; width: 44px !important; height: 44px !important; min-width: 44px !important; max-width: 44px !important; padding: 0 !important; border-radius: 50% !important; cursor: pointer; transition: all 0.2s cubic-bezier(0.2, 0, 0, 1); background: var(--bg-surface); color: #4f46e5; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8); flex-shrink: 0 !important;">
+                        styleClass="strategy-btn-circle"
+                        style="background: var(--bg-surface); color: #4f46e5; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);">
                         <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                             style="display: block; pointer-events: none;">
@@ -3482,7 +3486,8 @@
                     <p:commandLink id="btnBalanceGlobal" title="Balance General Global"
                         action="#{dashboardBean.loadBalanceGeneralGlobal}"
                         update=":balanceGlobalForm:balanceGlobalContent" oncomplete="PF('balanceGlobalDlg').show();"
-                        style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center; width: 44px !important; height: 44px !important; min-width: 44px !important; max-width: 44px !important; padding: 0 !important; border-radius: 50% !important; cursor: pointer; transition: all 0.2s cubic-bezier(0.2, 0, 0, 1); background: var(--bg-surface); color: var(--color-primary); border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8); flex-shrink: 0 !important;">
+                        styleClass="strategy-btn-circle"
+                        style="background: var(--bg-surface); color: var(--color-primary); border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);">
                         <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
                             style="display: block; pointer-events: none;">
@@ -3493,10 +3498,7 @@
                             <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
                         </svg>
                     </p:commandLink>
-                </div>
 
-                <!-- Riel Deslizable de Estrategias con Swipe Táctil Horizontal Fluido -->
-                <div id="strategiesScrollTrack" class="strategies-swipe-container">
                     <!-- RUBRO C: RATIOS -->
                     <p:commandLink id="btnStratRatios" action="#{dashboardBean.selectStrategy('RATIOS')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
@@ -5245,10 +5247,10 @@
         <!-- MODAL: CONCILIACIÓN DE POSICIONES (ATALAia vs BRÓKER)   -->
         <!-- ======================================================= -->
         <p:dialog id="conciliacionDlg" widgetVar="conciliacionDlg" modal="true" responsive="true" width="95%"
-            minWidth="920" maxWidth="1440" header="🤝 Conciliación de Posiciones: ATALAia vs Bróker"
-            closable="true" closeOnEscape="true" resizable="false" styleClass="aether-dialog"
-            style="font-family: inherit; max-height: 92vh;">
-            <div style="max-height: 80vh; overflow-y: auto; padding-right: 4px;">
+            maxWidth="1440" header="🤝 Conciliación de Posiciones: ATALAia vs Bróker"
+            closable="true" closeOnEscape="true" resizable="false" styleClass="aether-dialog aether-conciliacion-dialog"
+            style="font-family: inherit; max-height: 94vh;">
+            <div class="concil-modal-scroll" style="max-height: 82vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 4px;">
                 <ui:include src="conciliacion.xhtml" />
             </div>
         </p:dialog>

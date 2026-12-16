@@ -719,67 +719,24 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
         entryPx = float(lastSig["entryPrice"])
         slPrice = float(lastSig["stopLoss"])
         tpPrice = float(lastSig["takeProfit"])
-
-        accRow = dbSession.execute(
-            text("SELECT Capital, COALESCE(MargenMinimo, 300.0) AS mm, COALESCE(inversionPorPar, 3.0) AS inv, COALESCE(margenPorcentaje, 3.33) AS mp FROM cuenta WHERE idCuenta = :idc"),
-            {"idc": idCuenta},
-        ).mappings().first()
-        if not accRow:
-            return
-        capital = float(accRow["Capital"] or 0.0)
-        minMarginRequired = float(accRow["mm"] or 300.0)
-        invPct = float(accRow["inv"] or 3.0)
         multRiesgo = float(rec.get("multiplicadorRiesgo") or 1.0)
-        margenPct = float(accRow["mp"] or 3.33)
 
-        health = check_account_margin_health(dbSession, idCuenta, strategy=STRATEGY_NAME)
-        if not health.get("can_open", False):
-            return
-        equity = float(health.get("equity", capital) or capital)
-        availableEquity = float(health.get("available_equity", 0.0) or 0.0)
-        totalMargin = float(health.get("total_margin", 0.0) or 0.0)
-        bucketCap = float(health.get("bucket_capital", equity) or equity)
-        sizingBase = min(equity, bucketCap) if bucketCap > 0 else equity
-
-        specRow = dbSession.execute(
-            text("SELECT COALESCE(lotesMinimos, 0.01) AS lm FROM catalogo WHERE REPLACE(nombre, '/', '') = REPLACE(:sym, '/', '') OR nombre = :sym LIMIT 1"),
-            {"sym": symbol},
-        ).mappings().first()
-        minLots = float(specRow["lm"]) if (specRow and specRow["lm"] and float(specRow["lm"]) > 0) else 0.01
-        minMargen1Lot = calculate_margin(symbol, minLots, entryPx, margenPct, dbSession)
-        if minMargen1Lot <= 0:
-            return
-
-        allocationRate = max(0.01, (invPct / 100.0) * multRiesgo)
-        entryBudget = sizingBase * allocationRate
-        multA = max(1, int(entryBudget // minMargen1Lot)) if (entryBudget >= minMargen1Lot and minMargen1Lot > 0) else 1
-        marginUsed = round(multA * minMargen1Lot, 2)
-        projectedTotalMargin = totalMargin + marginUsed
-        projectedIndicator = (equity / projectedTotalMargin * 100.0) if (projectedTotalMargin > 0 and equity > 0) else 0.0
-        if (marginUsed > availableEquity) or (projectedIndicator < minMarginRequired):
-            multA = 1
-            marginUsed = round(minMargen1Lot, 2)
-            projectedTotalMargin = totalMargin + marginUsed
-            projectedIndicator = (equity / projectedTotalMargin * 100.0) if (projectedTotalMargin > 0 and equity > 0) else 0.0
-        if (marginUsed > availableEquity) or (projectedIndicator < minMarginRequired):
-            return
-
-        units = round(multA * minLots, 4)
-        if units <= 0:
-            return
-
-        logger.info(f"⚡ [VWAP] DISPARO {directionStr} en {symbol} ({timeframe}) | Px={entryPx:.5f} | SL={slPrice:.5f} | TP={tpPrice:.5f} | Units={units:g} | Cuenta #{idCuenta}")
-        resEntry = execute_single_asset_entry(
-            dbSession=dbSession, idCuenta=idCuenta, strategy=STRATEGY_NAME,
-            setup=symbol, symbol=symbol, direction=directionStr,
-            timeframe=timeframe, size=units, price=entryPx,
-            sl=slPrice, tp=tpPrice, margenPct=margenPct,
-            comment=f"VWAP {directionStr} ({timeframe})",
-            signalType="VWAP", candleDt=datetime.now(),
+        from backend.services.genericStrategyRuntime import execute_generic_entry
+        ok_entry = execute_generic_entry(
+            db=dbSession,
+            idCuenta=idCuenta,
+            strategy_name=STRATEGY_NAME,
+            symbol=symbol,
+            timeframe=timeframe,
+            direction=directionStr,
+            entry_px=entryPx,
+            sl_px=slPrice,
+            tp_px=tpPrice,
+            mult_riesgo=multRiesgo,
+            logger=logger,
         )
-        if not resEntry.get("success"):
+        if not ok_entry:
             _vwapCooldown[(idCuenta, symbol)] = time.time() + 120.0
-            logger.error(f"❌ [VWAP] Error ejecutando orden Cuenta #{idCuenta} {symbol}: {resEntry.get('error')}")
 
 
 def processVwapForAccount(idCuenta: int) -> None:
@@ -808,6 +765,8 @@ def processVwapForAccount(idCuenta: int) -> None:
             ORDER BY v.operar DESC, v.id ASC
         """)
         records = db.execute(sql, {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        records = sort_configs_by_entry_priority(db, idCuenta, "VWAP", records)
         for rec in records:
             try:
                 evaluateSingleVwap(db, dict(rec))

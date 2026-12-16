@@ -2316,6 +2316,7 @@ public class DashboardBean implements Serializable {
     private Double nuevaCuentaPctModerado = 30.0;
     private Double nuevaCuentaPctAgresivo = 30.0;
     private Double nuevaCuentaPctBlindaje = 30.0;
+    private Double nuevaCuentaPorcentajePerdida = 1.5;
     private Integer nuevaCuentaUsuarioId = null;
 
     public Double getNuevaCuentaPctConservador() { return nuevaCuentaPctConservador; }
@@ -2326,6 +2327,8 @@ public class DashboardBean implements Serializable {
     public void setNuevaCuentaPctAgresivo(Double nuevaCuentaPctAgresivo) { this.nuevaCuentaPctAgresivo = nuevaCuentaPctAgresivo; }
     public Double getNuevaCuentaPctBlindaje() { return nuevaCuentaPctBlindaje; }
     public void setNuevaCuentaPctBlindaje(Double nuevaCuentaPctBlindaje) { this.nuevaCuentaPctBlindaje = nuevaCuentaPctBlindaje; }
+    public Double getNuevaCuentaPorcentajePerdida() { return nuevaCuentaPorcentajePerdida; }
+    public void setNuevaCuentaPorcentajePerdida(Double nuevaCuentaPorcentajePerdida) { this.nuevaCuentaPorcentajePerdida = nuevaCuentaPorcentajePerdida; }
     public Integer getNuevaCuentaUsuarioId() { return nuevaCuentaUsuarioId; }
     public void setNuevaCuentaUsuarioId(Integer nuevaCuentaUsuarioId) { this.nuevaCuentaUsuarioId = nuevaCuentaUsuarioId; }
 
@@ -2343,6 +2346,7 @@ public class DashboardBean implements Serializable {
         this.nuevaCuentaPctModerado = 30.0;
         this.nuevaCuentaPctAgresivo = 30.0;
         this.nuevaCuentaPctBlindaje = 30.0;
+        this.nuevaCuentaPorcentajePerdida = 1.5;
         this.nuevaCuentaUsuarioId = securityBean != null ? (securityBean.getSelectedUserId() != null ? securityBean.getSelectedUserId() : securityBean.getIdUsuario()) : 1;
     }
 
@@ -2409,6 +2413,7 @@ public class DashboardBean implements Serializable {
             payload.put("pctModerado", m);
             payload.put("pctAgresivo", a);
             payload.put("pctBlindaje", nuevaCuentaPctBlindaje != null ? nuevaCuentaPctBlindaje : 30.0);
+            payload.put("porcentajePerdida", nuevaCuentaPorcentajePerdida != null ? nuevaCuentaPorcentajePerdida : 1.5);
             if (this.editarCuentaUsuarioId != null && securityBean != null && securityBean.isAdmin()) {
                 payload.put("idUsuario", this.editarCuentaUsuarioId);
             }
@@ -2484,6 +2489,7 @@ public class DashboardBean implements Serializable {
     private Double editarCuentaPctModerado = 30.0;
     private Double editarCuentaPctAgresivo = 30.0;
     private Double editarCuentaPctBlindaje = 30.0;
+    private Double editarCuentaPorcentajePerdida = 1.5;
     private Integer editarCuentaUsuarioId = null;
 
     public Double getEditarCuentaPctConservador() { return editarCuentaPctConservador; }
@@ -2494,6 +2500,8 @@ public class DashboardBean implements Serializable {
     public void setEditarCuentaPctAgresivo(Double editarCuentaPctAgresivo) { this.editarCuentaPctAgresivo = editarCuentaPctAgresivo; }
     public Double getEditarCuentaPctBlindaje() { return editarCuentaPctBlindaje; }
     public void setEditarCuentaPctBlindaje(Double editarCuentaPctBlindaje) { this.editarCuentaPctBlindaje = editarCuentaPctBlindaje; }
+    public Double getEditarCuentaPorcentajePerdida() { return editarCuentaPorcentajePerdida; }
+    public void setEditarCuentaPorcentajePerdida(Double editarCuentaPorcentajePerdida) { this.editarCuentaPorcentajePerdida = editarCuentaPorcentajePerdida; }
     public Integer getEditarCuentaUsuarioId() { return editarCuentaUsuarioId; }
     public void setEditarCuentaUsuarioId(Integer editarCuentaUsuarioId) { this.editarCuentaUsuarioId = editarCuentaUsuarioId; }
     public boolean isConcentradoraDisabledForEdit() {
@@ -2579,6 +2587,7 @@ public class DashboardBean implements Serializable {
                 this.editarCuentaPctModerado = root.has("pctModerado") ? root.get("pctModerado").asDouble() : 30.0;
                 this.editarCuentaPctAgresivo = root.has("pctAgresivo") ? root.get("pctAgresivo").asDouble() : 30.0;
                 this.editarCuentaPctBlindaje = root.has("pctBlindaje") && !root.get("pctBlindaje").isNull() ? root.get("pctBlindaje").asDouble() : 30.0;
+                this.editarCuentaPorcentajePerdida = root.has("porcentajePerdida") && !root.get("porcentajePerdida").isNull() ? root.get("porcentajePerdida").asDouble() : 1.5;
                 this.editarCuentaUsuarioId = root.has("idUsuario") && !root.get("idUsuario").isNull() ? root.get("idUsuario").asInt() : null;
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('editarCuentaDlg').show();");
@@ -2637,6 +2646,7 @@ public class DashboardBean implements Serializable {
             payload.put("pctModerado", m);
             payload.put("pctAgresivo", a);
             payload.put("pctBlindaje", editarCuentaPctBlindaje != null ? editarCuentaPctBlindaje : 30.0);
+            payload.put("porcentajePerdida", editarCuentaPorcentajePerdida != null ? editarCuentaPorcentajePerdida : 1.5);
             if (this.editarCuentaUsuarioId != null && securityBean != null && securityBean.isAdmin()) {
                 payload.put("idUsuario", this.editarCuentaUsuarioId);
             }
@@ -3644,11 +3654,24 @@ public class DashboardBean implements Serializable {
         public void setCompatible(Boolean compatible) { this.compatible = compatible; }
         private Boolean insufficientCapital = false;
         private String insufficientCapitalReason = "";
+        private Boolean lossUsdAlert = false;
+        private Double lossUsdLimit = 0.0;
+        private Double porcentajePerdida = 1.5;
+        private Integer priorityRank = 999999;
         public Boolean getInsufficientCapital() { return insufficientCapital != null ? insufficientCapital : false; }
         public boolean isInsufficientCapital() { return Boolean.TRUE.equals(insufficientCapital); }
         public void setInsufficientCapital(Boolean insufficientCapital) { this.insufficientCapital = insufficientCapital; }
         public String getInsufficientCapitalReason() { return insufficientCapitalReason != null ? insufficientCapitalReason : ""; }
         public void setInsufficientCapitalReason(String insufficientCapitalReason) { this.insufficientCapitalReason = insufficientCapitalReason; }
+        public Boolean getLossUsdAlert() { return lossUsdAlert != null ? lossUsdAlert : false; }
+        public boolean isLossUsdAlert() { return Boolean.TRUE.equals(lossUsdAlert); }
+        public void setLossUsdAlert(Boolean lossUsdAlert) { this.lossUsdAlert = lossUsdAlert; }
+        public Double getLossUsdLimit() { return lossUsdLimit != null ? lossUsdLimit : 0.0; }
+        public void setLossUsdLimit(Double lossUsdLimit) { this.lossUsdLimit = lossUsdLimit; }
+        public Double getPorcentajePerdida() { return porcentajePerdida != null ? porcentajePerdida : 1.5; }
+        public void setPorcentajePerdida(Double porcentajePerdida) { this.porcentajePerdida = porcentajePerdida; }
+        public Integer getPriorityRank() { return priorityRank != null ? priorityRank : 999999; }
+        public void setPriorityRank(Integer priorityRank) { this.priorityRank = priorityRank; }
         public String getSec1RowStyleClass() {
             if (!Boolean.TRUE.equals(this.compatible)) return "atalaia-row-incompatible";
             if (Boolean.TRUE.equals(this.insufficientCapital)) return "atalaia-row-insufficient-capital";
@@ -3677,6 +3700,9 @@ public class DashboardBean implements Serializable {
 
         public String getPlaUsdStyle() {
             String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; ";
+            if (isLossUsdAlert()) {
+                return base + "background: #dc2626; color: #ffffff; border: 1.5px solid #991b1b; border-radius: 4px; padding: 1px 5px; display: inline-block; line-height: 1.1; font-weight: 900; box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.25);";
+            }
             if (!isHasWeeklyActivity()) return base + "color: #64748b;";
             double np = getNetProfit();
             if (np > 0.005) return base + "color: #059669;";
@@ -3685,20 +3711,18 @@ public class DashboardBean implements Serializable {
         }
 
         public boolean isPlaAlert() {
-            if (!isHasWeeklyActivity()) return false;
-            double np = getNetProfit();
-            double pct = getPnlPct();
-            if (np >= 0.0 || pct >= 0.0) return false;
             int closed = getClosedTrades();
+            if (closed <= 0) return false;
+            // Evaluar alerta rojo intenso SOLO sobre pérdidas realizadas (operaciones ya cerradas), nunca por flotante abierto
+            double closedPnl = getNetProfit() - getOpenPnl();
+            double mrg = getTotalWeekMargin();
+            double closedPct = (mrg > 0.0) ? ((closedPnl / mrg) * 100.0) : 0.0;
+            if (closedPnl >= 0.0 || closedPct >= 0.0) return false;
             int totalOps = closed + getOpenTrades();
             double wr = getWinRate();
-            // Alerta por sangrado real (no simple mala racha de 1-5 trades):
-            // 1) >= 10 ops cerradas (o >= 12 totales) con WR <= 25% y pérdida semanal,
-            // 2) >= 8 ops cerradas con pérdida severa <= -50% sobre el margen semanal, o
-            // 3) >= 5 ops cerradas con WR = 0% y pérdida <= -100% sobre el margen semanal.
             boolean lowWrHighSample = (closed >= 10 || totalOps >= 12) && wr <= 25.0;
-            boolean severeWeeklyLoss = (closed >= 8) && pct <= -50.0;
-            boolean zeroWrHeavyLoss = (closed >= 5) && wr <= 0.01 && pct <= -100.0;
+            boolean severeWeeklyLoss = (closed >= 8) && closedPct <= -50.0;
+            boolean zeroWrHeavyLoss = (closed >= 5) && wr <= 0.01 && closedPct <= -100.0;
             return lowWrHighSample || severeWeeklyLoss || zeroWrHeavyLoss;
         }
 
@@ -3725,6 +3749,11 @@ public class DashboardBean implements Serializable {
             String npSign = np >= 0.0 ? "+" : "-";
             String pnlFmt = npSign + "$" + String.format(java.util.Locale.US, "%,.2f", Math.abs(np));
             String mrgFmt = "$" + String.format(java.util.Locale.US, "%,.2f", getTotalWeekMargin());
+            if (isLossUsdAlert()) {
+                return String.format(java.util.Locale.US,
+                    "🛑 LÍMITE DE PÉRDIDA EXCEDIDO: PnL Semana %s <= -$%,.2f (%.2f%% del capital). Emisora desactivada automáticamente (Operar = OFF).",
+                    pnlFmt, getLossUsdLimit(), getPorcentajePerdida());
+            }
             if (isPlaAlert()) {
                 return String.format(java.util.Locale.US,
                     "⚠ ALERTA DE DESEMPEÑO: %d ops cerradas (WR %.0f%%) · PnL Semana: %s (%s sobre margen %s). Acción recomendada: desactivar (Operar = OFF) en esta estrategia o recalibrar en temporalidad mayor.",
@@ -4189,13 +4218,7 @@ public class DashboardBean implements Serializable {
     private UserRatioDto selectedUserRatio;
 
     public List<UserRatioDto> getUserRatiosList() {
-        if (userRatiosList != null && userRatiosList.size() > 1) {
-            userRatiosList.sort((a, b) -> {
-                String pairA = (a.getNumerador() != null ? a.getNumerador() : "") + " / " + (a.getDenominador() != null ? a.getDenominador() : "");
-                String pairB = (b.getNumerador() != null ? b.getNumerador() : "") + " / " + (b.getDenominador() != null ? b.getDenominador() : "");
-                return pairA.compareToIgnoreCase(pairB);
-            });
-        }
+        sortSec1ByPlaDescThenAlpha(userRatiosList);
         return userRatiosList;
     }
 
@@ -4702,22 +4725,6 @@ public class DashboardBean implements Serializable {
             initIchimokuState();
         } else if ("VWAP".equals(this.activeStrategy)) {
             initVwapState();
-        } else if ("PATRON4H".equals(this.activeStrategy)) {
-            initPatron4hState();
-        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
-            initSpeedBotState();
-        } else if ("PATRON4H".equals(this.activeStrategy)) {
-            initPatron4hState();
-        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
-            initSpeedBotState();
-        } else if ("PATRON4H".equals(this.activeStrategy)) {
-            initPatron4hState();
-        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
-            initSpeedBotState();
-        } else if ("PATRON4H".equals(this.activeStrategy)) {
-            initPatron4hState();
-        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
-            initSpeedBotState();
         } else if ("PATRON4H".equals(this.activeStrategy)) {
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
@@ -6117,6 +6124,10 @@ public class DashboardBean implements Serializable {
             initIchimokuState();
         } else if ("VWAP".equals(this.activeStrategy)) {
             initVwapState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -6170,6 +6181,10 @@ public class DashboardBean implements Serializable {
             initIchimokuState();
         } else if ("VWAP".equals(this.activeStrategy)) {
             initVwapState();
+        } else if ("PATRON4H".equals(this.activeStrategy)) {
+            initPatron4hState();
+        } else if ("SPEEDBOT".equals(this.activeStrategy)) {
+            initSpeedBotState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -6315,6 +6330,10 @@ public class DashboardBean implements Serializable {
                         if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
                         dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(item.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(item.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(item.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(item.path("priorityRank").asInt(999999));
                         if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
@@ -8586,19 +8605,10 @@ public class DashboardBean implements Serializable {
                 initIchimokuState();
             }
         } else if ("VWAP".equals(this.activeStrategy)) {
-            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserVwapList, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadVwapActiveCycles, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             initVwapState();
         } else if ("PATRON4H".equals(this.activeStrategy)) {
-            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserPatron4hList, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadPatron4hActiveCycles, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
-            java.util.concurrent.CompletableFuture<Void> f1 = java.util.concurrent.CompletableFuture.runAsync(this::loadUserSpeedBotList, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture<Void> f2 = java.util.concurrent.CompletableFuture.runAsync(this::loadSpeedBotActiveCycles, UI_IO_EXECUTOR);
-            java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
             initSpeedBotState();
         }
     }
@@ -8627,13 +8637,7 @@ public class DashboardBean implements Serializable {
     }
 
     public List<UserRatioDto> getUserCartList() {
-        if (userCartList != null && userCartList.size() > 1) {
-            userCartList.sort((a, b) -> {
-                String pairA = a.getNumerador() != null ? a.getNumerador() : "";
-                String pairB = b.getNumerador() != null ? b.getNumerador() : "";
-                return pairA.compareToIgnoreCase(pairB);
-            });
-        }
+        sortSec1ByPlaDescThenAlpha(userCartList);
         return userCartList;
     }
     public void setUserCartList(List<UserRatioDto> userCartList) { this.userCartList = userCartList; }
@@ -8996,6 +9000,10 @@ public class DashboardBean implements Serializable {
                         if (item.has("compatible") && !item.get("compatible").isNull()) dto.setCompatible(item.get("compatible").asBoolean(true));
                         dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(item.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(item.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(item.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(item.path("priorityRank").asInt(999999));
                         if (item.has("incompatibleReason") && !item.get("incompatibleReason").isNull()) dto.setIncompatibleReason(item.get("incompatibleReason").asText(""));
                         if (item.has("netProfit") && !item.get("netProfit").isNull()) dto.setNetProfit(item.get("netProfit").asDouble());
                         if (item.has("openPnl") && !item.get("openPnl").isNull()) dto.setOpenPnl(item.get("openPnl").asDouble());
@@ -9747,13 +9755,7 @@ public class DashboardBean implements Serializable {
     }
 
     public List<UserRatioDto> getUserSniperList() {
-        if (userSniperList != null && userSniperList.size() > 1) {
-            userSniperList.sort((a, b) -> {
-                String pairA = a.getNumerador() != null ? a.getNumerador() : "";
-                String pairB = b.getNumerador() != null ? b.getNumerador() : "";
-                return pairA.compareToIgnoreCase(pairB);
-            });
-        }
+        sortSec1ByPlaDescThenAlpha(userSniperList);
         return userSniperList;
     }
     public void setUserSniperList(List<UserRatioDto> userSniperList) { this.userSniperList = userSniperList; }
@@ -10102,6 +10104,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(item.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(item.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(item.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(item.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(item.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
@@ -12074,6 +12080,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(item.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(item.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(item.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(item.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(item.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(item.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(item.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(item.path("incompatibleReason").asText(""));
                         dto.setNetProfit(item.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(item.path("openPnl").asDouble(0.0));
@@ -13097,6 +13107,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(n.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(n.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(n.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(n.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(n.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -13806,6 +13820,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(n.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(n.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(n.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(n.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(n.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -14507,6 +14525,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(n.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(n.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(n.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(n.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(n.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         dto.setNetProfit(n.path("netProfit").asDouble(0.0));
                         dto.setOpenPnl(n.path("openPnl").asDouble(0.0));
@@ -15668,6 +15690,10 @@ public class DashboardBean implements Serializable {
     }
 
     public void initVwapState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activeVwapAccordionIndex = "0";
         loadUserVwapList();
         if (this.userVwapList != null && !this.userVwapList.isEmpty()) {
             UserRatioDto target = this.userVwapList.get(0);
@@ -15743,6 +15769,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(n.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(n.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(n.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(n.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(n.path("priorityRank").asInt(999999));
                         dto.setIncompatibleReason(n.path("incompatibleReason").asText(""));
                         list.add(dto);
                     }
@@ -16052,9 +16082,13 @@ public class DashboardBean implements Serializable {
     private void sortSec1ByPlaDescThenAlpha(List<UserRatioDto> list) {
         if (list == null || list.size() <= 1) return;
         list.sort((a, b) -> {
+            int prA = a != null ? a.getPriorityRank() : 999999;
+            int prB = b != null ? b.getPriorityRank() : 999999;
+            int cmp = Integer.compare(prA, prB);
+            if (cmp != 0) return cmp;
             double plaA = (a != null && a.isHasWeeklyActivity()) ? a.getPnlPct() : 0.0;
             double plaB = (b != null && b.isHasWeeklyActivity()) ? b.getPnlPct() : 0.0;
-            int cmp = Double.compare(plaB, plaA);
+            cmp = Double.compare(plaB, plaA);
             if (cmp != 0) return cmp;
             String nA = (a != null && a.getNumerador() != null) ? a.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
             String nB = (b != null && b.getNumerador() != null) ? b.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
@@ -16094,6 +16128,10 @@ public class DashboardBean implements Serializable {
                         dto.setCompatible(n.path("compatible").asBoolean(true));
                         dto.setInsufficientCapital(n.path("insufficientCapital").asBoolean(false));
                         dto.setInsufficientCapitalReason(n.path("insufficientCapitalReason").asText(""));
+                        dto.setLossUsdAlert(n.path("lossUsdAlert").asBoolean(false));
+                        dto.setLossUsdLimit(n.path("lossUsdLimit").asDouble(0.0));
+                        dto.setPorcentajePerdida(n.path("porcentajePerdida").asDouble(1.5));
+                        dto.setPriorityRank(n.path("priorityRank").asInt(999999));
                         dto.setFvgMinPct(n.path("fvgMinPct").asDouble(0.0001));
                         dto.setDisplacementPct(n.path("displacementPct").asDouble(0.0005));
                         dto.setAtrMult(n.path("atrMult").asDouble(1.5));
@@ -16179,6 +16217,10 @@ public class DashboardBean implements Serializable {
     public void onPatron4hAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadPatron4hActiveCycles(); }
 
     public void initPatron4hState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activePatron4hAccordionIndex = "0";
         loadUserPatron4hList();
         if (this.userPatron4hList != null && !this.userPatron4hList.isEmpty()) {
             UserRatioDto target = this.userPatron4hList.get(0);
@@ -16450,6 +16492,10 @@ public class DashboardBean implements Serializable {
     public void onSpeedBotAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSpeedBotActiveCycles(); }
 
     public void initSpeedBotState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activeSpeedBotAccordionIndex = "0";
         loadUserSpeedBotList();
         if (this.userSpeedBotList != null && !this.userSpeedBotList.isEmpty()) {
             UserRatioDto target = this.userSpeedBotList.get(0);

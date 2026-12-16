@@ -255,6 +255,8 @@ def evaluate_speedbot_account(idCuenta: int) -> None:
                     AND t.status = 'OPEN'
               ))
         """), {"idc": idCuenta}).mappings().fetchall()
+        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        rows = sort_configs_by_entry_priority(db, idCuenta, STRATEGY_NAME, rows)
 
         for rec in rows:
             sym = str(rec["symbol"])
