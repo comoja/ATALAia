@@ -773,9 +773,16 @@ def evaluateCartSignals(
                 if activeDir is None and is_market_open_at(symbol, dtStr):
                     isSlopePositive = (priceSlope > 0) and (candleSlope >= 0)
                     isSlopeNegative = (priceSlope < 0) and (candleSlope <= 0)
+                    # Filtro anti-desaceleración (R1_WICK50): bloquea ruptura falsa cuando la vela ya tiene mecha contraria > 50%
+                    hasUpperRejection = False
+                    hasLowerRejection = False
+                    if highVal is not None and lowVal is not None and openVal is not None and highVal > lowVal:
+                        _rngCar = highVal - lowVal
+                        hasUpperRejection = ((highVal - max(openVal, px)) / _rngCar) > 0.50
+                        hasLowerRejection = ((min(openVal, px) - lowVal) / _rngCar) > 0.50
 
                     # COMPRA: Cruce saliendo del CAR o ya fuera del canal (px > cMax) con pendiente positiva y confirmación de volumen (RVOL >= minRvol)
-                    if px > cMax and isSlopePositive and hasValidVolume:
+                    if px > cMax and isSlopePositive and hasValidVolume and not hasUpperRejection:
                         isFreshCross = bool(prevPx <= prevCMax)
                         isExpanding = bool(prevPx > prevCMax and px > prevPx and (px - cMax) >= (prevPx - prevCMax))
                         if isFreshCross or isExpanding:
@@ -795,7 +802,7 @@ def evaluateCartSignals(
                                 activeSl = None
 
                     # VENTA: Cruce saliendo del CAR o ya fuera del canal (px < cMin) con pendiente negativa y confirmación de volumen (RVOL >= minRvol)
-                    elif px < cMin and isSlopeNegative and hasValidVolume:
+                    elif px < cMin and isSlopeNegative and hasValidVolume and not hasLowerRejection:
                         isFreshCross = bool(prevPx >= prevCMin)
                         isExpanding = bool(prevPx < prevCMin and px < prevPx and (cMin - px) >= (prevCMin - prevPx))
                         if isFreshCross or isExpanding:

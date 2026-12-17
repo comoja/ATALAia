@@ -164,23 +164,31 @@ def calculatePatron4hAnalysis(
             continue
 
         # 2. Detectar Desplazamiento + FVG (vela i-2, vela impulso i-1, vela actual i)
+        #    + Filtro suave anti-desaceleración (M1): evita entrar cuando la vela i ya muestra
+        #    fuerte rechazo en contra (mecha contraria >55% del rango o cierre fuerte en contra).
         if atr[i] <= 0 or cl <= 0:
             continue
+        op = opens[i]
+        rng_cur = max(1e-9, hi - lo)
+        upper_wick_cur = (hi - max(op, cl)) / rng_cur
+        lower_wick_cur = (min(op, cl) - lo) / rng_cur
         disp_body = abs(closes[i - 1] - opens[i - 1]) / cl
         bull_gap = (lows[i] - highs[i - 2]) / cl
         bear_gap = (lows[i - 2] - highs[i]) / cl
 
         direction = None
         if bull_gap >= float(fvgMinPct) and disp_body >= float(displacementPct) and closes[i - 1] > opens[i - 1] and cl >= ema21[i]:
-            direction = "LARGO"
-            sl_lvl = cl - atr[i] * float(atrMult)
-            tp_lvl = cl + abs(cl - sl_lvl) * float(minRr)
-            fvg_zones.append({"datetime": ts_str, "type": "BULL", "top": round(lows[i], 5), "bottom": round(highs[i - 2], 5)})
+            if not (upper_wick_cur > 0.55 or (cl < op and abs(cl - op) > 0.5 * rng_cur)):
+                direction = "LARGO"
+                sl_lvl = cl - atr[i] * float(atrMult)
+                tp_lvl = cl + abs(cl - sl_lvl) * float(minRr)
+                fvg_zones.append({"datetime": ts_str, "type": "BULL", "top": round(lows[i], 5), "bottom": round(highs[i - 2], 5)})
         elif bear_gap >= float(fvgMinPct) and disp_body >= float(displacementPct) and closes[i - 1] < opens[i - 1] and cl <= ema21[i]:
-            direction = "CORTO"
-            sl_lvl = cl + atr[i] * float(atrMult)
-            tp_lvl = cl - abs(cl - sl_lvl) * float(minRr)
-            fvg_zones.append({"datetime": ts_str, "type": "BEAR", "top": round(lows[i - 2], 5), "bottom": round(highs[i], 5)})
+            if not (lower_wick_cur > 0.55 or (cl > op and abs(cl - op) > 0.5 * rng_cur)):
+                direction = "CORTO"
+                sl_lvl = cl + atr[i] * float(atrMult)
+                tp_lvl = cl - abs(cl - sl_lvl) * float(minRr)
+                fvg_zones.append({"datetime": ts_str, "type": "BEAR", "top": round(lows[i - 2], 5), "bottom": round(highs[i], 5)})
 
         if direction is not None:
             signals.append({
