@@ -663,20 +663,20 @@
                             <p:column headerText="Fecha Entrada" style="width: 13%; text-align: center;">
                                 <span style="font-weight: 700; color: #0f172a; font-size: 0.82rem;">#{bt.entryDate}</span>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="width: 10%; text-align: right;">
+                            <p:column headerText="Px Entrada" style="width: 10%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Px Cierre" style="width: 10%; text-align: right;">
+                            <p:column headerText="Px Cierre" style="width: 10%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:outputText value="#{bt.exitPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
                             </p:column>
-                            <p:column headerText="Volumen" style="width: 10%; text-align: right;">
+                            <p:column headerText="Volumen" style="width: 10%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="font-weight: 800; color: #0f172a;">#{bt.formattedUnitsA}</span>
                                 <div style="font-size: 0.72rem; color: #64748b;">Mrg: $#{bt.formattedAllocatedCapital}</div>
                             </p:column>
                             <p:column headerText="Cap. Disminuido ($)" style="width: 11%; text-align: right;">
                                 <span style="font-weight: 800; color: #b45309;">$#{bt.formattedAvailableCapital}</span>
                             </p:column>
-                            <p:column headerText="Retorno %" style="width: 8%; text-align: right;">
+                            <p:column headerText="Retorno %" style="width: 8%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="font-weight: 800; color: #{bt.returnPct >= 0 ? '#16a34a' : '#dc2626'};">#{bt.returnPct >= 0 ? '+' : ''}#{bt.formattedReturnPct}%</span>
                             </p:column>
                             <p:column headerText="PnL ($)" style="width: 10%; text-align: right;">

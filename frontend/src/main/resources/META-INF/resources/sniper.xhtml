@@ -1111,9 +1111,8 @@
                                         <h:outputText value="#{st.entryDate}"
                                             style="font-weight: 700; font-size: 0.95rem; color: #0f172a;" />
                                     </p:column>
-                                    <p:column headerText="Px Entrada" style="width: 9%; text-align: right;">
-                                        <h:outputText value="#{st.entryPriceA}"
-                                            style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">
+                                    <p:column headerText="Px Entrada" style="width: 9%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
+                                        <h:outputText value="#{st.entryPriceA}" style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">
                                             <f:convertNumber pattern="#,##0.000000" />
                                         </h:outputText>
                                     </p:column>
@@ -1123,9 +1122,8 @@
                                         <div style="font-size: 0.72rem; color: #64748b; font-weight: 600;">Duración:
                                             #{st.durationBars} #{st.durationBars == 1 ? 'vela' : 'velas'}</div>
                                     </p:column>
-                                    <p:column headerText="Px Cierre" style="width: 9%; text-align: right;">
-                                        <h:outputText value="#{st.exitPriceA}"
-                                            style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">
+                                    <p:column headerText="Px Cierre" style="width: 9%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
+                                        <h:outputText value="#{st.exitPriceA}" style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">
                                             <f:convertNumber pattern="#,##0.000000" />
                                         </h:outputText>
                                     </p:column>
@@ -1135,7 +1133,7 @@
                                             #{st.exitReason}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Retorno %" style="width: 9%; text-align: right;">
+                                    <p:column headerText="Retorno %" style="width: 9%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                         <span
                                             style="font-weight: 800; font-size: 1.05rem; color: #{st.isWin ? '#166534' : '#ef4444'};">
                                             #{st.returnPct > 0 ? '+' : ''}#{st.formattedReturnPct}%

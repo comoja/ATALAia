@@ -12334,9 +12334,7 @@ def _enrich_backtest_metrics(
             m["minCapitalRequired"] = round(last_min_cap_req, 2)
         return m
 
-    net_profit = round(sum_pnl, 2) if skipped_for_capital > 0 else (
-        float(m.get("netProfit")) if m.get("netProfit") is not None else round(sum_pnl, 2)
-    )
+    net_profit = round(sum_pnl, 2)
     final_cap = round(base_cap + net_profit, 2)
     ret_pct = round((net_profit / base_cap) * 100.0, 2) if base_cap > 0 else 0.0
     total_tr = len(kept_trades)
@@ -12350,7 +12348,7 @@ def _enrich_backtest_metrics(
     m["totalReturnPct"] = ret_pct
     m["capitalDisminuido"] = round(max_dd_usd, 2)
     m["minCapital"] = round(min_eq, 2)
-    m["maxDrawdownPct"] = round(max(float(m.get("maxDrawdownPct") or 0.0), max_dd_pct), 2) if skipped_for_capital == 0 else round(max_dd_pct, 2)
+    m["maxDrawdownPct"] = round(max_dd_pct, 2)
     m["totalTrades"] = total_tr
     m["winningTrades"] = win_cnt
     m["losingTrades"] = loss_cnt
@@ -15584,6 +15582,15 @@ def _build_strategy_analysis_payload(db: Session, idCuenta: Optional[int], symbo
                 "status": str(rt["status"] or ""),
             })
 
+    acc_cap_real = float((calc_res.get("backtestMetrics") or {}).get("initialCapital") or 1000.0)
+    if idCuenta:
+        try:
+            _rcap = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta = :idc"), {"idc": idCuenta}).fetchone()
+            if _rcap and _rcap[0] and float(_rcap[0]) > 0:
+                acc_cap_real = float(_rcap[0])
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "symbol": symbol,
@@ -15594,7 +15601,7 @@ def _build_strategy_analysis_payload(db: Session, idCuenta: Optional[int], symbo
         "backtestMetrics": _enrich_backtest_metrics(
             calc_res.get("backtestMetrics", {}),
             calc_res.get("backtestTrades", []),
-            float((calc_res.get("backtestMetrics") or {}).get("initialCapital") or 1000.0),
+            acc_cap_real,
             db=db,
             idCuenta=idCuenta,
             symbol=symbol,
