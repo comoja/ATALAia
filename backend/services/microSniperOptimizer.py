@@ -59,7 +59,7 @@ logging.basicConfig(
 logger = logging.getLogger("microSniperOptimizer")
 
 # Rangos y combinaciones candidatas para búsqueda en cuadrícula (Grid Search)
-CANDIDATE_TIMEFRAMES = ["5min", "15min", "30min", "1h"]
+CANDIDATE_TIMEFRAMES = ["15min", "30min", "1h"]
 CANDIDATE_CONFIDENCES = [55.0, 60.0, 65.0, 70.0]
 CANDIDATE_RRS = [1.2, 1.5, 2.0, 2.5]
 CANDIDATE_BREAK_EVEN = [True, False]

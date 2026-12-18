@@ -474,6 +474,19 @@ def execute_single_asset_entry(
     disparos duplicados mientras el Webhook espera la cola anti-SPAM del bróker.
     """
     try:
+        from backend.services.riskGuardService import isTimeframeBlocked, isDailyLossLimitBlocked
+        _tf_blocked, _tf_reason = isTimeframeBlocked(timeframe)
+        if _tf_blocked:
+            logger.warning(f"⛔ [{strategy}] Cuenta #{idCuenta} {symbol}: {_tf_reason}")
+            return {"success": False, "error": _tf_reason, "timeframe_blocked": True}
+        _dl_blocked, _dl_reason = isDailyLossLimitBlocked(idCuenta, dbSession=dbSession)
+        if _dl_blocked:
+            logger.warning(f"🛑 [{strategy}] Cuenta #{idCuenta} {symbol}: {_dl_reason}")
+            return {"success": False, "error": _dl_reason, "daily_loss_blocked": True}
+    except Exception as _e_rg:
+        logger.debug(f"riskGuardService check omitido: {_e_rg}")
+
+    try:
         from backend.services.newsGuardService import isHighImpactNewsBlocked
         _news_blocked, _news_reason = isHighImpactNewsBlocked(symbol, dbSession=dbSession)
         if _news_blocked:
@@ -562,7 +575,7 @@ def _execute_single_asset_entry_impl(
 
     # 1. Validar salud de margen actual
     accRow = dbSession.execute(
-        text("SELECT Nombre, Capital, COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+        text("SELECT Nombre, Capital, COALESCE(indicadorMargen, 200.0) AS indMargen, COALESCE(riesgoPorOperacion, 2.0) AS riskPct FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
         {"idc": idCuenta}
     ).mappings().fetchone()
     if not accRow:
@@ -570,7 +583,8 @@ def _execute_single_asset_entry_impl(
 
     accountName = accRow["Nombre"]
     accountCapital = float(accRow["Capital"] or 0.0)
-    minMarginRequired = float(accRow["COALESCE(indicadorMargen, 200.0)"])
+    minMarginRequired = float(accRow["indMargen"])
+    accountRiskPct = float(accRow["riskPct"] or 2.0)
 
     canOperate, marginInd, totalMargin, equity, minMarginReq = check_account_margin_health(
         dbSession, idCuenta, accountCapital
@@ -594,6 +608,26 @@ def _execute_single_asset_entry_impl(
         msg = f"⛔ [{strategy}] Apertura SUSPENDIDA para {symbol}: {bucketInfo['reason']}"
         logger.warning(msg)
         return {"success": False, "error": msg}
+
+    # 1.5 Guardia de Riesgo Máximo en Dólares al Stop Loss
+    try:
+        from backend.services.riskGuardService import isTradeRiskUsdBlocked
+        _rk_blocked, _rk_reason = isTradeRiskUsdBlocked(
+            symbol=symbol,
+            direction=direction,
+            entryPrice=price,
+            slPrice=sl,
+            size=size,
+            equity=equity,
+            accountCapital=accountCapital,
+            riskPct=accountRiskPct,
+            dbSession=dbSession,
+        )
+        if _rk_blocked:
+            logger.warning(f"⛔ [{strategy}] Cuenta #{idCuenta} {symbol}: {_rk_reason}")
+            return {"success": False, "error": _rk_reason, "risk_blocked": True}
+    except Exception as _e_rk:
+        logger.debug(f"isTradeRiskUsdBlocked check omitido: {_e_rk}")
 
     # 2. Validar bróker conectado
     brokerInfo = get_account_broker(dbSession, idCuenta)

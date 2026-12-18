@@ -15335,12 +15335,37 @@ public class DashboardBean implements Serializable {
         return String.format(java.util.Locale.US, "%.1f%%", m.getWinRate());
     }
 
+    private double getSec2ConfiguredRr(String strategy) {
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        if ("BREAKOUT".equals(s)) return breakoutMinRr != null && breakoutMinRr > 0 ? breakoutMinRr : 1.5;
+        if ("SILVERBULLET".equals(s)) return silverBulletMinRr != null && silverBulletMinRr > 0 ? silverBulletMinRr : 2.0;
+        if ("QTREND".equals(s)) return qtrendMinRr != null && qtrendMinRr > 0 ? qtrendMinRr : 1.5;
+        if ("ICHIMOKU".equals(s)) return ichimokuMinRr != null && ichimokuMinRr > 0 ? ichimokuMinRr : 1.5;
+        if ("VWAP".equals(s)) return vwapMinRr > 0 ? vwapMinRr : 2.0;
+        if ("PATRON4H".equals(s)) return patron4hMinRr > 0 ? patron4hMinRr : 1.5;
+        if ("SPEEDBOT".equals(s)) return speedBotMinRr > 0 ? speedBotMinRr : 2.0;
+        return 0.0; // RIDER, RATIO, SNIPER (sin R:R fijo)
+    }
+
     public String getSec2WinRateColor(String strategy) {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
             return "#475569";
         }
-        return m.getWinRate() >= 50.0 ? "#059669" : "#dc2626";
+        double wr = m.getWinRate();
+        double rr = getSec2ConfiguredRr(strategy);
+        if (rr > 0.2) {
+            double wrEq = 100.0 / (1.0 + rr);
+            if (wr >= wrEq + 5.0) return "#059669"; // Verde: zona sana sobre equilibrio
+            if (wr >= wrEq) return "#d97706";       // Ámbar: zona justa (en equilibrio)
+            return "#dc2626";                       // Rojo: por debajo del equilibrio para su R:R
+        }
+        // Estrategias sin R:R fijo (RIDER, RATIOS, SNIPER): evaluar PF + Rend + WR
+        double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
+        double ret = computeSec2ReturnPct(m);
+        if (wr >= 50.0 || (pf >= 1.40 && ret > 0.0)) return "#059669";
+        if (ret > 0.0 && pf >= 1.15) return "#d97706";
+        return "#dc2626";
     }
 
     private double computeSec2ReturnPct(SignalBacktestMetricsDto m) {
@@ -16264,14 +16289,17 @@ public class DashboardBean implements Serializable {
     private void sortSec1ByPlaDescThenAlpha(List<UserRatioDto> list) {
         if (list == null || list.size() <= 1) return;
         list.sort((a, b) -> {
-            int prA = a != null ? a.getPriorityRank() : 999999;
-            int prB = b != null ? b.getPriorityRank() : 999999;
-            int cmp = Integer.compare(prA, prB);
+            // 1. Ordenar por $ (netProfit semanal) descendente
+            double usdA = (a != null && a.isHasWeeklyActivity()) ? a.getNetProfit() : 0.0;
+            double usdB = (b != null && b.isHasWeeklyActivity()) ? b.getNetProfit() : 0.0;
+            int cmp = Double.compare(usdB, usdA);
             if (cmp != 0) return cmp;
+            // 2. Ordenar por %PLA descendente
             double plaA = (a != null && a.isHasWeeklyActivity()) ? a.getPnlPct() : 0.0;
             double plaB = (b != null && b.isHasWeeklyActivity()) ? b.getPnlPct() : 0.0;
             cmp = Double.compare(plaB, plaA);
             if (cmp != 0) return cmp;
+            // 3. Ordenar por emisora (alfabético ascendente)
             String nA = (a != null && a.getNumerador() != null) ? a.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
             String nB = (b != null && b.getNumerador() != null) ? b.getNumerador().trim().toLowerCase(java.util.Locale.ROOT) : "";
             cmp = nA.compareTo(nB);
@@ -17101,5 +17129,57 @@ public class DashboardBean implements Serializable {
     public List<RealTradeItemDto> getSpeedBotRealTradesList() { return speedBotRealTradesList; }
     public void loadSpeedBotRealTradesMovimientos() { this.speedBotRealTradesList = loadGenericRealTradesList("SPEEDBOT", this.selectedSpeedBotPair, this.speedBotRealTradesStartDate, this.speedBotRealTradesEndDate); }
     public void onSpeedBotTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSpeedBotRealTradesMovimientos(); }
+
+    // =========================================================================
+    // MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS)
+    // =========================================================================
+    private String perfMatrixStartDate;
+    private String perfMatrixEndDate;
+    private String perfMatrixJson = "{}";
+
+    public String getPerfMatrixStartDate() {
+        if (perfMatrixStartDate == null || perfMatrixStartDate.trim().isEmpty()) {
+            java.time.LocalDate sun = java.time.LocalDate.now()
+                .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY));
+            perfMatrixStartDate = sun.toString();
+        }
+        return perfMatrixStartDate;
+    }
+    public void setPerfMatrixStartDate(String d) { this.perfMatrixStartDate = d; }
+
+    public String getPerfMatrixEndDate() {
+        if (perfMatrixEndDate == null || perfMatrixEndDate.trim().isEmpty()) {
+            perfMatrixEndDate = java.time.LocalDate.now().toString();
+        }
+        return perfMatrixEndDate;
+    }
+    public void setPerfMatrixEndDate(String d) { this.perfMatrixEndDate = d; }
+
+    public String getPerfMatrixJson() { return perfMatrixJson != null ? perfMatrixJson : "{}"; }
+
+    public void openPerformanceMatrix() {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate sun = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY));
+        this.perfMatrixStartDate = sun.toString();
+        this.perfMatrixEndDate = today.toString();
+        loadPerformanceMatrix();
+    }
+
+    public void loadPerformanceMatrix() {
+        try {
+            String dStart = getPerfMatrixStartDate();
+            String dEnd = getPerfMatrixEndDate();
+            StringBuilder url = new StringBuilder(backendUrl + "/api/v1/analytics/performance-matrix?");
+            if (this.selectedAccountId != null && this.selectedAccountId > 0) {
+                url.append("idCuenta=").append(this.selectedAccountId).append("&");
+            }
+            url.append("startDate=").append(java.net.URLEncoder.encode(dStart, "UTF-8"));
+            url.append("&endDate=").append(java.net.URLEncoder.encode(dEnd, "UTF-8"));
+            String resp = SHARED_REST_TEMPLATE.getForObject(url.toString(), String.class);
+            this.perfMatrixJson = (resp != null && !resp.isEmpty()) ? resp : "{}";
+        } catch (Exception e) {
+            this.perfMatrixJson = "{\"status\":\"error\",\"message\":\"Error cargando matriz\"}";
+        }
+    }
 
 }

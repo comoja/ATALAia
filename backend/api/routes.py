@@ -440,15 +440,28 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
             except Exception:
                 pass
 
-    # Ordenar la Sección 1 con la MISMA prioridad de entrada en vivo que usan los microservicios
+    # Calcular priorityRank interno (para microservicios) y ordenar la Sección 1 por $, %PLA y emisora
     try:
         from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
         first_idc = next((int(it["idCuenta"]) for it in items if it.get("idCuenta")), 0)
         if first_idc > 0 and len(items) > 1:
-            sorted_items = sort_configs_by_entry_priority(db, first_idc, s, items)
-            items[:] = sorted_items
-        for idx, it in enumerate(items, start=1):
-            it["priorityRank"] = idx
+            prio_items = sort_configs_by_entry_priority(db, first_idc, s, list(items))
+            for idx, it in enumerate(prio_items, start=1):
+                it["priorityRank"] = idx
+        else:
+            for idx, it in enumerate(items, start=1):
+                it["priorityRank"] = idx
+    except Exception:
+        pass
+    try:
+        items.sort(
+            key=lambda it: (
+                -(float(it.get("netProfit") or 0.0) if it.get("hasWeeklyActivity") else 0.0),
+                -(float(it.get("pnlPct") or 0.0) if it.get("hasWeeklyActivity") else 0.0),
+                str(it.get("symbol") or it.get("numerador") or "").strip().lower(),
+                str(it.get("denominador") or "").strip().lower(),
+            )
+        )
     except Exception:
         pass
 
@@ -15826,3 +15839,159 @@ async def getSpeedBotAnalysis(
         minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
     )
     return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SPEEDBOT", df, calc_res, ["ema9", "atr14"])
+
+
+
+# ==============================================================================
+# MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS) POR PERIODO
+# ==============================================================================
+PERF_MATRIX_STRATEGIES = [
+    "RATIO",
+    "RIDER",
+    "SILVERBULLET",
+    "QTREND",
+    "ICHIMOKU",
+    "VWAP",
+    "PATRON4H",
+    "SNIPER",
+    "SPEEDBOT",
+    "BREAKOUT",
+]
+
+
+@router.get("/analytics/performance-matrix")
+def get_performance_matrix(
+    idCuenta: Optional[int] = None,
+    startDate: Optional[str] = None,
+    endDate: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Devuelve la matriz Activos (filas) x Estrategias (columnas, en el mismo orden
+    que los botones del dashboard) con el PnL realizado ($) en el periodo indicado.
+    Por defecto: desde el inicio de la semana en curso (domingo 00:00) hasta hoy.
+    """
+    now = datetime.now()
+    days_since_sunday = (now.weekday() + 1) % 7
+    default_start = (now - timedelta(days=days_since_sunday)).strftime("%Y-%m-%d")
+    default_end = now.strftime("%Y-%m-%d")
+
+    s_date = (startDate or "").strip() or default_start
+    e_date = (endDate or "").strip() or default_end
+    try:
+        dt_start = datetime.strptime(s_date, "%Y-%m-%d")
+    except Exception:
+        s_date = default_start
+        dt_start = datetime.strptime(s_date, "%Y-%m-%d")
+    try:
+        dt_end = datetime.strptime(e_date, "%Y-%m-%d")
+    except Exception:
+        e_date = default_end
+        dt_end = datetime.strptime(e_date, "%Y-%m-%d")
+    if dt_end < dt_start:
+        dt_start, dt_end = dt_end, dt_start
+        s_date, e_date = dt_start.strftime("%Y-%m-%d"), dt_end.strftime("%Y-%m-%d")
+
+    dt_end_inclusive = dt_end.replace(hour=23, minute=59, second=59)
+
+    account_name = "Todas las Cuentas"
+    where_acc = ""
+    params = {"dt_start": dt_start, "dt_end": dt_end_inclusive}
+    if idCuenta and int(idCuenta) > 0:
+        where_acc = "AND t.idCuenta = :idc"
+        params["idc"] = int(idCuenta)
+        arow = db.execute(text("SELECT Nombre FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": int(idCuenta)}).fetchone()
+        if arow and arow[0]:
+            account_name = str(arow[0])
+
+    sql = text(f"""
+        SELECT
+            UPPER(TRIM(COALESCE(t.symbol, ''))) AS sym,
+            UPPER(TRIM(COALESCE(t.strategy, ''))) AS strat,
+            COUNT(*) AS ops,
+            SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+            ROUND(SUM(COALESCE(t.pnl, 0)), 2) AS total_pnl
+        FROM trades t
+        WHERE t.status = 'CLOSED'
+          AND t.closeTime >= :dt_start
+          AND t.closeTime <= :dt_end
+          AND COALESCE(t.symbol, '') != ''
+          AND UPPER(TRIM(COALESCE(t.strategy, ''))) NOT IN ('DEPÓSITO', 'DEPOSITO', 'RETIRO', 'CONCILIACION', 'COBERTURA', 'COBERTURA INICIAL')
+          {where_acc}
+        GROUP BY UPPER(TRIM(COALESCE(t.symbol, ''))), UPPER(TRIM(COALESCE(t.strategy, '')))
+    """)
+    db_rows = db.execute(sql, params).fetchall()
+
+    strat_alias = {
+        "RATIOS": "RATIO",
+        "RATIO": "RATIO",
+        "CART": "RIDER",
+        "RIDER": "RIDER",
+        "SILVERBULLET": "SILVERBULLET",
+        "SILVER BULLET": "SILVERBULLET",
+        "QTREND": "QTREND",
+        "ICHIMOKU": "ICHIMOKU",
+        "VWAP": "VWAP",
+        "PATRON4H": "PATRON4H",
+        "SNIPER": "SNIPER",
+        "SPEEDBOT": "SPEEDBOT",
+        "BREAKOUT": "BREAKOUT",
+    }
+
+    matrix: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    strat_totals: Dict[str, Dict[str, Any]] = {
+        st: {"pnl": 0.0, "ops": 0, "wins": 0} for st in PERF_MATRIX_STRATEGIES
+    }
+
+    for r in db_rows:
+        sym = str(r[0] or "").strip()
+        raw_st = str(r[1] or "").strip().upper()
+        st = strat_alias.get(raw_st)
+        if not sym or st not in strat_totals:
+            continue
+        ops = int(r[2] or 0)
+        wins = int(r[3] or 0)
+        pnl = float(r[4] or 0.0)
+        sym_cells = matrix.setdefault(sym, {})
+        cell = sym_cells.setdefault(st, {"pnl": 0.0, "ops": 0, "wins": 0})
+        cell["pnl"] = round(cell["pnl"] + pnl, 2)
+        cell["ops"] += ops
+        cell["wins"] += wins
+        strat_totals[st]["pnl"] = round(strat_totals[st]["pnl"] + pnl, 2)
+        strat_totals[st]["ops"] += ops
+        strat_totals[st]["wins"] += wins
+
+    rows_out = []
+    grand_pnl = 0.0
+    grand_ops = 0
+    grand_wins = 0
+    for sym, cells in matrix.items():
+        row_pnl = round(sum(c["pnl"] for c in cells.values()), 2)
+        row_ops = sum(c["ops"] for c in cells.values())
+        row_wins = sum(c["wins"] for c in cells.values())
+        grand_pnl = round(grand_pnl + row_pnl, 2)
+        grand_ops += row_ops
+        grand_wins += row_wins
+        rows_out.append({
+            "symbol": sym,
+            "cells": cells,
+            "totalPnl": row_pnl,
+            "totalOps": row_ops,
+            "totalWins": row_wins,
+        })
+
+    rows_out.sort(key=lambda x: (-x["totalPnl"], x["symbol"]))
+
+    return {
+        "status": "success",
+        "idCuenta": idCuenta,
+        "accountName": account_name,
+        "startDate": s_date,
+        "endDate": e_date,
+        "strategies": PERF_MATRIX_STRATEGIES,
+        "rows": rows_out,
+        "strategyTotals": strat_totals,
+        "grandTotalPnl": grand_pnl,
+        "grandTotalOps": grand_ops,
+        "grandTotalWins": grand_wins,
+    }

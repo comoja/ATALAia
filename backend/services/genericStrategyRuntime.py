@@ -101,6 +101,36 @@ def is_loss_usd_red_alert(
     return (float(net_profit or 0.0) <= -threshold and threshold > 0.0), threshold
 
 
+def is_wr_equilibrium_red_alert(
+    closed_trades: int,
+    win_rate: float,
+    net_profit: float,
+    gross_win: float,
+    gross_loss: float,
+    min_rr: float = 1.5,
+    is_trend_no_rr: bool = False,
+) -> Tuple[bool, str]:
+    """
+    Regla 5 de desactivación automática (solo trades cerrados, muestra mínima >= 5 ops):
+    Desactiva si la emisora está perdiendo dinero real (net_profit < 0) y su desempeño
+    está por debajo del punto de equilibrio real:
+      - Estrategias con R:R fijo: WR < 100 / (1 + R:R) y PF < 1.0
+      - RIDER / SNIPER (sin R:R fijo): PF < 1.0
+    """
+    if closed_trades < 5 or net_profit >= 0.0:
+        return False, ""
+    pf = round((gross_win / gross_loss), 2) if gross_loss > 0 else (99.0 if gross_win > 0 else 0.0)
+    if is_trend_no_rr:
+        if pf < 1.0:
+            return True, f"PF Real < 1.0 ({closed_trades} cerradas · PF={pf:.2f} · WR={win_rate:.0f}% · PnL=${net_profit:,.2f})"
+        return False, ""
+    rr = float(min_rr) if (min_rr and float(min_rr) > 0.2) else 1.5
+    wr_eq = round(100.0 / (1.0 + rr), 1)
+    if win_rate < wr_eq and pf < 1.0:
+        return True, f"WR bajo equilibrio R:R {rr:g}:1 ({closed_trades} cerradas · WR={win_rate:.1f}% < {wr_eq:.1f}% · PF={pf:.2f} · PnL=${net_profit:,.2f})"
+    return False, ""
+
+
 def is_pla_red_alert(
     net_profit: float,
     pla_pct: float,
@@ -163,8 +193,10 @@ def enforce_pla_alert_auto_disable(
                 WHERE idCuenta = :idc AND operar = 1 AND (borrado = 0 OR borrado IS NULL)
             """), {"idc": int(idCuenta)}).mappings().fetchall()
         else:
+            has_min_rr = tbl in ("userBREAKOUT", "userSILVERBULLET", "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT")
+            rr_sel = ", COALESCE(minRr, 1.5) AS minRr" if has_min_rr else ", 1.5 AS minRr"
             active_rows = db.execute(text(f"""
-                SELECT id, symbol FROM `{tbl}`
+                SELECT id, symbol{rr_sel} FROM `{tbl}`
                 WHERE idCuenta = :idc AND operar = 1 AND (borrado = 0 OR borrado IS NULL)
             """), {"idc": int(idCuenta)}).mappings().fetchall()
         if not active_rows:
@@ -244,7 +276,7 @@ def enforce_pla_alert_auto_disable(
                 k = str(tr["symbol"] or tr["setup"] or "").replace("/", "").replace("_", "").upper().strip()
             if not k:
                 continue
-            st = stats.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0})
+            st = stats.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "gross_win": 0.0, "gross_loss": 0.0, "margin": 0.0})
             p_val = float(tr["pnl"] or 0.0)
             if str(tr["status"] or "").upper() == "OPEN":
                 st["open"] += 1
@@ -253,6 +285,9 @@ def enforce_pla_alert_auto_disable(
                 st["pnl"] += p_val
                 if p_val > 0:
                     st["wins"] += 1
+                    st["gross_win"] += p_val
+                elif p_val < 0:
+                    st["gross_loss"] += abs(p_val)
             st["margin"] += float(tr["margin_used"] or 0.0)
 
         acc_meta = db.execute(
@@ -285,15 +320,21 @@ def enforce_pla_alert_auto_disable(
 
             loss_alert, loss_limit = (False, 0.0) if tbl == "user_ratios" else is_loss_usd_red_alert(np, acc_cap_val, acc_loss_pct)
             pla_alert = is_pla_red_alert(np, pla_pct, closed_c, open_c, wr)
-            if loss_alert or pla_alert:
+            row_rr = float(r.get("minRr") or 1.5)
+            is_no_rr = tbl in ("userCART", "userSNIPER")
+            wr_eq_alert, wr_eq_reason = (False, "") if tbl == "user_ratios" else is_wr_equilibrium_red_alert(
+                closed_c, wr, np, st["gross_win"], st["gross_loss"], min_rr=row_rr, is_trend_no_rr=is_no_rr
+            )
+            if loss_alert or pla_alert or wr_eq_alert:
                 res = db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"), {"rid": int(r["id"])})
                 if res.rowcount == 1:
                     disabled += 1
-                    motivo = (
-                        f"Pérdida $ Rojo Intenso (PnL=${np:,.2f} <= -${loss_limit:,.2f} [{acc_loss_pct:.2f}% de ${acc_cap_val:,.2f}])"
-                        if loss_alert
-                        else f"Alerta %PLA Rojo Intenso (Cerradas={closed_c} WR={wr:.0f}% PnL=${np:,.2f} %PLA={pla_pct:+.1f}%)"
-                    )
+                    if loss_alert:
+                        motivo = f"Pérdida $ Rojo Intenso (PnL=${np:,.2f} <= -${loss_limit:,.2f} [{acc_loss_pct:.2f}% de ${acc_cap_val:,.2f}])"
+                    elif pla_alert:
+                        motivo = f"Alerta %PLA Rojo Intenso (Cerradas={closed_c} WR={wr:.0f}% PnL=${np:,.2f} %PLA={pla_pct:+.1f}%)"
+                    else:
+                        motivo = f"Desempeño bajo Equilibrio ({wr_eq_reason})"
                     logger.warning(
                         f"🛑 [{label}] AUTO-DESACTIVADA ({motivo}): {sym_lbl} (id={r['id']}, Cuenta #{idCuenta})"
                     )

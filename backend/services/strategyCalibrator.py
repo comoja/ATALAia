@@ -487,7 +487,7 @@ def calibrate_sniper(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min", "30min", "1h"]
+    timeframes = ["15min", "30min", "1h"]
     with SessionLocal() as db:
         specs = _get_symbol_trading_specs(db, symbol)
     tasks = [(symbol, tf, horaInicio, horaFin, capital, specs["pipSize"]) for tf in timeframes]
@@ -629,7 +629,7 @@ def calibrate_breakout(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min"]
+    timeframes = ["15min", "30min"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_breakout_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -738,7 +738,7 @@ def calibrate_silverbullet(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min"]
+    timeframes = ["15min", "30min"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_silverbullet_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -847,7 +847,7 @@ def calibrate_qtrend(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min", "30min", "1h"]
+    timeframes = ["15min", "30min", "1h"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_qtrend_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -960,7 +960,7 @@ def calibrate_ichimoku(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min", "30min", "1h", "4h"]
+    timeframes = ["15min", "30min", "1h", "4h"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_ichimoku_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -1046,7 +1046,7 @@ def calibrate_vwap(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min", "30min", "1h", "4h"]
+    timeframes = ["15min", "30min", "1h", "4h"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_vwap_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -1219,7 +1219,7 @@ def calibrate_speedbot(
     capital: float = 1000.0,
 ) -> Dict[str, Any]:
     t0 = time.time()
-    timeframes = ["5min", "15min", "30min", "1h"]
+    timeframes = ["15min", "30min", "1h"]
     tasks = [(symbol, tf, days, capital) for tf in timeframes]
     outputs = _map_parallel(_worker_speedbot_tf, tasks)
     tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
@@ -1496,6 +1496,13 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "be": 1 if best.get("usarBreakEven") else 0,
                         "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
                     })
+                q_ok_row, q_rsn_row = meets_quality_activation_gate(res.get("metrics") or {}, best, strat)
+                if not q_ok_row:
+                    db.execute(
+                        text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1 AND idUsuario != 3"),
+                        {"rid": r["id"]},
+                    )
+                    logger.info(f"🔴 [QualityGate] {strat} {sym} (id={r['id']}) desactivado tras calibrar: {q_rsn_row}")
                 updated_rows += 1
         db.commit()
 
@@ -1529,7 +1536,42 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
 AUTO_DISCOVER_ACCOUNT_IDS: List[int] = [2, 12]  # #2 JCLNMRLS y #12 AAA test
 DISCOVER_MIN_TRADES: int = 10
 DISCOVER_MIN_WINRATE: float = 50.0
+DISCOVER_MIN_PF: float = 1.30
 DISCOVER_MIN_PNL: float = 500.0
+
+
+def meets_quality_activation_gate(
+    metrics: Dict[str, Any],
+    best_params: Optional[Dict[str, Any]] = None,
+    strategy: str = "",
+) -> Tuple[bool, str]:
+    """
+    Puerta de calidad para activar (operar=1) una emisora calibrada:
+      - Profit Factor >= 1.30
+      - Win Rate >= WR_equilibrio + 5% (donde WR_eq = 100 / (1 + minRr), o 45% en RIDER sin R:R fijo)
+      - Net Profit > 0
+    """
+    m = metrics or {}
+    bp = best_params or {}
+    pf = float(m.get("profitFactor") or 0.0)
+    wr = float(m.get("winRate") or 0.0)
+    pnl = float(m.get("netProfit") or 0.0)
+    strat_u = str(strategy or "").strip().upper()
+    is_trend_no_rr = strat_u in ("RIDER", "CART")
+    if is_trend_no_rr:
+        wr_req = 45.0
+    else:
+        rr = float(bp.get("minRr") or m.get("minRr") or 1.5)
+        if rr <= 0.2:
+            rr = 1.5
+        wr_req = round((100.0 / (1.0 + rr)) + 5.0, 1)
+    if pnl <= 0.0:
+        return False, f"PnL <= 0 (${pnl:,.2f})"
+    if pf < DISCOVER_MIN_PF:
+        return False, f"PF {pf:.2f} < {DISCOVER_MIN_PF:.2f}"
+    if wr < wr_req:
+        return False, f"WR {wr:.1f}% < {wr_req:.1f}% (eq+5%)"
+    return True, f"OK (PF={pf:.2f}, WR={wr:.1f}% >= {wr_req:.1f}%)"
 
 
 def discover_and_add_winning_symbols_for_accounts(
@@ -1638,13 +1680,13 @@ def discover_and_add_winning_symbols_for_accounts(
         if res.get("status") != "success":
             continue
         m = res.get("metrics") or {}
+        best = res.get("bestParams") or {}
         trades_cnt = int(m.get("totalTrades") or 0)
         wr_val = float(m.get("winRate") or 0.0)
         pnl_val = float(m.get("netProfit") or 0.0)
-        if trades_cnt < DISCOVER_MIN_TRADES or wr_val < DISCOVER_MIN_WINRATE or pnl_val < DISCOVER_MIN_PNL:
+        q_ok, q_reason = meets_quality_activation_gate(m, best, strat)
+        if trades_cnt < DISCOVER_MIN_TRADES or wr_val < DISCOVER_MIN_WINRATE or pnl_val < DISCOVER_MIN_PNL or not q_ok:
             continue
-
-        best = res["bestParams"]
         sym_added_any = False
         db_w = SessionLocal()
         try:
@@ -1931,3 +1973,218 @@ def discover_and_add_winning_symbols_for_accounts(
         f"({time.time()-t0:.1f}s) -> {added_syms}"
     )
     return {"strategy": strat, "evaluated": evaluated, "added": added_rows, "symbols": added_syms, "elapsedSec": round(time.time() - t0, 2)}
+
+
+def apply_weekly_performance_matrix_activations(
+    target_account_ids: Optional[List[int]] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """
+    Fase final del proceso sabatino basada en la Matriz de Rendimiento de la semana que termina
+    (domingo 00:00 -> hoy):
+      - Apaga (`operar = 0`) las combinaciones (estrategia, activo) con:
+          1) Rojo intenso: PnL <= -$50  O  (ops >= 5 y PnL <= -$20)
+          2) Rojo suave cuya pérdida sobrepase `cuenta.porcentajePerdida %` del capital
+             de la cuenta y tenga menos de 4 operaciones:
+             PnL < 0  y  abs(PnL) > (capital_cuenta * porcentajePerdida / 100)  y  ops < 4
+      - Activa o mantiene activas (`operar = 1`) TODAS las demás combinaciones
+        (aunque no tengan ganancia o no hayan operado), siempre respetando:
+          * Excluye RATIOS (método propio).
+          * Excluye filas de `idUsuario = 3` (Raúl - dinero real) y filas `borrado = 1`.
+          * Respeta uña roja (incompatibilidad) y uña naranja (capital insuficiente).
+          * Nunca cierra posiciones abiertas.
+    """
+    t0 = time.time()
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    days_since_sunday = (now.weekday() + 1) % 7
+    week_start = (now - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    strat_tables = [
+        ("RIDER", "userCART", ("RIDER", "CART")),
+        ("SILVERBULLET", "userSILVERBULLET", ("SILVERBULLET", "SILVER BULLET")),
+        ("QTREND", "userQTREND", ("QTREND",)),
+        ("ICHIMOKU", "userICHIMOKU", ("ICHIMOKU",)),
+        ("VWAP", "userVWAP", ("VWAP",)),
+        ("PATRON4H", "userPATRON4H", ("PATRON4H",)),
+        ("SNIPER", "userSNIPER", ("SNIPER",)),
+        ("SPEEDBOT", "userSPEEDBOT", ("SPEEDBOT",)),
+        ("BREAKOUT", "userBREAKOUT", ("BREAKOUT",)),
+    ]
+
+    db = SessionLocal()
+    turned_off_intense = 0
+    turned_off_soft_pct = 0
+    turned_on = 0
+    kept_on = 0
+    kept_off_guard = 0
+    accounts_processed = 0
+    details_off: List[str] = []
+
+    try:
+        from backend.api.routes import check_account_capital_for_symbol, annotate_strategy_list_compatibility
+
+        acc_where = "Activo = 1 AND COALESCE(Concentradora, 0) = 0"
+        if target_account_ids:
+            ids_str = ",".join(str(int(a)) for a in target_account_ids)
+            acc_where += f" AND idCuenta IN ({ids_str})"
+
+        accounts = db.execute(text(f"""
+            SELECT idCuenta, Nombre, COALESCE(Capital, 0) AS cap,
+                   COALESCE(porcentajePerdida, 1.5) AS pctPerdida
+            FROM cuenta
+            WHERE {acc_where}
+            ORDER BY idCuenta ASC
+        """)).mappings().all()
+
+        for acc in accounts:
+            idc = int(acc["idCuenta"])
+            acc_name = str(acc["Nombre"] or f"#{idc}")
+            free_cap = float(acc["cap"] or 0.0)
+            pct_perdida = float(acc["pctPerdida"] or 1.5)
+            if pct_perdida <= 0.0:
+                pct_perdida = 1.5
+
+            # Capital base de la cuenta (Capital libre + margen retenido en OPEN)
+            mrg_row = db.execute(
+                text("SELECT COALESCE(SUM(COALESCE(margin_used, 0)), 0) FROM trades WHERE idCuenta = :idc AND status = 'OPEN'"),
+                {"idc": idc},
+            ).fetchone()
+            base_cap = free_cap + (float(mrg_row[0] or 0.0) if mrg_row else 0.0)
+            loss_pct_limit_usd = round(base_cap * (pct_perdida / 100.0), 2) if base_cap > 0 else 0.0
+
+            # Matriz semanal de trades CLOSED para esta cuenta (domingo 00:00 -> hoy)
+            tr_rows = db.execute(text("""
+                SELECT UPPER(TRIM(COALESCE(strategy, ''))) AS st,
+                       UPPER(TRIM(COALESCE(symbol, ''))) AS sym,
+                       COUNT(*) AS ops,
+                       ROUND(SUM(COALESCE(pnl, 0)), 2) AS total_pnl
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND status = 'CLOSED'
+                  AND closeTime >= :ws
+                  AND closeTime <= :we
+                  AND COALESCE(symbol, '') != ''
+                GROUP BY UPPER(TRIM(COALESCE(strategy, ''))), UPPER(TRIM(COALESCE(symbol, '')))
+            """), {"idc": idc, "ws": week_start, "we": now}).fetchall()
+
+            perf_map: Dict[Tuple[str, str], Tuple[float, int]] = {}
+            for tr in tr_rows:
+                st_raw = str(tr[0] or "").strip().upper()
+                sym_raw = str(tr[1] or "").strip().upper()
+                ops_v = int(tr[2] or 0)
+                pnl_v = float(tr[3] or 0.0)
+                perf_map[(st_raw, sym_raw)] = (pnl_v, ops_v)
+
+            accounts_processed += 1
+            for strat_key, tbl, aliases in strat_tables:
+                cfg_rows = db.execute(text(f"""
+                    SELECT id, idUsuario, symbol, operar
+                    FROM `{tbl}`
+                    WHERE idCuenta = :idc AND COALESCE(borrado, 0) = 0 AND idUsuario != 3
+                """), {"idc": idc}).mappings().all()
+
+                compat_items = [{"symbol": str(r["symbol"] or "").strip()} for r in cfg_rows]
+                try:
+                    annotate_strategy_list_compatibility(db, strat_key, compat_items)
+                except Exception:
+                    pass
+                incompat_syms = {
+                    str(it.get("symbol") or "").strip().upper()
+                    for it in compat_items
+                    if it.get("compatible") is False
+                }
+
+                for row in cfg_rows:
+                    rid = int(row["id"])
+                    sym = str(row["symbol"] or "").strip()
+                    sym_u = sym.upper()
+                    cur_op = int(row["operar"] or 0)
+
+                    # Sumar aliases (ej. RIDER + CART)
+                    pnl_sum = 0.0
+                    ops_sum = 0
+                    for al in aliases:
+                        p_v, o_v = perf_map.get((al, sym_u), (0.0, 0))
+                        pnl_sum = round(pnl_sum + p_v, 2)
+                        ops_sum += o_v
+
+                    # Regla 1: Rojo intenso (PnL <= -$50  O  ops >= 5 y PnL <= -$20)
+                    is_red_intense = (pnl_sum <= -50.0) or (ops_sum >= 5 and pnl_sum <= -20.0)
+                    # Regla 2: Rojo suave cuya pérdida > % pérdida del capital y < 4 ops
+                    is_red_soft_over_pct = (
+                        (not is_red_intense)
+                        and pnl_sum < 0.0
+                        and ops_sum < 4
+                        and loss_pct_limit_usd > 0.0
+                        and abs(pnl_sum) > loss_pct_limit_usd
+                    )
+
+                    if is_red_intense or is_red_soft_over_pct:
+                        reason = "rojo_intenso" if is_red_intense else f"rojo_suave>{pct_perdida:.1f}%_lt4ops"
+                        if is_red_intense:
+                            turned_off_intense += 1
+                        else:
+                            turned_off_soft_pct += 1
+                        if cur_op != 0 and not dry_run:
+                            db.execute(
+                                text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND idUsuario != 3"),
+                                {"rid": rid},
+                            )
+                        details_off.append(f"#{idc} {acc_name} | {strat_key} {sym}: ${pnl_sum:,.2f} ({ops_sum} ops) -> OFF ({reason})")
+                    else:
+                        # Todas las demás se quedan activas o se activan, respetando uña roja y uña naranja
+                        incompat = sym_u in incompat_syms
+                        can_aff = True
+                        try:
+                            can_aff, _, _ = check_account_capital_for_symbol(db, idc, sym)
+                        except Exception:
+                            can_aff = True
+
+                        if incompat or not can_aff:
+                            kept_off_guard += 1
+                            if cur_op != 0 and not dry_run:
+                                db.execute(
+                                    text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND idUsuario != 3"),
+                                    {"rid": rid},
+                                )
+                        else:
+                            if cur_op == 0:
+                                turned_on += 1
+                                if not dry_run:
+                                    db.execute(
+                                        text(f"UPDATE `{tbl}` SET operar = 1 WHERE id = :rid AND idUsuario != 3"),
+                                        {"rid": rid},
+                                    )
+                            else:
+                                kept_on += 1
+
+        if not dry_run:
+            db.commit()
+
+        logger.info(
+            f"📊 [SaturdayMatrix] Semana {week_start.strftime('%Y-%m-%d')}->{now.strftime('%Y-%m-%d')} "
+            f"(dry_run={dry_run}, cuentas={accounts_processed}): "
+            f"OFF rojo_intenso={turned_off_intense} | OFF rojo_suave>%={turned_off_soft_pct} | "
+            f"ON nuevas={turned_on} | ON mantenidas={kept_on} | OFF guardia(uña)={kept_off_guard} "
+            f"({time.time()-t0:.1f}s)"
+        )
+        return {
+            "status": "success",
+            "dryRun": dry_run,
+            "weekStart": week_start.strftime("%Y-%m-%d"),
+            "weekEnd": now.strftime("%Y-%m-%d"),
+            "accountsProcessed": accounts_processed,
+            "offRedIntense": turned_off_intense,
+            "offRedSoftOverPct": turned_off_soft_pct,
+            "activated": turned_on,
+            "keptActive": kept_on,
+            "keptOffByGuard": kept_off_guard,
+            "sampleOff": details_off[:20],
+            "elapsedSec": round(time.time() - t0, 2),
+        }
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass

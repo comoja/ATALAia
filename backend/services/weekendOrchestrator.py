@@ -21,8 +21,8 @@ import asyncio
 import logging
 import argparse
 import subprocess
-from datetime import datetime
-from typing import Dict, Any, List
+from datetime import datetime, timedelta
+from typing import Dict, Any, List, Optional
 
 # Asegurar raíz de ATALAia en sys.path
 rootDir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -120,6 +120,264 @@ def _formatWeightsSummary(weights: Dict[str, Any], stratMap: Dict[str, Any], sep
         lbl = stDef.displayName if stDef else k.replace("micro", "")
         parts.append(f"{lbl}: {int(round(float(v) * 100))}%")
     return sep.join(parts)
+
+
+def _buildWeeklyPerformanceMatrixSectionHtml(
+    account_ids: Optional[List[int]] = None,
+    scope_label: str = "Consolidado Global",
+    footer_label: str = "ATALA.ia Quantitative Systems · Matriz Semanal de Rendimiento",
+    skip_if_empty: bool = False,
+    title_account: Optional[str] = None,
+) -> str:
+    """
+    Construye una hoja horizontal (landscape) con la Matriz de Rendimiento semanal
+    (Activos x 10 Estrategias en el orden oficial de botones, con $ (ops) y los 4 tonos de color)
+    para incrustar tanto en el reporte semanal por usuario como en el reporte general.
+    """
+    now = datetime.now()
+    days_since_sunday = (now.weekday() + 1) % 7
+    week_start = (now - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+    s_date = week_start.strftime("%Y-%m-%d")
+    e_date = now.strftime("%Y-%m-%d")
+
+    strategies = [
+        ("RATIO", "RATIOS", "#0284c7"),
+        ("RIDER", "RIDER", "#0d9488"),
+        ("SILVERBULLET", "SILVER B.", "#475569"),
+        ("QTREND", "QTREND", "#7c3aed"),
+        ("ICHIMOKU", "ICHIMOKU", "#0891b2"),
+        ("VWAP", "VWAP", "#4f46e5"),
+        ("PATRON4H", "PATRON4H", "#059669"),
+        ("SNIPER", "SNIPER", "#b47b2b"),
+        ("SPEEDBOT", "SPEEDBOT", "#e11d48"),
+        ("BREAKOUT", "BREAKOUT", "#ea580c"),
+    ]
+    strat_alias = {
+        "RATIOS": "RATIO", "RATIO": "RATIO",
+        "CART": "RIDER", "RIDER": "RIDER",
+        "SILVERBULLET": "SILVERBULLET", "SILVER BULLET": "SILVERBULLET",
+        "QTREND": "QTREND", "ICHIMOKU": "ICHIMOKU", "VWAP": "VWAP",
+        "PATRON4H": "PATRON4H", "SNIPER": "SNIPER",
+        "SPEEDBOT": "SPEEDBOT", "BREAKOUT": "BREAKOUT",
+    }
+
+    matrix: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    strat_totals: Dict[str, Dict[str, Any]] = {k: {"pnl": 0.0, "ops": 0, "wins": 0} for k, _, _ in strategies}
+    scope_capital = 0.0
+
+    db = SessionLocal()
+    try:
+        where_acc = ""
+        cap_where = "Activo = 1 AND COALESCE(Concentradora, 0) = 0"
+        params: Dict[str, Any] = {"ws": week_start, "we": now}
+        if account_ids:
+            clean_ids = [int(a) for a in account_ids if a is not None and int(a) > 0]
+            if clean_ids:
+                ids_csv = ",".join(str(x) for x in clean_ids)
+                where_acc = f"AND t.idCuenta IN ({ids_csv})"
+                cap_where = f"idCuenta IN ({ids_csv})"
+        cap_row = db.execute(text(f"SELECT COALESCE(SUM(COALESCE(Capital, 0)), 0) FROM cuenta WHERE {cap_where}")).fetchone()
+        scope_capital = float(cap_row[0] or 0.0) if cap_row else 0.0
+
+        rows_db = db.execute(text(f"""
+            SELECT UPPER(TRIM(COALESCE(t.symbol, ''))) AS sym,
+                   UPPER(TRIM(COALESCE(t.strategy, ''))) AS strat,
+                   COUNT(*) AS ops,
+                   SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                   ROUND(SUM(COALESCE(t.pnl, 0)), 2) AS total_pnl
+            FROM trades t
+            WHERE t.status = 'CLOSED'
+              AND t.closeTime >= :ws
+              AND t.closeTime <= :we
+              AND COALESCE(t.symbol, '') != ''
+              AND UPPER(TRIM(COALESCE(t.strategy, ''))) NOT IN ('DEPÓSITO', 'DEPOSITO', 'RETIRO', 'CONCILIACION', 'COBERTURA', 'COBERTURA INICIAL')
+              {where_acc}
+            GROUP BY UPPER(TRIM(COALESCE(t.symbol, ''))), UPPER(TRIM(COALESCE(t.strategy, '')))
+        """), params).fetchall()
+
+        for r in rows_db:
+            sym = str(r[0] or "").strip()
+            st = strat_alias.get(str(r[1] or "").strip().upper())
+            if not sym or st not in strat_totals:
+                continue
+            ops = int(r[2] or 0)
+            wins = int(r[3] or 0)
+            pnl = float(r[4] or 0.0)
+            cell = matrix.setdefault(sym, {}).setdefault(st, {"pnl": 0.0, "ops": 0, "wins": 0})
+            cell["pnl"] = round(cell["pnl"] + pnl, 2)
+            cell["ops"] += ops
+            cell["wins"] += wins
+            strat_totals[st]["pnl"] = round(strat_totals[st]["pnl"] + pnl, 2)
+            strat_totals[st]["ops"] += ops
+            strat_totals[st]["wins"] += wins
+    except Exception as exM:
+        logger.warning(f"⚠️ Error consultando Matriz de Rendimiento para PDF ({scope_label}): {exM}")
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+    def _fmt_usd(v: float) -> str:
+        sign = "+" if v > 0.004 else ("-" if v < -0.004 else "")
+        return f"{sign}${abs(v):,.2f}"
+
+    def _cell_style(v: float, ops: int, is_total: bool = False) -> str:
+        fw = "800" if is_total else "700"
+        if v > 0.004:
+            strong = ((v >= 100.0 and ops >= 2) or v >= 200.0) if is_total else ((v >= 50.0 and ops >= 2) or v >= 100.0)
+            if strong:
+                return "background:#059669;color:#ffffff;font-weight:800;"
+            return f"background:#ecfdf5;color:#047857;font-weight:{fw};"
+        if v < -0.004:
+            strong = (v <= -100.0 or (ops >= 10 and v <= -50.0)) if is_total else (v <= -50.0 or (ops >= 5 and v <= -20.0))
+            if strong:
+                return "background:#dc2626;color:#ffffff;font-weight:800;"
+            return f"background:#fef2f2;color:#b91c1c;font-weight:{fw};"
+        return f"color:#64748b;font-weight:{fw};"
+
+    sorted_rows = []
+    grand_pnl = 0.0
+    grand_ops = 0
+    grand_wins = 0
+    for sym, cells in matrix.items():
+        r_pnl = round(sum(c["pnl"] for c in cells.values()), 2)
+        r_ops = sum(c["ops"] for c in cells.values())
+        r_wins = sum(c["wins"] for c in cells.values())
+        grand_pnl = round(grand_pnl + r_pnl, 2)
+        grand_ops += r_ops
+        grand_wins += r_wins
+        sorted_rows.append((sym, cells, r_pnl, r_ops))
+    sorted_rows.sort(key=lambda x: (-x[2], x[0]))
+    if skip_if_empty and not sorted_rows:
+        return ""
+
+    grand_wr = (grand_wins / grand_ops * 100.0) if grand_ops > 0 else 0.0
+
+    th_cells = "".join(
+        f'<th style="background:#f1f5f9;color:{col};padding:4px 3px;text-align:center;border-bottom:2px solid {col};border-right:1px solid #e2e8f0;font-size:6.8pt;font-weight:800;">{lbl}</th>'
+        for _, lbl, col in strategies
+    )
+
+    body_trs = ""
+    if not sorted_rows:
+        body_trs = '<tr><td colspan="12" style="padding:18px;text-align:center;color:#64748b;font-style:italic;">Sin operaciones cerradas registradas en el periodo semanal.</td></tr>'
+    else:
+        for idx, (sym, cells, r_pnl, r_ops) in enumerate(sorted_rows):
+            bg = "#ffffff" if idx % 2 == 0 else "#f8fafc"
+            tds = f'<td style="background:{bg};color:#0f172a;font-weight:800;padding:2px 6px;border-bottom:1px solid #e2e8f0;border-right:1px solid #cbd5e1;white-space:nowrap;">{sym}</td>'
+            for sk, _, _ in strategies:
+                c = cells.get(sk)
+                if c and c["ops"] > 0:
+                    st_css = _cell_style(c["pnl"], c["ops"], False)
+                    tds += f'<td style="padding:2px 4px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;{st_css}">{_fmt_usd(c["pnl"])} <span style="font-size:6.5pt;opacity:0.85;font-weight:600;">({c["ops"]})</span></td>'
+                else:
+                    tds += f'<td style="padding:2px 4px;text-align:center;color:#cbd5e1;background:{bg};border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>'
+            tot_css = _cell_style(r_pnl, r_ops, True)
+            tds += f'<td style="padding:2px 6px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;{tot_css}">{_fmt_usd(r_pnl)} <span style="font-size:6.5pt;opacity:0.88;font-weight:700;">({r_ops})</span></td>'
+            body_trs += f"<tr>{tds}</tr>"
+
+    foot_tds = '<td style="background:#0f172a;color:#ffffff;font-weight:800;padding:4px 6px;border-top:2px solid #334155;border-right:1px solid #334155;">TOTAL $</td>'
+    for sk, _, _ in strategies:
+        st_o = strat_totals[sk]
+        st_css = _cell_style(st_o["pnl"], st_o["ops"], True)
+        foot_tds += f'<td style="padding:4px 4px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;{st_css}">{_fmt_usd(st_o["pnl"])} <span style="font-size:6.5pt;opacity:0.88;font-weight:700;">({st_o["ops"]})</span></td>'
+    gp_css = _cell_style(grand_pnl, grand_ops, True)
+    foot_tds += f'<td style="padding:4px 6px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;{gp_css}">{_fmt_usd(grand_pnl)} <span style="font-size:6.5pt;opacity:0.9;font-weight:700;">({grand_ops})</span></td>'
+
+    title_acct_txt = title_account if title_account else scope_label
+    matrix_title_html = f'<strong>Matriz Semanal de Rendimiento · {title_acct_txt} · Capital ${scope_capital:,.2f}</strong>'
+
+    return f"""
+    <div class="page matrix-landscape-page">
+        <div class="header-bar" style="margin-bottom:8px;padding-bottom:6px;">
+            <div>
+                <div class="logo-text" style="font-size:12pt;font-weight:900;color:#0f172a;">ATALA<span class="logo-dot">.ia</span> · {matrix_title_html}</div>
+                <div style="font-size:7.6pt;color:#475569;margin-top:2px;"><b>Alcance:</b> {scope_label} &nbsp;|&nbsp; <b>Periodo:</b> {s_date} → {e_date} &nbsp;|&nbsp; <b>Activos:</b> {len(sorted_rows)} &nbsp;|&nbsp; <b>Ops:</b> {grand_ops} (WR {grand_wr:.1f}%)</div>
+            </div>
+            <div style="text-align:right;">
+                <div style="display:inline-block;padding:3px 9px;border-radius:5px;font-size:8.4pt;{gp_css}">Total Semana: {_fmt_usd(grand_pnl)} ({grand_ops})</div>
+                <div style="margin-top:4px;font-size:6.5pt;">
+                    <span style="background:#059669;color:#fff;padding:1px 5px;border-radius:3px;font-weight:700;">+$50 (2+)</span>
+                    <span style="background:#ecfdf5;color:#047857;padding:1px 5px;border-radius:3px;font-weight:700;border:1px solid #a7f3d0;">+Suave</span>
+                    <span style="background:#fef2f2;color:#b91c1c;padding:1px 5px;border-radius:3px;font-weight:700;border:1px solid #fecaca;">-Suave</span>
+                    <span style="background:#dc2626;color:#fff;padding:1px 5px;border-radius:3px;font-weight:700;">-$50 / 5+ ops</span>
+                </div>
+            </div>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;font-size:7.6pt;line-height:1.15;border:1px solid #cbd5e1;">
+            <thead>
+                <tr>
+                    <th style="background:#0f172a;color:#ffffff;padding:4px 6px;text-align:left;border-bottom:2px solid #334155;border-right:1px solid #334155;font-size:7.2pt;">ACTIVO</th>
+                    {th_cells}
+                    <th style="background:#0f172a;color:#ffffff;padding:4px 6px;text-align:right;border-bottom:2px solid #334155;border-left:1px solid #334155;font-size:7.2pt;">TOTAL $</th>
+                </tr>
+            </thead>
+            <tbody>
+                {body_trs}
+            </tbody>
+            <tfoot>
+                <tr>{foot_tds}</tr>
+            </tfoot>
+        </table>
+
+        <div class="footer" style="margin-top:8px;">
+            <span>{footer_label}</span>
+            <span>Periodo {s_date} a {e_date}</span>
+        </div>
+    </div>
+    """
+
+
+def _buildPerAccountWeeklyMatrixSectionsHtml(ownerName: str, plans: List[Dict[str, Any]]) -> str:
+    """
+    Genera primero una hoja horizontal consolidada con TODAS las cuentas del usuario
+    y después una hoja horizontal individual por cada cuenta operativa con trades cerrados
+    en la semana (en 1:1 con la activación/desactivación sabatina por cuenta).
+    """
+    sections: List[str] = []
+    op_ids: List[int] = []
+    for p in plans:
+        cid = int(p.get("idCuenta") or 0)
+        if cid <= 1:
+            continue
+        acc_name = str(p.get("nombre") or f"Cuenta #{cid}")
+        if "concentradora" in acc_name.lower():
+            continue
+        op_ids.append(cid)
+        sec = _buildWeeklyPerformanceMatrixSectionHtml(
+            [cid],
+            scope_label=f"Cuenta #{cid} · {acc_name} ({ownerName})",
+            footer_label=f"ATALA.ia Quantitative Systems · Matriz de Rendimiento · Cuenta #{cid} {acc_name}",
+            skip_if_empty=True,
+            title_account=f"{acc_name}",
+        )
+        if sec:
+            sections.append(sec)
+
+    # Si el usuario tiene más de 1 cuenta operativa con actividad, anteponer su Matriz Consolidada (Todas sus cuentas)
+    if len(sections) > 1:
+        consolidated = _buildWeeklyPerformanceMatrixSectionHtml(
+            op_ids,
+            scope_label=f"{ownerName} · Consolidado ({len(op_ids)} cuentas)",
+            footer_label=f"ATALA.ia Quantitative Systems · Matriz Consolidada para {ownerName}",
+            skip_if_empty=True,
+            title_account=f"{ownerName} (Todas las cuentas)",
+        )
+        if consolidated:
+            sections.insert(0, consolidated)
+
+    if not sections:
+        acc_ids = [int(p["idCuenta"]) for p in plans if p.get("idCuenta")]
+        return _buildWeeklyPerformanceMatrixSectionHtml(
+            acc_ids,
+            scope_label=f"{ownerName} ({len(plans)} cuenta{'s' if len(plans) != 1 else ''})",
+            footer_label=f"ATALA.ia Quantitative Systems · Matriz de Rendimiento para {ownerName}",
+            skip_if_empty=False,
+            title_account=f"{ownerName} (Todas las cuentas)",
+        )
+    return "\n".join(sections)
 
 
 def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_file: str, html_file: str) -> str:
@@ -422,6 +680,15 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
             size: letter;
             margin: 11mm 14mm 11mm 14mm;
         }}
+        @page landscape_matrix {{
+            size: letter landscape;
+            margin: 9mm 10mm 9mm 10mm;
+        }}
+        .matrix-landscape-page {{
+            page: landscape_matrix;
+            break-before: page;
+            page-break-before: always;
+        }}
         @media print {{
             body {{
                 -webkit-print-color-adjust: exact;
@@ -574,6 +841,8 @@ def generateOwnerPortfolioPdf(ownerName: str, plans: List[Dict[str, Any]], pdf_f
         </div>
     </div>
 
+    {_buildPerAccountWeeklyMatrixSectionsHtml(ownerName, plans)}
+
 </body>
 </html>
 """
@@ -712,6 +981,15 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
         @page {{
             size: letter;
             margin: 11mm 14mm 11mm 14mm;
+        }}
+        @page landscape_matrix {{
+            size: letter landscape;
+            margin: 9mm 10mm 9mm 10mm;
+        }}
+        .matrix-landscape-page {{
+            page: landscape_matrix;
+            break-before: page;
+            page-break-before: always;
         }}
         @media print {{
             body {{
@@ -920,9 +1198,11 @@ def generateWeeklyPortfolioPdf(optimalPortfolio: Dict[str, Any], accountPlans: L
 
         <div class="footer">
             <span>ATALA.ia Quantitative Research & Trading Systems · Documento Confidencial</span>
-            <span>Página 2 de 2</span>
+            <span>Página 2 de 3</span>
         </div>
     </div>
+
+    {_buildWeeklyPerformanceMatrixSectionHtml(None, scope_label="Consolidado Global (Todas las Cuentas)", footer_label="ATALA.ia Quantitative Research & Trading Systems · Matriz Global Semanal")}
 
 </body>
 </html>
@@ -1232,7 +1512,10 @@ def runFullWeekendPipeline(force: bool = False) -> None:
 
     # Pasos 1..N: Calibración unificada (mismo motor `strategyCalibrator` que el botón de Sección 2)
     # recorriendo cada estrategia y dentro cada emisora para garantizar resultados idénticos.
-    from backend.services.strategyCalibrator import run_saturday_calibration_for_strategy
+    from backend.services.strategyCalibrator import (
+        run_saturday_calibration_for_strategy,
+        apply_weekly_performance_matrix_activations,
+    )
     for stepIdx, st in enumerate(strategies, start=1):
         logger.info(f"\n▶ PASO {stepIdx}/{totalSteps}: Calibración Unificada de {st.key} ({st.displayName})...")
         try:
@@ -1240,6 +1523,13 @@ def runFullWeekendPipeline(force: bool = False) -> None:
             logger.info(f"   ✅ Resultado {st.key}: {calRes}")
         except Exception as e:
             logger.error(f"Error en paso {stepIdx} ({st.key}): {e}")
+
+    logger.info("\n▶ PASO MATRIZ SEMANAL: Activación / Desactivación según Matriz de Rendimiento de la semana...")
+    try:
+        matRes = apply_weekly_performance_matrix_activations(dry_run=False)
+        logger.info(f"   ✅ Resultado Matriz Semanal: {matRes}")
+    except Exception as e:
+        logger.error(f"Error en paso Matriz Semanal: {e}")
 
     stepScan = len(strategies) + 1
     logger.info(f"\n▶ PASO {stepScan}/{totalSteps}: Escaneo Multiactivo y Cartera Óptima Global...")

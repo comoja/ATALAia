@@ -3200,6 +3200,13 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
                 logger.info(f"📰 [{accHeader}] {_nr} ({_leg_sym}). Se omiten nuevas entradas en Ratio (posiciones vigentes continúan).")
                 return
 
+        # Pausa por Daily Loss Limit global de la cuenta (solo nuevas entradas)
+        from backend.services.riskGuardService import isDailyLossLimitBlocked
+        _dl_b, _dl_r = isDailyLossLimitBlocked(idCuenta, dbSession=dbSession)
+        if _dl_b:
+            logger.warning(f"🛑 [{accHeader}] {_dl_r}")
+            return
+
         # REGLA SELECTIVA DE ENTRADAS: Si hay operaciones abiertas del mismo ciclo, validar selectividad (solo si tipoEntrada es Selectiva)
         tipoEntrada = str(ratioRecord.get("tipoEntrada", "Selectiva")).strip().capitalize()
         if tipoEntrada == "Selectiva" and regularTrades:
