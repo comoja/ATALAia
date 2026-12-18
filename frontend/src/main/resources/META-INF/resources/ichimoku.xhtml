@@ -41,7 +41,7 @@
         <p:tabView id="ichimokuTabView" widgetVar="ichimokuTabViewWidget"
             activeIndex="#{dashboardBean.activeIchimokuTabIndex}" onTabShow="handleIchimokuTabShow(index);">
             <p:ajax event="tabChange" listener="#{dashboardBean.onIchimokuTabChange}"
-                update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData :aetherForm:ichimokuRealTradesEquityCurveJsonData" />
+                update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuTabView:icHechosKpiStrip :aetherForm:ichimokuRealTradesJsonData :aetherForm:ichimokuRealTradesEquityCurveJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO ICHIMOKU                   -->
@@ -231,7 +231,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onIchimokuSymbolChange}"
-                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuRealTradesJsonData :aetherForm:activeIchimokuPair :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion :aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuActiveTradesJsonData :aetherForm:ichimokuRealTradesJsonData :aetherForm:activeIchimokuPair :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -269,7 +269,7 @@
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
                                                 <f:selectItem itemLabel="1 día" itemValue="1d" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icChartHeaderTitle :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -285,7 +285,7 @@
                                                 <f:selectItem itemLabel="9 (Estándar)" itemValue="9" />
                                                 <f:selectItem itemLabel="12" itemValue="12" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -297,7 +297,7 @@
                                                 <f:selectItem itemLabel="26 (Estándar)" itemValue="26" />
                                                 <f:selectItem itemLabel="30" itemValue="30" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -313,7 +313,7 @@
                                                 <f:selectItem itemLabel="52 (Estándar)" itemValue="52" />
                                                 <f:selectItem itemLabel="60" itemValue="60" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icHeaderTfBadge :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -329,7 +329,7 @@
                                                 <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
                                                 <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                    update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuStateJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icLegendParamsBadge :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                     oncomplete="renderIchimokuChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -342,7 +342,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarFiltroHtf}" id="chkIcHtf">
                                                     <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                         oncomplete="renderIchimokuChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkIcHtf" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Doble Kumo HTF</label>
@@ -350,7 +350,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarFiltroBb}" id="chkIcBb">
                                                     <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                         oncomplete="renderIchimokuChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkIcBb" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Expansión BB</label>
@@ -358,7 +358,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarBreakEven}" id="chkIcBe">
                                                     <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                         oncomplete="renderIchimokuChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkIcBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
@@ -366,7 +366,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.ichimokuUsarTSL}" id="chkIcTsl">
                                                     <p:ajax listener="#{dashboardBean.analyzeIchimokuPair}" process="@this"
-                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtTradesTable"
+                                                        update=":aetherForm:ichimokuHistoryJsonData :aetherForm:ichimokuSignalsJsonData :aetherForm:ichimokuTabView:icBtInnerTabs:icBtTradesTable :aetherForm:ichimokuTabView:icBtTradesJsonData"
                                                         oncomplete="renderIchimokuChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkIcTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">TSL Kijun</label>
@@ -585,41 +585,48 @@
                                 <i class="pi pi-wallet" style="margin-right: 4px;"></i>Capital Cuenta (#{dashboardBean.selectedAccountName}): $#{dashboardBean.ichimokuBtMetrics.formattedInitialCapital} USD
                             </span>
                         </div>
-                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
-                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.ichimokuBtMetrics.formattedOperatedDays} días</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.ichimokuDaysBack}d</span>
+                        <div class="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #059669;">
+                                <span class="kpi-lbl">Ventana Backtest</span>
+                                <span class="kpi-val" style="color: #0f172a;">#{dashboardBean.ichimokuBtMetrics.formattedOperatedDays} días</span>
+                                <span class="kpi-sub">Ventana #{dashboardBean.ichimokuDaysBack}d</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
-                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.ichimokuBtMetrics.formattedTotalTrades} Trades</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.ichimokuBtMetrics.winningTrades} W / #{dashboardBean.ichimokuBtMetrics.losingTrades} L</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Operaciones</span>
+                                <span class="kpi-val" style="color: #0284c7;">#{dashboardBean.ichimokuBtMetrics.formattedTotalTrades} Trades</span>
+                                <span class="kpi-sub">#{dashboardBean.ichimokuBtMetrics.winningTrades} W / #{dashboardBean.ichimokuBtMetrics.losingTrades} L</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.ichimokuBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.ichimokuBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.ichimokuBtMetrics.formattedTotalReturnPct}%</span>
-                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.ichimokuBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.ichimokuBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.ichimokuBtMetrics.formattedNetProfit} USD</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno Total</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.ichimokuBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.ichimokuBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.ichimokuBtMetrics.formattedTotalReturnPct}%</span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.ichimokuBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">#{dashboardBean.ichimokuBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.ichimokuBtMetrics.formattedNetProfit} USD</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.ichimokuBtMetrics.formattedFinalCapital}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.ichimokuBtMetrics.formattedInitialCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #3b82f6;">
+                                <span class="kpi-lbl">Capital Final</span>
+                                <span class="kpi-val" style="color: #0284c7;">$#{dashboardBean.ichimokuBtMetrics.formattedFinalCapital}</span>
+                                <span class="kpi-sub">Inicial: $#{dashboardBean.ichimokuBtMetrics.formattedInitialCapital}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.ichimokuBtMetrics.formattedWinRate}%</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.ichimokuBtMetrics.formattedProfitFactor}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Win Rate / PF</span>
+                                <span class="kpi-val" style="color: #7e22ce;">#{dashboardBean.ichimokuBtMetrics.formattedWinRate}%</span>
+                                <span class="kpi-sub">PF: #{dashboardBean.ichimokuBtMetrics.formattedProfitFactor}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
-                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.ichimokuBtMetrics.formattedCapitalDisminuido}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.ichimokuBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.ichimokuBtMetrics.formattedMinCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.ichimokuBtMetrics.formattedMaxDrawdown}%</span>
+                                <span class="kpi-sub">Dism. -$#{dashboardBean.ichimokuBtMetrics.formattedCapitalDisminuido}</span>
                             </div>
                         </div>
                     </div>
 
-                    <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 12px;">
+                    <h:inputHidden id="icBtTradesJsonData" value="#{dashboardBean.getStrategyBtTradesJson('ICHIMOKU')}" />
+                    <p:tabView id="icBtInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
+                        onTabShow="if (index === 1) setTimeout(function(){ renderGenericBtPriceChart('icBtPriceCanvas', 'ichimokuHistoryJsonData', 'icBtTradesJsonData', '#7c3aed', 'ICHIMOKU'); }, 60); else if (index === 2) setTimeout(function(){ renderGenericBtEquityChart('icBtEquityCanvas', 'icBtTradesJsonData', #{dashboardBean.ichimokuBtMetrics.initialCapital}, '#7c3aed'); }, 60);">
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-list" style="margin-right: 5px; vertical-align: middle;"></i>Detalle de Trades
+                            </f:facet>
+                            <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 12px;">
                         <span style="font-weight: 800; font-size: 1.12rem; color: #0e7490; display: block; margin-bottom: 8px;">
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados (#{dashboardBean.selectedIchimokuPair})
                         </span>
@@ -663,6 +670,24 @@
                             </p:column>
                         </p:dataTable>
                     </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-line" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Precio y Señales
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="icBtPriceCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-bar" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Curva de Capital
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="icBtEquityCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                    </p:tabView>
                 </div>
             </p:tab>
 
@@ -674,9 +699,45 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 14px;">
+                        <h:panelGroup id="icHechosKpiStrip" layout="block" styleClass="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.ichimokuRealTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.ichimokuRealTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.ichimokuRealTradesSummary.totalReturnPct}%
+                                </span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.ichimokuRealTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.ichimokuRealTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.ichimokuRealTradesSummary.formattedNetProfit} USD
+                                </span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.ichimokuRealTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.ichimokuRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.ichimokuRealTradesSummary.openTrades} Activas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.ichimokuRealTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.ichimokuRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.ichimokuRealTradesSummary.closedTrades} Cerradas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.ichimokuRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.ichimokuRealTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.ichimokuRealTradesSummary.formattedTotalPnl}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.ichimokuRealTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.ichimokuRealTradesSummary.formattedInitialCapital}</span>
+                            </div>
+                        </h:panelGroup>
                         <div class="hechos-table-header">
                             <span class="hechos-table-title" style="color: #0e7490;">
-                                <i class="pi pi-table" style="color: #0e7490;"></i>Órdenes Reales Ejecutadas (ICHIMOKU)
+                                <i class="pi pi-table" style="color: #0e7490;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedIchimokuPair} con ICHIMOKU
                             </span>
                             <div class="hechos-filter-bar">
                                 <div class="hechos-date-field">
@@ -691,7 +752,7 @@
                                     <p:commandButton value="Filtrar" icon="pi pi-filter"
                                         actionListener="#{dashboardBean.loadIchimokuRealTradesMovimientos}"
                                         process="@this icRealStartDate icRealEndDate"
-                                        update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuRealTradesJsonData"
+                                        update=":aetherForm:ichimokuTabView:icRealTradesTable :aetherForm:ichimokuTabView:icHechosKpiStrip :aetherForm:ichimokuRealTradesJsonData"
                                         oncomplete="renderIchimokuChart(false);"
                                         style="background: #0891b2; border-color: #0e7490; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                                 </div>
@@ -718,16 +779,13 @@
                                     #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                 </span>
                             </p:column>
-                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                <span style="font-weight: 800; color: #0e7490;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                            </p:column>
                             <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                             </p:column>
                             <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                             </p:column>
-                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                             </p:column>
                             <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -735,7 +793,7 @@
                                     #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                 </span>
                             </p:column>
-                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:panelGroup rendered="#{not rt.isSubtotal}">
                                     <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                         #{rt.formattedSize}
@@ -745,10 +803,10 @@
                                     <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                 </h:panelGroup>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                             </p:column>
-                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">

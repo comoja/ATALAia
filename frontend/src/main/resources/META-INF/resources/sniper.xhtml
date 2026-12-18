@@ -1005,7 +1005,7 @@
                         </div>
 
                         <!-- KPIs de BackTest SNIPER -->
-                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
+                        <div class="atalaia-kpi-grid-6">
                             <div
                                 style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #b47b2b;">
                                 <span
@@ -1079,7 +1079,7 @@
 
                     <!-- Sub-Pestañas Internas de BackTest SNIPER -->
                     <p:tabView id="sniperBtInnerTabs" widgetVar="sniperBtInnerTabsWidget"
-                        styleClass="compact-inner-tabs"
+                        styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
                         onTabShow="if (index === 1) setTimeout(renderSniperBtPriceChart, 50); else if (index === 2) setTimeout(renderSniperBtEquityChart, 50);">
 
                         <!-- SUB-PESTAÑA 1: BITÁCORA DETALLADA DE TRADES SNIPER -->
@@ -1237,42 +1237,41 @@
                 <p:outputPanel id="sniperRealTradesWrapper" layout="block"
                     style="padding: 12px 14px 10px 14px; overflow-y: auto; height: 100%; box-sizing: border-box;">
 
-                    <!-- Resumen Métricas SNIPER -->
-                    <div
-                        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 10px;">
-                        <div class="aether-card" style="padding: 12px; border-left: 4px solid #b47b2b;">
-                            <span
-                                style="font-size: 0.80rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Total
-                                Trades:</span>
-                            <div style="font-size: 1.4rem; font-weight: 900; color: #0f172a;">
-                                #{dashboardBean.sniperRealTradesSummary.totalTrades}
-                            </div>
+                    <!-- Resumen Métricas SNIPER (6 KPIs Unificados) -->
+                    <div class="atalaia-kpi-grid-6">
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                            <span class="kpi-lbl">Retorno / PnL Real</span>
+                            <span class="kpi-val" style="color: #{dashboardBean.sniperRealTradesSummary.netProfit ge 0 ? '#10b981' : '#ef4444'};">
+                                #{dashboardBean.sniperRealTradesSummary.totalReturnPct ge 0 ? '+' : ''}#{dashboardBean.sniperRealTradesSummary.totalReturnPct}%
+                            </span>
+                            <span class="kpi-sub" style="color: #{dashboardBean.sniperRealTradesSummary.netProfit ge 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                #{dashboardBean.sniperRealTradesSummary.netProfit ge 0 ? '+' : ''}$#{dashboardBean.sniperRealTradesSummary.formattedNetProfit} USD
+                            </span>
                         </div>
-                        <div class="aether-card" style="padding: 12px; border-left: 4px solid #10b981;">
-                            <span
-                                style="font-size: 0.80rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Win
-                                Rate:</span>
-                            <div style="font-size: 1.4rem; font-weight: 900; color: #059669;">
-                                #{dashboardBean.sniperRealTradesSummary.winRate}%
-                            </div>
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                            <span class="kpi-lbl">Total Movimientos</span>
+                            <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.sniperRealTradesSummary.totalTrades}</span>
+                            <span class="kpi-sub">#{dashboardBean.sniperRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.sniperRealTradesSummary.openTrades} Activas</span>
                         </div>
-                        <div class="aether-card" style="padding: 12px; border-left: 4px solid #0284c7;">
-                            <span
-                                style="font-size: 0.80rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Profit
-                                Factor:</span>
-                            <div style="font-size: 1.4rem; font-weight: 900; color: #0284c7;">
-                                #{dashboardBean.sniperRealTradesSummary.profitFactor}
-                            </div>
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                            <span class="kpi-lbl">Win Rate Real</span>
+                            <span class="kpi-val" style="color: #047857;">#{dashboardBean.sniperRealTradesSummary.winRate}%</span>
+                            <span class="kpi-sub">#{dashboardBean.sniperRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.sniperRealTradesSummary.closedTrades} Cerradas</span>
                         </div>
-                        <div class="aether-card"
-                            style="padding: 12px; border-left: 4px solid #{dashboardBean.sniperRealTradesSummary.netProfit ge 0 ? '#10b981' : '#ef4444'};">
-                            <span
-                                style="font-size: 0.80rem; color: #64748b; font-weight: 700; text-transform: uppercase;">PnL
-                                Neto:</span>
-                            <div
-                                style="font-size: 1.4rem; font-weight: 900; color: #{dashboardBean.sniperRealTradesSummary.netProfit ge 0 ? '#059669' : '#dc2626'};">
-                                $#{dashboardBean.sniperRealTradesSummary.netProfit}
-                            </div>
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                            <span class="kpi-lbl">Max Drawdown Real</span>
+                            <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.sniperRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                            <span class="kpi-sub">Caída Máx. Realizada</span>
+                        </div>
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                            <span class="kpi-lbl">Profit Factor Real</span>
+                            <span class="kpi-val" style="color: #334155;">#{dashboardBean.sniperRealTradesSummary.profitFactor}</span>
+                            <span class="kpi-sub">PnL Bruto: $#{dashboardBean.sniperRealTradesSummary.formattedTotalPnl}</span>
+                        </div>
+                        <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                            <span class="kpi-lbl">Comisiones Broker</span>
+                            <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.sniperRealTradesSummary.formattedTotalCommission} USD</span>
+                            <span class="kpi-sub">Capital Base: $#{dashboardBean.sniperRealTradesSummary.formattedInitialCapital}</span>
                         </div>
                     </div>
 
@@ -1291,7 +1290,7 @@
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
                                 <div class="hechos-table-header">
                                     <span class="hechos-table-title">
-                                        <i class="pi pi-table" style="color: #b47b2b;"></i>Órdenes Reales Ejecutadas (SNIPER)
+                                        <i class="pi pi-table" style="color: #b47b2b;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedSniperPair} con SNIPER
                                     </span>
                                     <div class="hechos-filter-bar">
                                         <div class="hechos-date-field">
@@ -1344,16 +1343,13 @@
                                             #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                        <span style="font-weight: 800; color: #8c5d1e;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                                    </p:column>
                                     <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                         <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                                     </p:column>
                                     <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                         <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                                     </p:column>
-                                    <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                                    <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                                     </p:column>
                                     <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -1361,7 +1357,7 @@
                                             #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                         </span>
                                     </p:column>
-                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <h:panelGroup rendered="#{not rt.isSubtotal}">
                                             <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                                 #{rt.formattedSize}
@@ -1371,10 +1367,10 @@
                                             <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                         </h:panelGroup>
                                     </p:column>
-                                    <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                                     </p:column>
-                                    <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                                     </p:column>
                                     <p:column headerText="Apertura" style="text-align: center; width: 12%;">

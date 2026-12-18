@@ -38,7 +38,7 @@
 
         <p:tabView id="vwapTabView" widgetVar="vwapTabViewWidget"
             activeIndex="#{dashboardBean.activeVwapTabIndex}" onTabShow="handleVwapTabShow(index);">
-            <p:ajax event="tabChange" listener="#{dashboardBean.onVwapTabChange}" update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapRealTradesJsonData" />
+            <p:ajax event="tabChange" listener="#{dashboardBean.onVwapTabChange}" update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapTabView:vwHechosKpiStrip :aetherForm:vwapRealTradesJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO VWAP                       -->
@@ -228,7 +228,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onVwapSymbolChange}"
-                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion :aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapActiveTradesJsonData :aetherForm:vwapRealTradesJsonData :aetherForm:activeVwapPair :aetherForm:vwapTabView:vwChartHeaderTitle :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion :aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapActiveTradesJsonData :aetherForm:vwapRealTradesJsonData :aetherForm:activeVwapPair :aetherForm:vwapTabView:vwChartHeaderTitle :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -267,7 +267,7 @@
                                                 <f:selectItem itemLabel="1 hora" itemValue="1h" />
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwChartHeaderTitle :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:vwapTabView:vwapLeftAccordion:tabCalibVwap"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwChartHeaderTitle :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData :aetherForm:vwapTabView:vwapLeftAccordion:tabCalibVwap"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -280,7 +280,7 @@
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
                                                 <f:selectItem itemLabel="90 días" itemValue="90" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:vwapTabView:vwapLeftAccordion:tabCalibVwap"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData :aetherForm:vwapTabView:vwapLeftAccordion:tabCalibVwap"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -297,7 +297,7 @@
                                                 <f:selectItem itemLabel="9 (Estándar)" itemValue="9" />
                                                 <f:selectItem itemLabel="12" itemValue="12" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -310,7 +310,7 @@
                                                 <f:selectItem itemLabel="21 (Estándar)" itemValue="21" />
                                                 <f:selectItem itemLabel="26" itemValue="26" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwHeaderTfBadge :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -328,7 +328,7 @@
                                                 <f:selectItem itemLabel="23" itemValue="23.0" />
                                                 <f:selectItem itemLabel="25 (Fuerte)" itemValue="25.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -342,7 +342,7 @@
                                                 <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
                                                 <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapStateJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwLegendParamsBadge :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -359,7 +359,7 @@
                                                 <f:selectItem itemLabel="12 velas" itemValue="12" />
                                                 <f:selectItem itemLabel="18 velas" itemValue="18" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
-                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable"
+                                                    update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -367,7 +367,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarBreakEven}" id="chkVwBe" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onVwapBeTslChange}" process="@this"
-                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderVwapChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkVwBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
@@ -375,7 +375,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.vwapUsarTSL}" id="chkVwTsl" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onVwapBeTslChange}" process="@this"
-                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderVwapChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkVwTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -601,41 +601,48 @@
                                 <i class="pi pi-wallet" style="margin-right: 4px;"></i>Capital Cuenta (#{dashboardBean.selectedAccountName}): $#{dashboardBean.vwapBtMetrics.formattedInitialCapital} USD
                             </span>
                         </div>
-                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
-                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.vwapBtMetrics.formattedOperatedDays} días</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.vwapDaysBack}d</span>
+                        <div class="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #059669;">
+                                <span class="kpi-lbl">Ventana Backtest</span>
+                                <span class="kpi-val" style="color: #0f172a;">#{dashboardBean.vwapBtMetrics.formattedOperatedDays} días</span>
+                                <span class="kpi-sub">Ventana #{dashboardBean.vwapDaysBack}d</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
-                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.vwapBtMetrics.formattedTotalTrades} Trades</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.vwapBtMetrics.winningTrades} W / #{dashboardBean.vwapBtMetrics.losingTrades} L</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Operaciones</span>
+                                <span class="kpi-val" style="color: #0284c7;">#{dashboardBean.vwapBtMetrics.formattedTotalTrades} Trades</span>
+                                <span class="kpi-sub">#{dashboardBean.vwapBtMetrics.winningTrades} W / #{dashboardBean.vwapBtMetrics.losingTrades} L</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.vwapBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.vwapBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.vwapBtMetrics.formattedTotalReturnPct}%</span>
-                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.vwapBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.vwapBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.vwapBtMetrics.formattedNetProfit} USD</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno Total</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.vwapBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.vwapBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.vwapBtMetrics.formattedTotalReturnPct}%</span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.vwapBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">#{dashboardBean.vwapBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.vwapBtMetrics.formattedNetProfit} USD</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.vwapBtMetrics.formattedFinalCapital}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.vwapBtMetrics.formattedInitialCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #3b82f6;">
+                                <span class="kpi-lbl">Capital Final</span>
+                                <span class="kpi-val" style="color: #0284c7;">$#{dashboardBean.vwapBtMetrics.formattedFinalCapital}</span>
+                                <span class="kpi-sub">Inicial: $#{dashboardBean.vwapBtMetrics.formattedInitialCapital}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.vwapBtMetrics.formattedWinRate}%</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.vwapBtMetrics.formattedProfitFactor}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Win Rate / PF</span>
+                                <span class="kpi-val" style="color: #7e22ce;">#{dashboardBean.vwapBtMetrics.formattedWinRate}%</span>
+                                <span class="kpi-sub">PF: #{dashboardBean.vwapBtMetrics.formattedProfitFactor}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
-                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.vwapBtMetrics.formattedCapitalDisminuido}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.vwapBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.vwapBtMetrics.formattedMinCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.vwapBtMetrics.formattedMaxDrawdown}%</span>
+                                <span class="kpi-sub">Dism. -$#{dashboardBean.vwapBtMetrics.formattedCapitalDisminuido}</span>
                             </div>
                         </div>
                     </div>
 
-                    <div style="background: #ffffff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 12px;">
+                    <h:inputHidden id="vwBtTradesJsonData" value="#{dashboardBean.getStrategyBtTradesJson('VWAP')}" />
+                    <p:tabView id="vwBtInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
+                        onTabShow="if (index === 1) setTimeout(function(){ renderGenericBtPriceChart('vwBtPriceCanvas', 'vwapHistoryJsonData', 'vwBtTradesJsonData', '#4f46e5', 'VWAP'); }, 60); else if (index === 2) setTimeout(function(){ renderGenericBtEquityChart('vwBtEquityCanvas', 'vwBtTradesJsonData', #{dashboardBean.vwapBtMetrics.initialCapital}, '#4f46e5'); }, 60);">
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-list" style="margin-right: 5px; vertical-align: middle;"></i>Detalle de Trades
+                            </f:facet>
+                            <div style="background: #ffffff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 12px;">
                         <span style="font-weight: 800; font-size: 1.12rem; color: #4338ca; display: block; margin-bottom: 8px;">
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados VWAP (#{dashboardBean.selectedVwapPair})
                         </span>
@@ -679,6 +686,24 @@
                             </p:column>
                         </p:dataTable>
                     </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-line" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Precio y Señales
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="vwBtPriceCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-bar" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Curva de Capital
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="vwBtEquityCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                    </p:tabView>
                 </div>
             </p:tab>
 
@@ -690,9 +715,45 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 14px;">
+                        <h:panelGroup id="vwHechosKpiStrip" layout="block" styleClass="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.vwapRealTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.vwapRealTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.vwapRealTradesSummary.totalReturnPct}%
+                                </span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.vwapRealTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.vwapRealTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.vwapRealTradesSummary.formattedNetProfit} USD
+                                </span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.vwapRealTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.vwapRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.vwapRealTradesSummary.openTrades} Activas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.vwapRealTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.vwapRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.vwapRealTradesSummary.closedTrades} Cerradas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.vwapRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.vwapRealTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.vwapRealTradesSummary.formattedTotalPnl}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.vwapRealTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.vwapRealTradesSummary.formattedInitialCapital}</span>
+                            </div>
+                        </h:panelGroup>
                         <div class="hechos-table-header">
                             <span class="hechos-table-title" style="color: #4338ca;">
-                                <i class="pi pi-table" style="color: #4338ca;"></i>Órdenes Reales Ejecutadas (VWAP)
+                                <i class="pi pi-table" style="color: #4338ca;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedVwapPair} con VWAP
                             </span>
                             <div class="hechos-filter-bar">
                                 <div class="hechos-date-field">
@@ -707,7 +768,7 @@
                                     <p:commandButton value="Filtrar" icon="pi pi-filter"
                                         actionListener="#{dashboardBean.loadVwapRealTradesMovimientos}"
                                         process="@this vwRealStartDate vwRealEndDate"
-                                        update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapRealTradesJsonData"
+                                        update=":aetherForm:vwapTabView:vwRealTradesTable :aetherForm:vwapTabView:vwHechosKpiStrip :aetherForm:vwapRealTradesJsonData"
                                         oncomplete="renderVwapChart(false);"
                                         style="background: #4f46e5; border-color: #4338ca; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                                 </div>
@@ -734,16 +795,13 @@
                                     #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                 </span>
                             </p:column>
-                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                <span style="font-weight: 800; color: #4338ca;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                            </p:column>
                             <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                             </p:column>
                             <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                             </p:column>
-                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                             </p:column>
                             <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -751,7 +809,7 @@
                                     #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                 </span>
                             </p:column>
-                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:panelGroup rendered="#{not rt.isSubtotal}">
                                     <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                         #{rt.formattedSize}
@@ -761,10 +819,10 @@
                                     <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                 </h:panelGroup>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                             </p:column>
-                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">

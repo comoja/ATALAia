@@ -3432,6 +3432,138 @@
             .aether-trades-table [style*="monospace"] {
                 font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             }
+
+            /* === GRID UNIFICADO 6 KPIs (BACKTESTING Y HECHOS) — DESKTOP + CELULAR === */
+            .atalaia-kpi-grid-6 {
+                display: grid !important;
+                grid-template-columns: repeat(6, 1fr) !important;
+                gap: 6px !important;
+                margin-bottom: 10px;
+            }
+            .atalaia-kpi-card {
+                background: #f8fafc;
+                border-radius: 7px;
+                padding: 6px 6px;
+                text-align: center;
+                border: 1px solid #e2e8f0;
+                min-width: 0;
+            }
+            .atalaia-kpi-card .kpi-lbl {
+                display: block;
+                font-size: 0.82rem;
+                color: #475569;
+                font-weight: 800;
+                line-height: 1.15;
+                margin-bottom: 2px;
+            }
+            .atalaia-kpi-card .kpi-val {
+                display: block;
+                font-size: 1.22rem;
+                font-weight: 900;
+                line-height: 1.2;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .atalaia-kpi-card .kpi-sub {
+                display: block;
+                font-size: 0.76rem;
+                color: #64748b;
+                font-weight: 600;
+                margin-top: 2px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .atalaia-bt-inner-tabs .ui-tabs-nav {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+                padding: 4px 2px !important;
+            }
+            .atalaia-bt-inner-tabs .ui-tabs-nav li {
+                margin: 0 !important;
+                border-radius: 7px !important;
+            }
+            .atalaia-bt-inner-tabs .ui-tabs-nav li a {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                font-weight: 800 !important;
+                font-size: 0.88rem !important;
+                padding: 7px 12px !important;
+            }
+            .atalaia-bt-chart-box {
+                background: #ffffff;
+                border-radius: 8px;
+                padding: 10px;
+                height: 410px;
+                width: 100%;
+                position: relative;
+            }
+            @media (max-width: 1080px) {
+                .atalaia-kpi-grid-6 {
+                    grid-template-columns: repeat(3, 1fr) !important;
+                }
+            }
+            @media (max-width: 768px) {
+                .atalaia-kpi-grid-6 {
+                    grid-template-columns: repeat(2, 1fr) !important;
+                    gap: 6px !important;
+                }
+                .atalaia-kpi-card {
+                    padding: 7px 5px !important;
+                }
+                .atalaia-kpi-card .kpi-lbl {
+                    font-size: 0.74rem !important;
+                }
+                .atalaia-kpi-card .kpi-val {
+                    font-size: 1.08rem !important;
+                }
+                .atalaia-kpi-card .kpi-sub {
+                    font-size: 0.70rem !important;
+                }
+                .atalaia-bt-inner-tabs .ui-tabs-nav {
+                    display: grid !important;
+                    grid-template-columns: repeat(3, 1fr) !important;
+                    gap: 4px !important;
+                }
+                .atalaia-bt-inner-tabs .ui-tabs-nav li {
+                    width: 100% !important;
+                    text-align: center !important;
+                }
+                .atalaia-bt-inner-tabs .ui-tabs-nav li a {
+                    width: 100% !important;
+                    justify-content: center !important;
+                    padding: 8px 4px !important;
+                    font-size: 0.76rem !important;
+                    white-space: normal !important;
+                    line-height: 1.15 !important;
+                    min-height: 40px !important;
+                }
+                .atalaia-bt-chart-box {
+                    height: 300px !important;
+                    padding: 6px !important;
+                }
+                .hechos-table-header {
+                    flex-direction: column !important;
+                    align-items: stretch !important;
+                    gap: 8px !important;
+                }
+                .hechos-filter-bar {
+                    flex-wrap: wrap !important;
+                    gap: 6px !important;
+                }
+                .hechos-date-field {
+                    flex: 1 1 45% !important;
+                    min-width: 130px !important;
+                }
+                .atalaia-hechos-hide-mobile,
+                th.atalaia-hechos-hide-mobile,
+                td.atalaia-hechos-hide-mobile {
+                    display: none !important;
+                }
+            }
         </style>
     </ui:define>
 
@@ -6073,6 +6205,126 @@
                     }
                 }, { passive: false });
             })();
+
+            // === RENDERIZADORES COMPARTIDOS DE GRÁFICAS DE BACKTESTING (PRECIO+SEÑALES Y CURVA DE CAPITAL) ===
+            window._genericBtCharts = window._genericBtCharts || {};
+            window.renderGenericBtPriceChart = function (canvasId, histSuffix, tradesSuffix, accentColor, labelName) {
+                try {
+                    var canvas = document.getElementById(canvasId);
+                    if (!canvas || typeof Chart === 'undefined') return;
+                    var hEl = document.querySelector("[id$='" + histSuffix + "']");
+                    var tEl = document.querySelector("[id$='" + tradesSuffix + "']");
+                    var hist = [];
+                    var trades = [];
+                    try { hist = JSON.parse((hEl && hEl.value) ? hEl.value : '[]'); } catch (e) { hist = []; }
+                    try { trades = JSON.parse((tEl && tEl.value) ? tEl.value : '[]'); } catch (e) { trades = []; }
+                    if (window._genericBtCharts[canvasId]) {
+                        try { window._genericBtCharts[canvasId].destroy(); } catch (e) {}
+                    }
+                    var labels = [];
+                    var closes = [];
+                    var idxByDate = {};
+                    for (var i = 0; i < hist.length; i++) {
+                        var dt = String(hist[i].datetime || hist[i].date || '');
+                        var px = Number(hist[i].close !== undefined ? hist[i].close : (hist[i].closePrice !== undefined ? hist[i].closePrice : hist[i].price));
+                        if (!isNaN(px) && px > 0) {
+                            idxByDate[dt.substring(0, 16)] = labels.length;
+                            labels.push(dt.length > 10 ? dt.substring(5, 16) : dt);
+                            closes.push(px);
+                        }
+                    }
+                    var longPts = new Array(labels.length).fill(null);
+                    var shortPts = new Array(labels.length).fill(null);
+                    var exitPts = new Array(labels.length).fill(null);
+                    for (var j = 0; j < trades.length; j++) {
+                        var tr = trades[j];
+                        var eDt = String(tr.entryDate || '').substring(0, 16);
+                        var xDt = String(tr.exitDate || '').substring(0, 16);
+                        var eIdx = idxByDate[eDt];
+                        var xIdx = idxByDate[xDt];
+                        var dir = String(tr.direction || '').toUpperCase();
+                        if (eIdx !== undefined) {
+                            var ePx = Number(tr.entryPrice || closes[eIdx]);
+                            if (dir.indexOf('LARG') !== -1 || dir.indexOf('BUY') !== -1 || dir.indexOf('COMPRA') !== -1) longPts[eIdx] = ePx;
+                            else shortPts[eIdx] = ePx;
+                        }
+                        if (xIdx !== undefined) {
+                            exitPts[xIdx] = Number(tr.exitPrice || closes[xIdx]);
+                        }
+                    }
+                    window._genericBtCharts[canvasId] = new Chart(canvas.getContext('2d'), {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                { label: (labelName || 'Precio'), data: closes, borderColor: accentColor || '#0284c7', borderWidth: 1.8, pointRadius: 0, tension: 0.1, fill: false },
+                                { label: 'Entrada LARGO', data: longPts, borderColor: '#16a34a', backgroundColor: '#16a34a', pointStyle: 'triangle', pointRadius: 6, showLine: false },
+                                { label: 'Entrada CORTO', data: shortPts, borderColor: '#dc2626', backgroundColor: '#dc2626', pointStyle: 'triangle', rotation: 180, pointRadius: 6, showLine: false },
+                                { label: 'Salida', data: exitPts, borderColor: '#f59e0b', backgroundColor: '#f59e0b', pointStyle: 'rectRot', pointRadius: 5, showLine: false }
+                            ]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 10, font: { size: 11, weight: 'bold' } } } },
+                            scales: { x: { ticks: { maxTicksLimit: 8, font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } }
+                        }
+                    });
+                } catch (err) { console.warn('renderGenericBtPriceChart error:', err); }
+            };
+
+            window.renderGenericBtEquityChart = function (canvasId, tradesSuffix, initialCap, accentColor) {
+                try {
+                    var canvas = document.getElementById(canvasId);
+                    if (!canvas || typeof Chart === 'undefined') return;
+                    var tEl = document.querySelector("[id$='" + tradesSuffix + "']");
+                    var trades = [];
+                    try { trades = JSON.parse((tEl && tEl.value) ? tEl.value : '[]'); } catch (e) { trades = []; }
+                    if (window._genericBtCharts[canvasId]) {
+                        try { window._genericBtCharts[canvasId].destroy(); } catch (e) {}
+                    }
+                    var cap0 = Number(initialCap || 1000);
+                    if (isNaN(cap0) || cap0 <= 0) cap0 = 1000;
+                    var labels = ['Inicio'];
+                    var eq = [cap0];
+                    var running = cap0;
+                    for (var i = 0; i < trades.length; i++) {
+                        var tr = trades[i];
+                        var acc = Number(tr.accumCapital || 0);
+                        running = (acc > 0) ? acc : (running + Number(tr.pnl || 0));
+                        var dLbl = String(tr.exitDate || tr.entryDate || ('#' + (i + 1)));
+                        labels.push(dLbl.length > 10 ? dLbl.substring(5, 16) : dLbl);
+                        eq.push(Number(running.toFixed(2)));
+                    }
+                    var finalEq = eq[eq.length - 1];
+                    var lineCol = finalEq >= cap0 ? '#10b981' : '#ef4444';
+                    window._genericBtCharts[canvasId] = new Chart(canvas.getContext('2d'), {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: 'Curva de Capital (USD)',
+                                data: eq,
+                                borderColor: lineCol,
+                                backgroundColor: finalEq >= cap0 ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+                                borderWidth: 2.2,
+                                pointRadius: eq.length > 60 ? 0 : 3,
+                                fill: true,
+                                tension: 0.15
+                            }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: { legend: { display: true, position: 'top', labels: { font: { size: 11, weight: 'bold' } } } },
+                            scales: {
+                                x: { ticks: { maxTicksLimit: 8, font: { size: 10 } } },
+                                y: { ticks: { font: { size: 10 }, callback: function (v) { return '$' + Number(v).toLocaleString(); } } }
+                            }
+                        }
+                    });
+                } catch (err) { console.warn('renderGenericBtEquityChart error:', err); }
+            };
             //]]>
         </script>
 

@@ -3192,6 +3192,14 @@ def processSingleUserRatio(dbSession, ratioRecord: Dict[str, Any]) -> None:
             logger.info(f"🗓️ [{accHeader}] {holDetail}. Se omiten nuevas entradas (posiciones vigentes avanzan naturalmente).")
             return
 
+        # Pausa por Noticia de Alto Impacto (ForexFactory: -30 min / +15 min) en cualquiera de las 2 patas
+        from backend.services.newsGuardService import isHighImpactNewsBlocked
+        for _leg_sym in (numerador, denominador):
+            _nb, _nr = isHighImpactNewsBlocked(_leg_sym, dbSession=dbSession)
+            if _nb:
+                logger.info(f"📰 [{accHeader}] {_nr} ({_leg_sym}). Se omiten nuevas entradas en Ratio (posiciones vigentes continúan).")
+                return
+
         # REGLA SELECTIVA DE ENTRADAS: Si hay operaciones abiertas del mismo ciclo, validar selectividad (solo si tipoEntrada es Selectiva)
         tipoEntrada = str(ratioRecord.get("tipoEntrada", "Selectiva")).strip().capitalize()
         if tipoEntrada == "Selectiva" and regularTrades:

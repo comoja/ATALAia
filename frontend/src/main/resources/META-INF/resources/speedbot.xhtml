@@ -38,7 +38,7 @@
 
         <p:tabView id="speedBotTabView" widgetVar="speedBotTabViewWidget"
             activeIndex="#{dashboardBean.activeSpeedBotTabIndex}" onTabShow="handleSpeedBotTabShow(index);">
-            <p:ajax event="tabChange" listener="#{dashboardBean.onSpeedBotTabChange}" update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotRealTradesJsonData" />
+            <p:ajax event="tabChange" listener="#{dashboardBean.onSpeedBotTabChange}" update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotTabView:spbHechosKpiStrip :aetherForm:speedBotRealTradesJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO SPEEDBOT                       -->
@@ -231,7 +231,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onSpeedBotSymbolChange}"
-                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion :aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotActiveTradesJsonData :aetherForm:speedBotRealTradesJsonData :aetherForm:activeSpeedBotPair :aetherForm:speedBotTabView:spbChartHeaderTitle :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion :aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotActiveTradesJsonData :aetherForm:speedBotRealTradesJsonData :aetherForm:activeSpeedBotPair :aetherForm:speedBotTabView:spbChartHeaderTitle :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -270,7 +270,7 @@
                                                 <f:selectItem itemLabel="1 hora" itemValue="1h" />
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbChartHeaderTitle :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:speedBotTabView:speedBotLeftAccordion:tabCalibSpeedBot"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbChartHeaderTitle :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData :aetherForm:speedBotTabView:speedBotLeftAccordion:tabCalibSpeedBot"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -283,7 +283,7 @@
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
                                                 <f:selectItem itemLabel="90 días" itemValue="90" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:speedBotTabView:speedBotLeftAccordion:tabCalibSpeedBot"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData :aetherForm:speedBotTabView:speedBotLeftAccordion:tabCalibSpeedBot"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -301,7 +301,7 @@
                                                 <f:selectItem itemLabel="1.5x ATR" itemValue="1.5" />
                                                 <f:selectItem itemLabel="1.8x ATR" itemValue="1.8" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -314,7 +314,7 @@
                                                 <f:selectItem itemLabel="75% (Estándar)" itemValue="0.75" />
                                                 <f:selectItem itemLabel="80%" itemValue="0.80" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -331,7 +331,7 @@
                                                 <f:selectItem itemLabel="45%" itemValue="0.45" />
                                                 <f:selectItem itemLabel="60%" itemValue="0.60" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbHeaderTfBadge :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -345,7 +345,7 @@
                                                 <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
                                                 <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotStateJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbLegendParamsBadge :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -361,7 +361,7 @@
                                                 <f:selectItem itemLabel="12 velas" itemValue="12" />
                                                 <f:selectItem itemLabel="18 velas" itemValue="18" />
                                                 <p:ajax listener="#{dashboardBean.analyzeSpeedBotPair}" process="@this"
-                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable"
+                                                    update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData"
                                                     oncomplete="renderSpeedBotChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -369,7 +369,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarBreakEven}" id="chkSpbBe" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onSpeedBotBeTslChange}" process="@this"
-                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderSpeedBotChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkSpbBe" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
@@ -377,7 +377,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.speedBotUsarTSL}" id="chkSpbTsl" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onSpeedBotBeTslChange}" process="@this"
-                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:speedBotHistoryJsonData :aetherForm:speedBotSignalsJsonData :aetherForm:speedBotTabView:spbBtInnerTabs:spbBtTradesTable :aetherForm:speedBotTabView:spbBtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderSpeedBotChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkSpbTsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -594,41 +594,48 @@
                                 <i class="pi pi-wallet" style="margin-right: 4px;"></i>Capital Cuenta (#{dashboardBean.selectedAccountName}): $#{dashboardBean.speedBotBtMetrics.formattedInitialCapital} USD
                             </span>
                         </div>
-                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
-                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.speedBotBtMetrics.formattedOperatedDays} días</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.speedBotDaysBack}d</span>
+                        <div class="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #059669;">
+                                <span class="kpi-lbl">Ventana Backtest</span>
+                                <span class="kpi-val" style="color: #0f172a;">#{dashboardBean.speedBotBtMetrics.formattedOperatedDays} días</span>
+                                <span class="kpi-sub">Ventana #{dashboardBean.speedBotDaysBack}d</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
-                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.speedBotBtMetrics.formattedTotalTrades} Trades</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.speedBotBtMetrics.winningTrades} W / #{dashboardBean.speedBotBtMetrics.losingTrades} L</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Operaciones</span>
+                                <span class="kpi-val" style="color: #0284c7;">#{dashboardBean.speedBotBtMetrics.formattedTotalTrades} Trades</span>
+                                <span class="kpi-sub">#{dashboardBean.speedBotBtMetrics.winningTrades} W / #{dashboardBean.speedBotBtMetrics.losingTrades} L</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.speedBotBtMetrics.formattedTotalReturnPct}%</span>
-                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.speedBotBtMetrics.formattedNetProfit} USD</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno Total</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.speedBotBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.speedBotBtMetrics.formattedTotalReturnPct}%</span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">#{dashboardBean.speedBotBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.speedBotBtMetrics.formattedNetProfit} USD</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.speedBotBtMetrics.formattedFinalCapital}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.speedBotBtMetrics.formattedInitialCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #3b82f6;">
+                                <span class="kpi-lbl">Capital Final</span>
+                                <span class="kpi-val" style="color: #0284c7;">$#{dashboardBean.speedBotBtMetrics.formattedFinalCapital}</span>
+                                <span class="kpi-sub">Inicial: $#{dashboardBean.speedBotBtMetrics.formattedInitialCapital}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.speedBotBtMetrics.formattedWinRate}%</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.speedBotBtMetrics.formattedProfitFactor}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Win Rate / PF</span>
+                                <span class="kpi-val" style="color: #7e22ce;">#{dashboardBean.speedBotBtMetrics.formattedWinRate}%</span>
+                                <span class="kpi-sub">PF: #{dashboardBean.speedBotBtMetrics.formattedProfitFactor}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
-                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.speedBotBtMetrics.formattedCapitalDisminuido}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.speedBotBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.speedBotBtMetrics.formattedMinCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.speedBotBtMetrics.formattedMaxDrawdown}%</span>
+                                <span class="kpi-sub">Dism. -$#{dashboardBean.speedBotBtMetrics.formattedCapitalDisminuido}</span>
                             </div>
                         </div>
                     </div>
 
-                    <div style="background: #ffffff; border: 1px solid #fecdd3; border-radius: 8px; padding: 12px;">
+                    <h:inputHidden id="spbBtTradesJsonData" value="#{dashboardBean.getStrategyBtTradesJson('SPEEDBOT')}" />
+                    <p:tabView id="spbBtInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
+                        onTabShow="if (index === 1) setTimeout(function(){ renderGenericBtPriceChart('spbBtPriceCanvas', 'speedBotHistoryJsonData', 'spbBtTradesJsonData', '#e11d48', 'SPEEDBOT'); }, 60); else if (index === 2) setTimeout(function(){ renderGenericBtEquityChart('spbBtEquityCanvas', 'spbBtTradesJsonData', #{dashboardBean.speedBotBtMetrics.initialCapital}, '#e11d48'); }, 60);">
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-list" style="margin-right: 5px; vertical-align: middle;"></i>Detalle de Trades
+                            </f:facet>
+                            <div style="background: #ffffff; border: 1px solid #fecdd3; border-radius: 8px; padding: 12px;">
                         <span style="font-weight: 800; font-size: 1.12rem; color: #be123c; display: block; margin-bottom: 8px;">
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados SPEEDBOT (#{dashboardBean.selectedSpeedBotPair})
                         </span>
@@ -672,6 +679,24 @@
                             </p:column>
                         </p:dataTable>
                     </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-line" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Precio y Señales
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="spbBtPriceCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-bar" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Curva de Capital
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="spbBtEquityCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                    </p:tabView>
                 </div>
             </p:tab>
 
@@ -683,9 +708,45 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #fecdd3; border-radius: 8px; padding: 14px;">
+                        <h:panelGroup id="spbHechosKpiStrip" layout="block" styleClass="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.speedBotRealTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.speedBotRealTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.speedBotRealTradesSummary.totalReturnPct}%
+                                </span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.speedBotRealTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.speedBotRealTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.speedBotRealTradesSummary.formattedNetProfit} USD
+                                </span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.speedBotRealTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.speedBotRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.speedBotRealTradesSummary.openTrades} Activas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.speedBotRealTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.speedBotRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.speedBotRealTradesSummary.closedTrades} Cerradas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.speedBotRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.speedBotRealTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.speedBotRealTradesSummary.formattedTotalPnl}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.speedBotRealTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.speedBotRealTradesSummary.formattedInitialCapital}</span>
+                            </div>
+                        </h:panelGroup>
                         <div class="hechos-table-header">
                             <span class="hechos-table-title" style="color: #be123c;">
-                                <i class="pi pi-table" style="color: #be123c;"></i>Órdenes Reales Ejecutadas (SPEEDBOT)
+                                <i class="pi pi-table" style="color: #be123c;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedSpeedBotPair} con SPEEDBOT
                             </span>
                             <div class="hechos-filter-bar">
                                 <div class="hechos-date-field">
@@ -700,7 +761,7 @@
                                     <p:commandButton value="Filtrar" icon="pi pi-filter"
                                         actionListener="#{dashboardBean.loadSpeedBotRealTradesMovimientos}"
                                         process="@this spbRealStartDate spbRealEndDate"
-                                        update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotRealTradesJsonData"
+                                        update=":aetherForm:speedBotTabView:spbRealTradesTable :aetherForm:speedBotTabView:spbHechosKpiStrip :aetherForm:speedBotRealTradesJsonData"
                                         oncomplete="renderSpeedBotChart(false);"
                                         style="background: #e11d48; border-color: #be123c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                                 </div>
@@ -727,16 +788,13 @@
                                     #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                 </span>
                             </p:column>
-                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                <span style="font-weight: 800; color: #be123c;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                            </p:column>
                             <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                             </p:column>
                             <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                             </p:column>
-                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                             </p:column>
                             <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -744,7 +802,7 @@
                                     #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                 </span>
                             </p:column>
-                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:panelGroup rendered="#{not rt.isSubtotal}">
                                     <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                         #{rt.formattedSize}
@@ -754,10 +812,10 @@
                                     <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                 </h:panelGroup>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                             </p:column>
-                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">

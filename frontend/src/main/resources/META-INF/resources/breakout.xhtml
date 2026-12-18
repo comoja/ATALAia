@@ -46,7 +46,7 @@
         <p:tabView id="breakoutTabView" widgetVar="breakoutTabViewWidget"
             activeIndex="#{dashboardBean.activeBreakoutTabIndex}" onTabShow="handleBreakoutTabShow(index);">
             <p:ajax event="tabChange" listener="#{dashboardBean.onBreakoutTabChange}"
-                update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData" />
+                update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutTabView:brkHechosKpiStrip :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO BREAKOUT                   -->
@@ -758,42 +758,49 @@
                                 </span>
                             </div>
                         </div>
-                        <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;">
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
-                                <span style="display: block; font-size: 0.84rem; color: #065f46; font-weight: 700;">Días Operados</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0f172a;">#{dashboardBean.breakoutBtMetrics.formattedOperatedDays} días</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Ventana #{dashboardBean.breakoutDaysBack}d</span>
+                        <div class="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #059669;">
+                                <span class="kpi-lbl">Ventana Backtest</span>
+                                <span class="kpi-val" style="color: #0f172a;">#{dashboardBean.breakoutBtMetrics.formattedOperatedDays} días</span>
+                                <span class="kpi-sub">Ventana #{dashboardBean.breakoutDaysBack}d</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #0284c7;">
-                                <span style="display: block; font-size: 0.84rem; color: #0369a1; font-weight: 700;">Total Operaciones</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">#{dashboardBean.breakoutBtMetrics.formattedTotalTrades} Trades</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">#{dashboardBean.breakoutBtMetrics.winningTrades} W / #{dashboardBean.breakoutBtMetrics.losingTrades} L</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Operaciones</span>
+                                <span class="kpi-val" style="color: #0284c7;">#{dashboardBean.breakoutBtMetrics.formattedTotalTrades} Trades</span>
+                                <span class="kpi-sub">#{dashboardBean.breakoutBtMetrics.winningTrades} W / #{dashboardBean.breakoutBtMetrics.losingTrades} L</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #10b981;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">% de Retorno</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #{dashboardBean.breakoutBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.breakoutBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.breakoutBtMetrics.formattedTotalReturnPct}%</span>
-                                <span style="display: block; font-size: 0.82rem; font-weight: 700; color: #{dashboardBean.breakoutBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'};">#{dashboardBean.breakoutBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.breakoutBtMetrics.formattedNetProfit} USD</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno Total</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.breakoutBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.breakoutBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.breakoutBtMetrics.formattedTotalReturnPct}%</span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.breakoutBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">#{dashboardBean.breakoutBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.breakoutBtMetrics.formattedNetProfit} USD</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #3b82f6;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Capital Acumulado</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #0284c7;">$#{dashboardBean.breakoutBtMetrics.formattedFinalCapital}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">Inicial: $#{dashboardBean.breakoutBtMetrics.formattedInitialCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #3b82f6;">
+                                <span class="kpi-lbl">Capital Final</span>
+                                <span class="kpi-val" style="color: #0284c7;">$#{dashboardBean.breakoutBtMetrics.formattedFinalCapital}</span>
+                                <span class="kpi-sub">Inicial: $#{dashboardBean.breakoutBtMetrics.formattedInitialCapital}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #7e22ce;">
-                                <span style="display: block; font-size: 0.84rem; color: #64748b; font-weight: 700;">Win Rate / PF</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #7e22ce;">#{dashboardBean.breakoutBtMetrics.formattedWinRate}%</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">PF: #{dashboardBean.breakoutBtMetrics.formattedProfitFactor}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Win Rate / PF</span>
+                                <span class="kpi-val" style="color: #7e22ce;">#{dashboardBean.breakoutBtMetrics.formattedWinRate}%</span>
+                                <span class="kpi-sub">PF: #{dashboardBean.breakoutBtMetrics.formattedProfitFactor}</span>
                             </div>
-                            <div style="background: #f8fafc; border-radius: 6px; padding: 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #ef4444;">
-                                <span style="display: block; font-size: 0.84rem; color: #991b1b; font-weight: 700;">Capital Disminuido</span>
-                                <span style="font-size: 1.22rem; font-weight: 800; color: #ef4444;">-$#{dashboardBean.breakoutBtMetrics.formattedCapitalDisminuido}</span>
-                                <span style="display: block; font-size: 0.78rem; color: #64748b;">DD -#{dashboardBean.breakoutBtMetrics.formattedMaxDrawdown}% · Mín $#{dashboardBean.breakoutBtMetrics.formattedMinCapital}</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.breakoutBtMetrics.formattedMaxDrawdown}%</span>
+                                <span class="kpi-sub">Dism. -$#{dashboardBean.breakoutBtMetrics.formattedCapitalDisminuido}</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- BITÁCORA DETALLADA DE TRADES HISTÓRICOS SIMULADOS -->
-                    <div style="background: #ffffff; border: 1px solid #fed7aa; border-radius: 8px; padding: 12px;">
+                    <h:inputHidden id="brkBtTradesJsonData" value="#{dashboardBean.getStrategyBtTradesJson('BREAKOUT')}" />
+                    <p:tabView id="brkBtInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
+                        onTabShow="if (index === 1) setTimeout(function(){ renderGenericBtPriceChart('brkBtPriceCanvas', 'breakoutHistoryJsonData', 'brkBtTradesJsonData', '#ea580c', 'BREAKOUT'); }, 60); else if (index === 2) setTimeout(function(){ renderGenericBtEquityChart('brkBtEquityCanvas', 'brkBtTradesJsonData', #{dashboardBean.breakoutBtMetrics.initialCapital}, '#ea580c'); }, 60);">
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-list" style="margin-right: 5px; vertical-align: middle;"></i>Detalle de Trades
+                            </f:facet>
+                            <div style="background: #ffffff; border: 1px solid #fed7aa; border-radius: 8px; padding: 12px;">
                         <span
                             style="font-weight: 800; font-size: 1.12rem; color: #ea580c; display: block; margin-bottom: 8px;">
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados
@@ -840,6 +847,24 @@
                             </p:column>
                         </p:dataTable>
                     </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-line" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Precio y Señales
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="brkBtPriceCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-bar" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Curva de Capital
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="brkBtEquityCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                    </p:tabView>
                 </div>
             </p:tab>
 
@@ -853,9 +878,45 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #fed7aa; border-radius: 8px; padding: 14px;">
+                        <h:panelGroup id="brkHechosKpiStrip" layout="block" styleClass="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.breakoutRealTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.breakoutRealTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.breakoutRealTradesSummary.totalReturnPct}%
+                                </span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.breakoutRealTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.breakoutRealTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.breakoutRealTradesSummary.formattedNetProfit} USD
+                                </span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.breakoutRealTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.breakoutRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.breakoutRealTradesSummary.openTrades} Activas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.breakoutRealTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.breakoutRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.breakoutRealTradesSummary.closedTrades} Cerradas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.breakoutRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.breakoutRealTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.breakoutRealTradesSummary.formattedTotalPnl}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.breakoutRealTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.breakoutRealTradesSummary.formattedInitialCapital}</span>
+                            </div>
+                        </h:panelGroup>
                         <div class="hechos-table-header">
                             <span class="hechos-table-title" style="color: #ea580c;">
-                                <i class="pi pi-table" style="color: #ea580c;"></i>Órdenes Reales Ejecutadas (BREAKOUT)
+                                <i class="pi pi-table" style="color: #ea580c;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedBreakoutPair} con BREAKOUT
                             </span>
                             <div class="hechos-filter-bar">
                                 <div class="hechos-date-field">
@@ -872,7 +933,7 @@
                                     <p:commandButton value="Filtrar" icon="pi pi-filter"
                                         actionListener="#{dashboardBean.loadBreakoutRealTradesMovimientos}"
                                         process="@this breakoutRealStartDate breakoutRealEndDate"
-                                        update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData"
+                                        update=":aetherForm:breakoutTabView:breakoutRealTradesTable :aetherForm:breakoutTabView:brkHechosKpiStrip :aetherForm:breakoutRealTradesJsonData :aetherForm:breakoutRealTradesEquityCurveJsonData"
                                         oncomplete="renderBreakoutChart(false);"
                                         style="background: #ea580c; border-color: #ea580c; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                                 </div>
@@ -899,16 +960,13 @@
                                     #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                 </span>
                             </p:column>
-                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                <span style="font-weight: 800; color: #ea580c;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                            </p:column>
                             <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                             </p:column>
                             <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                             </p:column>
-                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                             </p:column>
                             <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -916,7 +974,7 @@
                                     #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                 </span>
                             </p:column>
-                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:panelGroup rendered="#{not rt.isSubtotal}">
                                     <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                         #{rt.formattedSize}
@@ -926,10 +984,10 @@
                                     <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                 </h:panelGroup>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                             </p:column>
-                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">

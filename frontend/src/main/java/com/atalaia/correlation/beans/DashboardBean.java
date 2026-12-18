@@ -1194,6 +1194,7 @@ public class DashboardBean implements Serializable {
         private double totalCommission = 0.0;
         private double netProfit = 0.0;
         private double totalReturnPct = 0.0;
+        private double maxDrawdownPct = 0.0;
         private double initialCapital = 10000.0;
         private double currentCapital = 10000.0;
         private double totalMarginUsed = 0.0;
@@ -1221,6 +1222,9 @@ public class DashboardBean implements Serializable {
         public void setNetProfit(double netProfit) { this.netProfit = netProfit; }
         public double getTotalReturnPct() { return totalReturnPct; }
         public void setTotalReturnPct(double totalReturnPct) { this.totalReturnPct = totalReturnPct; }
+        public double getMaxDrawdownPct() { return maxDrawdownPct; }
+        public void setMaxDrawdownPct(double maxDrawdownPct) { this.maxDrawdownPct = maxDrawdownPct; }
+        public String getFormattedMaxDrawdownPct() { return String.format(java.util.Locale.US, "%.2f", Math.abs(maxDrawdownPct)); }
         public double getInitialCapital() { return initialCapital; }
         public void setInitialCapital(double initialCapital) { this.initialCapital = initialCapital; }
         public double getCurrentCapital() { return currentCapital; }
@@ -5122,6 +5126,7 @@ public class DashboardBean implements Serializable {
                     if (sumNode.has("totalCommission")) s.setTotalCommission(sumNode.get("totalCommission").asDouble());
                     if (sumNode.has("netProfit")) s.setNetProfit(sumNode.get("netProfit").asDouble());
                     if (sumNode.has("totalReturnPct")) s.setTotalReturnPct(sumNode.get("totalReturnPct").asDouble());
+                    if (sumNode.has("maxDrawdownPct")) s.setMaxDrawdownPct(sumNode.get("maxDrawdownPct").asDouble());
                     if (sumNode.has("initialCapital")) s.setInitialCapital(sumNode.get("initialCapital").asDouble());
                     if (sumNode.has("currentCapital")) s.setCurrentCapital(sumNode.get("currentCapital").asDouble());
                     if (sumNode.has("totalMarginUsed")) s.setTotalMarginUsed(sumNode.get("totalMarginUsed").asDouble());
@@ -9569,6 +9574,7 @@ public class DashboardBean implements Serializable {
                 sum.setTotalCommission(sNode.path("totalCommission").asDouble(0.0));
                 sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
                 sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
+                sum.setMaxDrawdownPct(sNode.path("maxDrawdownPct").asDouble(0.0));
                 sum.setInitialCapital(sNode.path("initialCapital").asDouble(1000.0));
                 sum.setCurrentCapital(sNode.path("currentCapital").asDouble(1000.0));
                 sum.setTotalMarginUsed(sNode.path("totalMarginUsed").asDouble(0.0));
@@ -10866,6 +10872,7 @@ public class DashboardBean implements Serializable {
                 sum.setTotalCommission(sNode.path("totalCommission").asDouble(0.0));
                 sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
                 sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
+                sum.setMaxDrawdownPct(sNode.path("maxDrawdownPct").asDouble(0.0));
                 sum.setInitialCapital(sNode.path("initialCapital").asDouble(1000.0));
                 sum.setCurrentCapital(sNode.path("currentCapital").asDouble(1000.0));
                 sum.setTotalMarginUsed(sNode.path("totalMarginUsed").asDouble(0.0));
@@ -12985,6 +12992,7 @@ public class DashboardBean implements Serializable {
                 sum.setTotalCommission(sNode.path("totalCommission").asDouble(0.0));
                 sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
                 sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
+                sum.setMaxDrawdownPct(sNode.path("maxDrawdownPct").asDouble(0.0));
                 sum.setInitialCapital(sNode.path("initialCapital").asDouble(1000.0));
                 sum.setCurrentCapital(sNode.path("currentCapital").asDouble(1000.0));
                 sum.setTotalMarginUsed(sNode.path("totalMarginUsed").asDouble(0.0));
@@ -13739,17 +13747,7 @@ public class DashboardBean implements Serializable {
             if (resp != null && !resp.isEmpty()) {
                 JsonNode root = SHARED_MAPPER.readTree(resp);
                 JsonNode sNode = root.path("summary");
-                RealTradesSummaryDto sum = new RealTradesSummaryDto();
-                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
-                sum.setOpenTrades(sNode.path("openTrades").asInt(0));
-                sum.setClosedTrades(sNode.path("closedTrades").asInt(0));
-                sum.setWinningTrades(sNode.path("winningTrades").asInt(0));
-                sum.setLosingTrades(sNode.path("losingTrades").asInt(0));
-                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
-                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
-                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
-                sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
-                this.silverBulletRealTradesSummary = sum;
+                this.silverBulletRealTradesSummary = buildRealTradesSummary(sNode);
 
                 JsonNode eq = root.path("equityCurve");
                 this.silverBulletRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
@@ -14452,12 +14450,7 @@ public class DashboardBean implements Serializable {
             if (resp != null && !resp.isEmpty()) {
                 JsonNode root = SHARED_MAPPER.readTree(resp);
                 JsonNode sNode = root.path("summary");
-                RealTradesSummaryDto sum = new RealTradesSummaryDto();
-                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
-                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
-                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
-                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
-                this.qtrendRealTradesSummary = sum;
+                this.qtrendRealTradesSummary = buildRealTradesSummary(sNode);
                 JsonNode eq = root.path("equityCurve");
                 this.qtrendRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
                 List<RealTradeItemDto> items = new ArrayList<>();
@@ -15106,12 +15099,7 @@ public class DashboardBean implements Serializable {
             if (resp != null && !resp.isEmpty()) {
                 JsonNode root = SHARED_MAPPER.readTree(resp);
                 JsonNode sNode = root.path("summary");
-                RealTradesSummaryDto sum = new RealTradesSummaryDto();
-                sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
-                sum.setWinRate(sNode.path("winRate").asDouble(0.0));
-                sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
-                sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
-                this.ichimokuRealTradesSummary = sum;
+                this.ichimokuRealTradesSummary = buildRealTradesSummary(sNode);
                 JsonNode eq = root.path("equityCurve");
                 this.ichimokuRealTradesEquityCurveJson = eq.isArray() ? SHARED_MAPPER.writeValueAsString(eq) : "[]";
                 List<RealTradeItemDto> items = new ArrayList<>();
@@ -16961,6 +16949,65 @@ public class DashboardBean implements Serializable {
     }
 
 
+    private RealTradesSummaryDto buildRealTradesSummary(JsonNode sNode) {
+        RealTradesSummaryDto sum = new RealTradesSummaryDto();
+        if (sNode == null || sNode.isMissingNode()) return sum;
+        sum.setTotalTrades(sNode.path("totalTrades").asInt(0));
+        sum.setOpenTrades(sNode.path("openTrades").asInt(0));
+        sum.setClosedTrades(sNode.path("closedTrades").asInt(0));
+        sum.setWinningTrades(sNode.path("winningTrades").asInt(0));
+        sum.setLosingTrades(sNode.path("losingTrades").asInt(0));
+        sum.setWinRate(sNode.path("winRate").asDouble(0.0));
+        sum.setProfitFactor(sNode.path("profitFactor").asDouble(0.0));
+        sum.setTotalPnl(sNode.path("totalPnl").asDouble(0.0));
+        sum.setTotalCommission(sNode.path("totalCommission").asDouble(0.0));
+        sum.setNetProfit(sNode.path("netProfit").asDouble(0.0));
+        sum.setTotalReturnPct(sNode.path("totalReturnPct").asDouble(0.0));
+        sum.setMaxDrawdownPct(sNode.path("maxDrawdownPct").asDouble(0.0));
+        sum.setInitialCapital(sNode.path("initialCapital").asDouble(1000.0));
+        sum.setCurrentCapital(sNode.path("currentCapital").asDouble(1000.0));
+        sum.setTotalMarginUsed(sNode.path("totalMarginUsed").asDouble(0.0));
+        sum.setAccountName(sNode.path("accountName").asText(""));
+        sum.setTotalCycles(sNode.path("totalCycles").asInt(0));
+        sum.setStartDate(sNode.path("startDate").asText("-"));
+        sum.setEndDate(sNode.path("endDate").asText("-"));
+        sum.setTotalDays(sNode.path("totalDays").asInt(0));
+        sum.setAvgCycleHours(sNode.path("avgCycleHours").asDouble(0.0));
+        sum.setAvgCycleDays(sNode.path("avgCycleDays").asDouble(0.0));
+        return sum;
+    }
+
+    public String getStrategyBtTradesJson(String strategyKey) {
+        List<SignalTradeDto> src = null;
+        if ("BREAKOUT".equalsIgnoreCase(strategyKey)) src = this.breakoutBtTradesList;
+        else if ("SILVERBULLET".equalsIgnoreCase(strategyKey)) src = this.silverBulletBtTradesList;
+        else if ("QTREND".equalsIgnoreCase(strategyKey)) src = this.qtrendBtTradesList;
+        else if ("ICHIMOKU".equalsIgnoreCase(strategyKey)) src = this.ichimokuBtTradesList;
+        else if ("VWAP".equalsIgnoreCase(strategyKey)) src = this.vwapBtTradesList;
+        else if ("PATRON4H".equalsIgnoreCase(strategyKey)) src = this.patron4hBtTradesList;
+        else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) src = this.speedBotBtTradesList;
+        if (src == null || src.isEmpty()) return "[]";
+        try {
+            List<java.util.Map<String, Object>> arr = new ArrayList<>();
+            for (SignalTradeDto t : src) {
+                if (t == null) continue;
+                java.util.Map<String, Object> m = new java.util.HashMap<>();
+                m.put("direction", t.getDirection());
+                m.put("entryDate", t.getEntryDate());
+                m.put("exitDate", t.getExitDate());
+                m.put("entryPrice", t.getEntryPriceA());
+                m.put("exitPrice", t.getExitPriceA());
+                m.put("pnl", t.getPnl());
+                m.put("accumCapital", t.getAccumCapital());
+                m.put("exitReason", t.getExitReason());
+                arr.add(m);
+            }
+            return SHARED_MAPPER.writeValueAsString(arr);
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
     // =========================================================================
     // HECHOS (TRADES REALES) REUTILIZABLE PARA VWAP, PATRON4H Y SPEEDBOT
     // =========================================================================
@@ -16979,6 +17026,10 @@ public class DashboardBean implements Serializable {
             String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
             if (resp == null || resp.isEmpty()) return out;
             JsonNode root = SHARED_MAPPER.readTree(resp);
+            RealTradesSummaryDto sum = buildRealTradesSummary(root.path("summary"));
+            if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesSummary = sum;
+            else if ("PATRON4H".equalsIgnoreCase(strategyKey)) this.patron4hRealTradesSummary = sum;
+            else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) this.speedBotRealTradesSummary = sum;
             JsonNode tradesNode = root.path("trades");
             String rawTradesJson = (tradesNode != null && tradesNode.isArray()) ? tradesNode.toString() : "[]";
             if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesJson = rawTradesJson;
@@ -17015,6 +17066,8 @@ public class DashboardBean implements Serializable {
     private java.util.Date vwapRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
     private java.util.Date vwapRealTradesEndDate = new java.util.Date();
     private List<RealTradeItemDto> vwapRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto vwapRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getVwapRealTradesSummary() { return vwapRealTradesSummary; }
     public java.util.Date getVwapRealTradesStartDate() { return vwapRealTradesStartDate; }
     public void setVwapRealTradesStartDate(java.util.Date d) { this.vwapRealTradesStartDate = d; }
     public java.util.Date getVwapRealTradesEndDate() { return vwapRealTradesEndDate; }
@@ -17026,6 +17079,8 @@ public class DashboardBean implements Serializable {
     private java.util.Date patron4hRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
     private java.util.Date patron4hRealTradesEndDate = new java.util.Date();
     private List<RealTradeItemDto> patron4hRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto patron4hRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getPatron4hRealTradesSummary() { return patron4hRealTradesSummary; }
     public java.util.Date getPatron4hRealTradesStartDate() { return patron4hRealTradesStartDate; }
     public void setPatron4hRealTradesStartDate(java.util.Date d) { this.patron4hRealTradesStartDate = d; }
     public java.util.Date getPatron4hRealTradesEndDate() { return patron4hRealTradesEndDate; }
@@ -17037,6 +17092,8 @@ public class DashboardBean implements Serializable {
     private java.util.Date speedBotRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
     private java.util.Date speedBotRealTradesEndDate = new java.util.Date();
     private List<RealTradeItemDto> speedBotRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto speedBotRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getSpeedBotRealTradesSummary() { return speedBotRealTradesSummary; }
     public java.util.Date getSpeedBotRealTradesStartDate() { return speedBotRealTradesStartDate; }
     public void setSpeedBotRealTradesStartDate(java.util.Date d) { this.speedBotRealTradesStartDate = d; }
     public java.util.Date getSpeedBotRealTradesEndDate() { return speedBotRealTradesEndDate; }

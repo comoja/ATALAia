@@ -6797,13 +6797,22 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         sorted_closed = sorted(closed_trades, key=lambda x: x["closeTime"] or x["openTime"])
         equity_curve = [{"x": "Inicio", "y": initial_capital}]
         acc_eq = initial_capital
+        peak_eq_real = initial_capital if initial_capital > 0 else 0.0
+        max_dd_real_pct = 0.0
         for ct in sorted_closed:
             acc_eq += ct["netPnl"]
+            if acc_eq > peak_eq_real:
+                peak_eq_real = acc_eq
+            if peak_eq_real > 0:
+                dd_cur = ((peak_eq_real - acc_eq) / peak_eq_real) * 100.0
+                if dd_cur > max_dd_real_pct:
+                    max_dd_real_pct = dd_cur
             d_label = ct["closeTime"] if ct["closeTime"] else ct["openTime"]
             equity_curve.append({"x": d_label, "y": round(acc_eq, 2)})
 
         summary = {
             "totalTrades": len(trades_list),
+            "maxDrawdownPct": round(max_dd_real_pct, 2),
             "openTrades": len(open_trades),
             "closedTrades": len(closed_trades),
             "winningTrades": winning_count,

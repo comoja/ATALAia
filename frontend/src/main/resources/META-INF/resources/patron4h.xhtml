@@ -38,7 +38,7 @@
 
         <p:tabView id="patron4hTabView" widgetVar="patron4hTabViewWidget"
             activeIndex="#{dashboardBean.activePatron4hTabIndex}" onTabShow="handlePatron4hTabShow(index);">
-            <p:ajax event="tabChange" listener="#{dashboardBean.onPatron4hTabChange}" update=":aetherForm:patron4hTabView:p4RealTradesTable :aetherForm:patron4hRealTradesJsonData" />
+            <p:ajax event="tabChange" listener="#{dashboardBean.onPatron4hTabChange}" update=":aetherForm:patron4hTabView:p4RealTradesTable :aetherForm:patron4hTabView:p4HechosKpiStrip :aetherForm:patron4hRealTradesJsonData" />
 
             <!-- ===================================================================== -->
             <!-- PESTAÑA 1: CALIBRACIÓN Y MONITOREO EN VIVO PATRON4H                       -->
@@ -228,7 +228,7 @@
                                                 <f:selectItems value="#{dashboardBean.availablePairs}" var="p"
                                                     itemLabel="#{p.desc}" itemValue="#{p.pairName}" />
                                                 <p:ajax listener="#{dashboardBean.onPatron4hSymbolChange}"
-                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion :aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hActiveTradesJsonData :aetherForm:patron4hRealTradesJsonData :aetherForm:activePatron4hPair :aetherForm:patron4hTabView:p4ChartHeaderTitle :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion :aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hActiveTradesJsonData :aetherForm:patron4hRealTradesJsonData :aetherForm:activePatron4hPair :aetherForm:patron4hTabView:p4ChartHeaderTitle :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -267,7 +267,7 @@
                                                 <f:selectItem itemLabel="1 hora" itemValue="1h" />
                                                 <f:selectItem itemLabel="4 horas" itemValue="4h" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4ChartHeaderTitle :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:patron4hTabView:patron4hLeftAccordion:tabCalibPatron4h"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4ChartHeaderTitle :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData :aetherForm:patron4hTabView:patron4hLeftAccordion:tabCalibPatron4h"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -280,7 +280,7 @@
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
                                                 <f:selectItem itemLabel="90 días" itemValue="90" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:patron4hTabView:patron4hLeftAccordion:tabCalibPatron4h"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData :aetherForm:patron4hTabView:patron4hLeftAccordion:tabCalibPatron4h"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -297,7 +297,7 @@
                                                 <f:selectItem itemLabel="0.01% (Estándar)" itemValue="0.0001" />
                                                 <f:selectItem itemLabel="0.02%" itemValue="0.0002" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -310,7 +310,7 @@
                                                 <f:selectItem itemLabel="0.05% (Estándar)" itemValue="0.0005" />
                                                 <f:selectItem itemLabel="0.10%" itemValue="0.001" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -327,7 +327,7 @@
                                                 <f:selectItem itemLabel="1.5x ATR (Estándar)" itemValue="1.5" />
                                                 <f:selectItem itemLabel="2.0x ATR" itemValue="2.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4HeaderTfBadge :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -341,7 +341,7 @@
                                                 <f:selectItem itemLabel="1 : 2.5" itemValue="2.5" />
                                                 <f:selectItem itemLabel="1 : 3.0" itemValue="3.0" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hStateJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4LegendParamsBadge :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -357,7 +357,7 @@
                                                 <f:selectItem itemLabel="12 velas" itemValue="12" />
                                                 <f:selectItem itemLabel="18 velas" itemValue="18" />
                                                 <p:ajax listener="#{dashboardBean.analyzePatron4hPair}" process="@this"
-                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable"
+                                                    update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData"
                                                     oncomplete="renderPatron4hChart(false);" />
                                             </p:selectOneMenu>
                                         </div>
@@ -365,7 +365,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarBreakEven}" id="chkP4Be" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onPatron4hBeTslChange}" process="@this"
-                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderPatron4hChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkP4Be" style="font-size: 0.84rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
@@ -373,7 +373,7 @@
                                             <div style="display: flex; align-items: center; gap: 4px;">
                                                 <p:selectBooleanCheckbox value="#{dashboardBean.patron4hUsarTSL}" id="chkP4Tsl" disabled="#{dashboardBean.readOnly}">
                                                     <p:ajax listener="#{dashboardBean.onPatron4hBeTslChange}" process="@this"
-                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtTradesTable :aetherForm:growl"
+                                                        update=":aetherForm:patron4hHistoryJsonData :aetherForm:patron4hSignalsJsonData :aetherForm:patron4hTabView:p4BtInnerTabs:p4BtTradesTable :aetherForm:patron4hTabView:p4BtTradesJsonData :aetherForm:growl"
                                                         oncomplete="renderPatron4hChart(false);" />
                                                 </p:selectBooleanCheckbox>
                                                 <label for="chkP4Tsl" style="font-size: 0.84rem; font-weight: 600; color: #334155;">Trailing SL (EMA Lenta)</label>
@@ -576,32 +576,47 @@
                         style="display: inline-block; width: 34px; height: 30px; -webkit-mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; mask: url('#{request.contextPath}/resources/images/backtest.png') no-repeat center / contain; background-color: currentColor; vertical-align: middle;"></span>
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
-                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px;">
-                        <div style="background: #ecfdf5; border: 1.5px solid #6ee7b7; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #065f46;">Win Rate</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #059669;">#{dashboardBean.patron4hBtMetrics.formattedWinRate}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.patron4hBtMetrics.winningTrades} W / #{dashboardBean.patron4hBtMetrics.losingTrades} L</span>
-                        </div>
-                        <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #166534;">Profit Factor</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #16a34a;">#{dashboardBean.patron4hBtMetrics.formattedProfitFactor}</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Esperanza Matemática</span>
-                        </div>
-                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #334155;">PnL Neto Estimado</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #{dashboardBean.patron4hBtMetrics.netProfit >= 0 ? '#16a34a' : '#dc2626'};">
-                                $#{dashboardBean.patron4hBtMetrics.formattedNetProfit} USD
+                    <div class="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #059669;">
+                                <span class="kpi-lbl">Ventana Backtest</span>
+                                <span class="kpi-val" style="color: #0f172a;">#{dashboardBean.patron4hBtMetrics.formattedOperatedDays} días</span>
+                                <span class="kpi-sub">Ventana #{dashboardBean.patron4hDaysBack}d</span>
                             </div>
-                            <span style="font-size: 0.75rem; color: #64748b;">#{dashboardBean.patron4hBtMetrics.totalTrades} Operaciones</span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Operaciones</span>
+                                <span class="kpi-val" style="color: #0284c7;">#{dashboardBean.patron4hBtMetrics.formattedTotalTrades} Trades</span>
+                                <span class="kpi-sub">#{dashboardBean.patron4hBtMetrics.winningTrades} W / #{dashboardBean.patron4hBtMetrics.losingTrades} L</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno Total</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.patron4hBtMetrics.totalReturnPct >= 0 ? '#10b981' : '#ef4444'};">#{dashboardBean.patron4hBtMetrics.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.patron4hBtMetrics.formattedTotalReturnPct}%</span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.patron4hBtMetrics.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">#{dashboardBean.patron4hBtMetrics.netProfit >= 0 ? '+' : ''}$#{dashboardBean.patron4hBtMetrics.formattedNetProfit} USD</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #3b82f6;">
+                                <span class="kpi-lbl">Capital Final</span>
+                                <span class="kpi-val" style="color: #0284c7;">$#{dashboardBean.patron4hBtMetrics.formattedFinalCapital}</span>
+                                <span class="kpi-sub">Inicial: $#{dashboardBean.patron4hBtMetrics.formattedInitialCapital}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Win Rate / PF</span>
+                                <span class="kpi-val" style="color: #7e22ce;">#{dashboardBean.patron4hBtMetrics.formattedWinRate}%</span>
+                                <span class="kpi-sub">PF: #{dashboardBean.patron4hBtMetrics.formattedProfitFactor}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.patron4hBtMetrics.formattedMaxDrawdown}%</span>
+                                <span class="kpi-sub">Dism. -$#{dashboardBean.patron4hBtMetrics.formattedCapitalDisminuido}</span>
+                            </div>
                         </div>
-                        <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px; padding: 10px; text-align: center;">
-                            <span style="font-size: 0.8rem; font-weight: 700; color: #991b1b;">Max Drawdown</span>
-                            <div style="font-size: 1.6rem; font-weight: 900; color: #dc2626;">-#{dashboardBean.patron4hBtMetrics.formattedMaxDrawdown}%</div>
-                            <span style="font-size: 0.75rem; color: #64748b;">Control de Pérdida</span>
-                        </div>
-                    </div>
 
-                    <div style="background: #ffffff; border: 1px solid #a7f3d0; border-radius: 8px; padding: 12px;">
+                    <h:inputHidden id="p4BtTradesJsonData" value="#{dashboardBean.getStrategyBtTradesJson('PATRON4H')}" />
+                    <p:tabView id="p4BtInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
+                        onTabShow="if (index === 1) setTimeout(function(){ renderGenericBtPriceChart('p4BtPriceCanvas', 'patron4hHistoryJsonData', 'p4BtTradesJsonData', '#059669', 'PATRON4H'); }, 60); else if (index === 2) setTimeout(function(){ renderGenericBtEquityChart('p4BtEquityCanvas', 'p4BtTradesJsonData', #{dashboardBean.patron4hBtMetrics.initialCapital}, '#059669'); }, 60);">
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-list" style="margin-right: 5px; vertical-align: middle;"></i>Detalle de Trades
+                            </f:facet>
+                            <div style="background: #ffffff; border: 1px solid #a7f3d0; border-radius: 8px; padding: 12px;">
                         <span style="font-weight: 800; font-size: 1.12rem; color: #047857; display: block; margin-bottom: 8px;">
                             <i class="pi pi-list" style="margin-right: 6px;"></i>Bitácora de Trades Simulados PATRON4H (#{dashboardBean.selectedPatron4hPair})
                         </span>
@@ -645,6 +660,24 @@
                             </p:column>
                         </p:dataTable>
                     </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-line" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Precio y Señales
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="p4BtPriceCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                        <p:tab>
+                            <f:facet name="title">
+                                <i class="pi pi-chart-bar" style="margin-right: 5px; vertical-align: middle;"></i>Gráfica Curva de Capital
+                            </f:facet>
+                            <div class="atalaia-bt-chart-box">
+                                <canvas id="p4BtEquityCanvas"></canvas>
+                            </div>
+                        </p:tab>
+                    </p:tabView>
                 </div>
             </p:tab>
 
@@ -656,9 +689,45 @@
                 </f:facet>
                 <div style="padding: 12px; overflow-y: auto; height: 100%; box-sizing: border-box;">
                     <div style="background: #ffffff; border: 1px solid #a7f3d0; border-radius: 8px; padding: 14px;">
+                        <h:panelGroup id="p4HechosKpiStrip" layout="block" styleClass="atalaia-kpi-grid-6">
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.patron4hRealTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.patron4hRealTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.patron4hRealTradesSummary.totalReturnPct}%
+                                </span>
+                                <span class="kpi-sub" style="color: #{dashboardBean.patron4hRealTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.patron4hRealTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.patron4hRealTradesSummary.formattedNetProfit} USD
+                                </span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.patron4hRealTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.patron4hRealTradesSummary.closedTrades} Cerradas | #{dashboardBean.patron4hRealTradesSummary.openTrades} Activas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.patron4hRealTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.patron4hRealTradesSummary.winningTrades} Ganadas / #{dashboardBean.patron4hRealTradesSummary.closedTrades} Cerradas</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.patron4hRealTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.patron4hRealTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.patron4hRealTradesSummary.formattedTotalPnl}</span>
+                            </div>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.patron4hRealTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.patron4hRealTradesSummary.formattedInitialCapital}</span>
+                            </div>
+                        </h:panelGroup>
                         <div class="hechos-table-header">
                             <span class="hechos-table-title" style="color: #047857;">
-                                <i class="pi pi-table" style="color: #047857;"></i>Órdenes Reales Ejecutadas (PATRON4H)
+                                <i class="pi pi-table" style="color: #047857;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedPatron4hPair} con PATRON4H
                             </span>
                             <div class="hechos-filter-bar">
                                 <div class="hechos-date-field">
@@ -673,7 +742,7 @@
                                     <p:commandButton value="Filtrar" icon="pi pi-filter"
                                         actionListener="#{dashboardBean.loadPatron4hRealTradesMovimientos}"
                                         process="@this p4RealStartDate p4RealEndDate"
-                                        update=":aetherForm:patron4hTabView:p4RealTradesTable :aetherForm:patron4hRealTradesJsonData"
+                                        update=":aetherForm:patron4hTabView:p4RealTradesTable :aetherForm:patron4hTabView:p4HechosKpiStrip :aetherForm:patron4hRealTradesJsonData"
                                         oncomplete="renderPatron4hChart(false);"
                                         style="background: #059669; border-color: #047857; color: #fff; font-weight: 700; font-size: 0.85rem;" />
                                 </div>
@@ -700,16 +769,13 @@
                                     #{rt.isSubtotal ? '' : (rt.ticketId != null and rt.ticketId ne '' ? rt.ticketId : rt.idTrade)}
                                 </span>
                             </p:column>
-                            <p:column headerText="Símbolo" style="width: 8%; text-align: center;">
-                                <span style="font-weight: 800; color: #047857;">#{rt.isSubtotal ? '' : rt.symbol}</span>
-                            </p:column>
                             <p:column headerText="Dirección" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 800; color: #{rt.directionColor};">#{rt.isSubtotal ? '' : rt.direction}</span>
                             </p:column>
                             <p:column headerText="Estatus" style="width: 8%; text-align: center;">
                                 <span style="font-weight: 700; color: #{rt.statusColor};">#{rt.isSubtotal ? '' : rt.statusLabel}</span>
                             </p:column>
-                            <p:column headerText="Comisión" style="text-align: right; width: 8%;">
+                            <p:column headerText="Comisión" style="text-align: right; width: 8%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span style="color: #b45309; font-weight: #{rt.isSubtotal ? '900' : '700'};">$#{rt.formattedCommission}</span>
                             </p:column>
                             <p:column headerText="PnL Neto ($)" style="text-align: right; width: 11%;">
@@ -717,7 +783,7 @@
                                     #{rt.netPnl >= 0 ? '+' : ''}$#{rt.formattedNetPnl}
                                 </span>
                             </p:column>
-                            <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                            <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:panelGroup rendered="#{not rt.isSubtotal}">
                                     <span style="font-weight: 800; color: #{rt.volumeColor}; background: #{rt.volumeBgColor}; border: 1px solid #{rt.volumeBorderColor}; padding: 2px 8px; border-radius: 12px; font-size: 0.9em; display: inline-block;">
                                         #{rt.formattedSize}
@@ -727,10 +793,10 @@
                                     <span style="font-weight: 900; color: #0f172a;">#{rt.formattedSize}</span>
                                 </h:panelGroup>
                             </p:column>
-                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedEntryPrice}</span>
                             </p:column>
-                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                            <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">

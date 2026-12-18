@@ -1459,7 +1459,7 @@
                         </div>
 
                         <!-- Primer Bloque de Información: Métricas de Operación, Margen y Capital Requerido (Agrupado idéntico al Bloque 2) -->
-                        <div
+                        <div class="atalaia-kpi-grid-6"
                             style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 8px;">
                             <div
                                 style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #f1f5f9; border-top: 3px solid #059669;">
@@ -1652,7 +1652,7 @@ line-height: 1.2;">
                     </div>
 
                     <!-- Sub-Pestañas Internas de Cruces RIDE -->
-                    <p:tabView id="crucesEmaInnerTabs" styleClass="compact-inner-tabs"
+                    <p:tabView id="crucesEmaInnerTabs" styleClass="compact-inner-tabs atalaia-bt-inner-tabs"
                         onTabShow="if (index === 1) setTimeout(renderSignalBtNormalizedChart, 50); else if (index === 2) setTimeout(renderSignalComparisonChart, 50);">
 
                         <!-- SUB-PESTAÑA 1: BITÁCORA DETALLADA DE TRADES -->
@@ -2152,85 +2152,51 @@ line-height: 1.2;">
                             </div>
                         </div>
 
-                        <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
+                        <div class="atalaia-kpi-grid-6">
                             <!-- KPI 1: PnL Neto Total Realizado -->
-                            <div
-                                style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                                <span
-                                    style="display: block; font-size: 1.15rem; color: #1e293b; font-weight: 800; margin-bottom: 2px;">Retorno
-                                    / PnL Real</span>
-                                <span
-                                    style="font-size: 1.60rem; font-weight: 900; color: #{dashboardBean.realTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'}; line-height: 1.2;">
-                                    #{dashboardBean.realTradesSummary.totalReturnPct >= 0 ? '+' :
-                                    ''}#{dashboardBean.realTradesSummary.totalReturnPct}%
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #10b981;">
+                                <span class="kpi-lbl">Retorno / PnL Real</span>
+                                <span class="kpi-val" style="color: #{dashboardBean.realTradesSummary.netProfit >= 0 ? '#10b981' : '#ef4444'};">
+                                    #{dashboardBean.realTradesSummary.totalReturnPct >= 0 ? '+' : ''}#{dashboardBean.realTradesSummary.totalReturnPct}%
                                 </span>
-                                <span
-                                    style="display: block; font-size: 1.02rem; color: #{dashboardBean.realTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800; margin-top: 1px;">
-                                    #{dashboardBean.realTradesSummary.netProfit >= 0 ? '+' :
-                                    ''}$#{dashboardBean.realTradesSummary.formattedNetProfit} USD
+                                <span class="kpi-sub" style="color: #{dashboardBean.realTradesSummary.netProfit >= 0 ? '#15803d' : '#b91c1c'}; font-weight: 800;">
+                                    #{dashboardBean.realTradesSummary.netProfit >= 0 ? '+' : ''}$#{dashboardBean.realTradesSummary.formattedNetProfit} USD
                                 </span>
                             </div>
 
                             <!-- KPI 2: Total de Operaciones -->
-                            <div
-                                style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                                <span
-                                    style="display: block; font-size: 1.15rem; color: #1e293b; font-weight: 800; margin-bottom: 2px;">Total
-                                    Movimientos</span>
-                                <span style="font-size: 1.60rem; font-weight: 900; color: #0f766e; line-height: 1.2;">
-                                    #{dashboardBean.realTradesSummary.totalTrades}
-                                </span>
-                                <span
-                                    style="display: block; font-size: 0.95rem; color: #475569; font-weight: 700; margin-top: 1px;">
-                                    #{dashboardBean.realTradesSummary.closedTrades} Cerradas |
-                                    #{dashboardBean.realTradesSummary.openTrades} Activas
-                                </span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #0284c7;">
+                                <span class="kpi-lbl">Total Movimientos</span>
+                                <span class="kpi-val" style="color: #0f766e;">#{dashboardBean.realTradesSummary.totalTrades}</span>
+                                <span class="kpi-sub">#{dashboardBean.realTradesSummary.closedTrades} Cerradas | #{dashboardBean.realTradesSummary.openTrades} Activas</span>
                             </div>
 
                             <!-- KPI 3: Win Rate Real -->
-                            <div
-                                style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                                <span
-                                    style="display: block; font-size: 1.15rem; color: #1e293b; font-weight: 800; margin-bottom: 2px;">Win
-                                    Rate Real</span>
-                                <span style="font-size: 1.60rem; font-weight: 900; color: #047857; line-height: 1.2;">
-                                    #{dashboardBean.realTradesSummary.winRate}%
-                                </span>
-                                <span
-                                    style="display: block; font-size: 0.95rem; color: #475569; font-weight: 700; margin-top: 1px;">
-                                    #{dashboardBean.realTradesSummary.winningTrades} Ganadas /
-                                    #{dashboardBean.realTradesSummary.closedTrades} Cerradas
-                                </span>
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #047857;">
+                                <span class="kpi-lbl">Win Rate Real</span>
+                                <span class="kpi-val" style="color: #047857;">#{dashboardBean.realTradesSummary.winRate}%</span>
+                                <span class="kpi-sub">#{dashboardBean.realTradesSummary.winningTrades} Ganadas / #{dashboardBean.realTradesSummary.closedTrades} Cerradas</span>
                             </div>
 
-                            <!-- KPI 4: Profit Factor Real -->
-                            <div
-                                style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                                <span
-                                    style="display: block; font-size: 1.15rem; color: #1e293b; font-weight: 800; margin-bottom: 2px;">Profit
-                                    Factor Real</span>
-                                <span style="font-size: 1.60rem; font-weight: 900; color: #334155; line-height: 1.2;">
-                                    #{dashboardBean.realTradesSummary.profitFactor}
-                                </span>
-                                <span
-                                    style="display: block; font-size: 0.95rem; color: #475569; font-weight: 700; margin-top: 1px;">
-                                    PnL Bruto: $#{dashboardBean.realTradesSummary.formattedTotalPnl}
-                                </span>
+                            <!-- KPI 4: Max Drawdown Real -->
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #ef4444;">
+                                <span class="kpi-lbl">Max Drawdown Real</span>
+                                <span class="kpi-val" style="color: #ef4444;">-#{dashboardBean.realTradesSummary.formattedMaxDrawdownPct}%</span>
+                                <span class="kpi-sub">Caída Máx. Realizada</span>
                             </div>
 
-                            <!-- KPI 5: Comisiones del Broker -->
-                            <div
-                                style="background: #f8fafc; border-radius: 6px; padding: 5px 6px; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                                <span
-                                    style="display: block; font-size: 1.15rem; color: #1e293b; font-weight: 800; margin-bottom: 2px;">Comisiones
-                                    Broker</span>
-                                <span style="font-size: 1.60rem; font-weight: 900; color: #b45309; line-height: 1.2;">
-                                    $#{dashboardBean.realTradesSummary.formattedTotalCommission} USD
-                                </span>
-                                <span
-                                    style="display: block; font-size: 0.95rem; color: #475569; font-weight: 700; margin-top: 1px;">
-                                    Capital Base: $#{dashboardBean.realTradesSummary.formattedInitialCapital}
-                                </span>
+                            <!-- KPI 5: Profit Factor Real -->
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #7e22ce;">
+                                <span class="kpi-lbl">Profit Factor Real</span>
+                                <span class="kpi-val" style="color: #334155;">#{dashboardBean.realTradesSummary.profitFactor}</span>
+                                <span class="kpi-sub">PnL Bruto: $#{dashboardBean.realTradesSummary.formattedTotalPnl}</span>
+                            </div>
+
+                            <!-- KPI 6: Comisiones del Broker -->
+                            <div class="atalaia-kpi-card" style="border-top: 3px solid #b45309;">
+                                <span class="kpi-lbl">Comisiones Broker</span>
+                                <span class="kpi-val" style="color: #b45309;">$#{dashboardBean.realTradesSummary.formattedTotalCommission} USD</span>
+                                <span class="kpi-sub">Capital Base: $#{dashboardBean.realTradesSummary.formattedInitialCapital}</span>
                             </div>
                         </div>
                     </div>
@@ -2249,7 +2215,7 @@ line-height: 1.2;">
                             <div style="background: #ffffff; border-radius: 8px; padding: 14px;">
                                 <div class="hechos-table-header">
                                     <span class="hechos-table-title">
-                                        <i class="pi pi-table" style="color: #059669;"></i>Registro Histórico y Activo de Operaciones
+                                        <i class="pi pi-table" style="color: #059669;"></i>Órdenes Ejecutadas en #{dashboardBean.selectedPair} / #{dashboardBean.selectedPair2} con RATIOS
                                     </span>
 
                                     <!-- Barra de Filtros por Fecha y Acciones -->
@@ -2379,7 +2345,7 @@ line-height: 1.2;">
                                         </h:panelGroup>
                                     </p:column>
 
-                                    <p:column headerText="Comisión" style="text-align: right; width: 7%;">
+                                    <p:column headerText="Comisión" style="text-align: right; width: 7%;" styleClass="atalaia-hechos-hide-mobile">
                                         <h:panelGroup rendered="#{!rt.isSubtotal}">
                                             <span
                                                 style="color: #b45309; font-weight: 600;">$#{rt.formattedCommission}</span>
@@ -2404,17 +2370,17 @@ line-height: 1.2;">
                                         </h:panelGroup>
                                     </p:column>
 
-                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Volumen" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span
                                             style="font-weight: #{rt.isSubtotal ? '800' : '600'}; color: #334155;">#{rt.formattedSize}</span>
                                     </p:column>
 
-                                    <p:column headerText="Px Entrada" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Px Entrada" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span style="font-size: 0.95em;">#{rt.isSubtotal ?
                                             '-' : rt.formattedEntryPrice}</span>
                                     </p:column>
 
-                                    <p:column headerText="Px Salida" style="text-align: right; width: 9%;">
+                                    <p:column headerText="Px Salida" style="text-align: right; width: 9%;" styleClass="atalaia-hechos-hide-mobile">
                                         <span style="font-size: 0.95em;">#{rt.isSubtotal ?
                                             '-' : rt.formattedExitPrice}</span>
                                     </p:column>

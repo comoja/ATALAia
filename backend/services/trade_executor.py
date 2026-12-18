@@ -473,6 +473,15 @@ def execute_single_asset_entry(
     Wrapper con candado en vuelo (in-flight lock) por (idCuenta, strategy, symbol) para impedir
     disparos duplicados mientras el Webhook espera la cola anti-SPAM del bróker.
     """
+    try:
+        from backend.services.newsGuardService import isHighImpactNewsBlocked
+        _news_blocked, _news_reason = isHighImpactNewsBlocked(symbol, dbSession=dbSession)
+        if _news_blocked:
+            logger.warning(f"⏸️ [{strategy}] Cuenta #{idCuenta} {symbol}: {_news_reason}")
+            return {"success": False, "error": _news_reason, "news_blocked": True}
+    except Exception as _e_ng:
+        logger.debug(f"newsGuardService check omitido: {_e_ng}")
+
     inflight_key = (
         int(idCuenta or 0),
         str(strategy or "").strip().upper(),
