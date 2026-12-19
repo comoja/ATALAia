@@ -488,13 +488,26 @@ def _reconcile_excent_closed_trades(
 
         now_ts = time.time()
         live_uuids: Optional[Set[str]] = None
+        used_cache = False
         with _FOREX_RECONCILE_LOCK:
             cached = _EXCENT_RECONCILE_CACHE.get(int(idCuenta))
             if cached and (now_ts - cached[0]) < 45.0:
                 live_uuids = set(cached[1])
+                used_cache = True
+
+        # Nunca reconciliar posiciones recién abiertas (< 90s) para evitar falsos cierres por latencia/caché
+        now_local = datetime.now()
+        mature_excent_rows = []
+        for tr, tid in excent_rows:
+            ot = tr.get("openTime")
+            if isinstance(ot, datetime) and (now_local - ot).total_seconds() < 90.0:
+                continue
+            mature_excent_rows.append((tr, tid))
+        if not mature_excent_rows:
+            return 0
 
         async def _sync_async():
-            nonlocal live_uuids
+            nonlocal live_uuids, used_cache
             ex = ExcentClient(username=bc["loginUsuario"], password=bc["tokenAcceso"])
             ok = await ex.authenticateUser()
             if not ok or not ex.accountUuid:
@@ -504,13 +517,22 @@ def _reconcile_excent_closed_trades(
                 live_uuids = {str(p.get("uuid") or "").strip() for p in (open_pos or []) if p.get("uuid")}
                 with _FOREX_RECONCILE_LOCK:
                     _EXCENT_RECONCILE_CACHE[int(idCuenta)] = (time.time(), set(live_uuids))
-            missing = [(tr, tid) for (tr, tid) in excent_rows if tid not in live_uuids]
+                used_cache = False
+            missing = [(tr, tid) for (tr, tid) in mature_excent_rows if tid not in live_uuids]
+            # Si algo parece faltante usando caché, refrescar getOpenPositions en vivo antes de confirmar
+            if missing and used_cache:
+                open_pos = await ex.getOpenPositions(ex.accountUuid)
+                live_uuids = {str(p.get("uuid") or "").strip() for p in (open_pos or []) if p.get("uuid")}
+                with _FOREX_RECONCILE_LOCK:
+                    _EXCENT_RECONCILE_CACHE[int(idCuenta)] = (time.time(), set(live_uuids))
+                missing = [(tr, tid) for (tr, tid) in mature_excent_rows if tid not in live_uuids]
             if not missing:
                 return []
             results = []
             for tr, tid in missing:
                 closed_res = await ex.fetchClosedPositionResult(tid)
-                if closed_res and (closed_res.get("fill_price") is not None or closed_res.get("pnl") is not None):
+                # CRÍTICO: solo cerrar en BD si Excent confirma explícitamente is_closed=True
+                if closed_res and closed_res.get("is_closed") is True:
                     results.append((tr, tid, closed_res))
             return results
 

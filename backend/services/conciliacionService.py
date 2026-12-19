@@ -483,6 +483,7 @@ async def obtenerConciliacionPosiciones(
             sym_f = str(f.get("symbolResuelto") or "").strip()
             created_utc_str = str(f.get("CreatedDateTimeUTC") or "-")
 
+            broker_label = "Excent Capital" if f.get("isExcent") else "FOREX.com"
             reconciled_items.append({
                 "ticketId": tk,
                 "idTrade": None,
@@ -491,7 +492,7 @@ async def obtenerConciliacionPosiciones(
                 "strategy": "Sin Registrar en ATALAia (Externo)",
                 "symbol": sym_f,
                 "status": "HUERFANO_FOREX",
-                "detalleDiferencia": "Posición abierta en FOREX.com sin registro correspondiente en ATALAia",
+                "detalleDiferencia": f"Posición abierta en {broker_label} sin registro correspondiente en ATALAia",
                 "direccionAtalaia": "-",
                 "direccionForex": dir_f,
                 "lotesAtalaia": 0.0,

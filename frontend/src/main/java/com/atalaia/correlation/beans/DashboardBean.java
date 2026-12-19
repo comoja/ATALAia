@@ -2664,6 +2664,8 @@ public class DashboardBean implements Serializable {
             org.springframework.http.ResponseEntity<String> response = restTemplate.postForEntity(url, requestEntity, String.class);
 
             if (response.getStatusCode().is2xxSuccessful()) {
+                cachedUserAccountsMap.clear();
+                cachedUserAccountsTimestamp.clear();
                 loadUserAccounts();
                 loadUserRatiosList();
                 loadAllActiveCycles();
@@ -2680,6 +2682,18 @@ public class DashboardBean implements Serializable {
                         new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,
                                 "Error al Guardar", "No se pudo actualizar la cuenta en el backend."));
             }
+        } catch (org.springframework.web.client.HttpStatusCodeException httpEx) {
+            String detailMsg = httpEx.getResponseBodyAsString();
+            try {
+                JsonNode errNode = SHARED_MAPPER.readTree(detailMsg);
+                if (errNode != null && errNode.has("detail")) {
+                    detailMsg = errNode.get("detail").asText(detailMsg);
+                }
+            } catch (Exception ignored) {}
+            log.warn("Validación al editar cuenta #{}: {}", editarCuentaId, detailMsg);
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                    new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_WARN,
+                            "Operación bloqueada", detailMsg));
         } catch (Exception e) {
             log.error("Excepción al guardar edición de cuenta: {}", e.getMessage(), e);
             javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
@@ -6051,8 +6065,12 @@ public class DashboardBean implements Serializable {
                         if (item.has("capital") && !item.get("capital").isNull()) dto.setCapital(item.get("capital").asDouble());
                         if (item.has("comision") && !item.get("comision").isNull()) dto.setComision(item.get("comision").asDouble(0.0));
                         if (item.has("riesgoPorOperacion") && !item.get("riesgoPorOperacion").isNull()) dto.setRiesgoPorOperacion(item.get("riesgoPorOperacion").asDouble(1.0));
-                        if (item.has("activo") && !item.get("activo").isNull()) dto.setActivo(item.get("activo").asBoolean());
-                        list.add(dto);
+                        boolean isAct = !item.has("activo") || item.get("activo").isNull() || item.get("activo").asBoolean();
+                        boolean isConc = item.has("concentradora") && !item.get("concentradora").isNull() && item.get("concentradora").asBoolean();
+                        dto.setActivo(isAct);
+                        if (isAct && !isConc) {
+                            list.add(dto);
+                        }
                     }
                 }
             }

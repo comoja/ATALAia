@@ -1978,10 +1978,12 @@ def discover_and_add_winning_symbols_for_accounts(
 def apply_weekly_performance_matrix_activations(
     target_account_ids: Optional[List[int]] = None,
     dry_run: bool = False,
+    lookback_weeks: int = 2,
 ) -> Dict[str, Any]:
     """
-    Fase final del proceso sabatino basada en la Matriz de Rendimiento de la semana que termina
-    (domingo 00:00 -> hoy):
+    Fase final del proceso sabatino basada en la Matriz de Rendimiento acumulada de las
+    últimas `lookback_weeks` semanas (por defecto 2 semanas: domingo de la semana pasada 00:00 -> hoy),
+    descartando operaciones históricas en 1min/5min (ya eliminados del sistema):
       - Apaga (`operar = 0`) las combinaciones (estrategia, activo) con:
           1) Rojo intenso: PnL <= -$50  O  (ops >= 5 y PnL <= -$20)
           2) Rojo suave cuya pérdida sobrepase `cuenta.porcentajePerdida %` del capital
@@ -1998,7 +2000,8 @@ def apply_weekly_performance_matrix_activations(
     from datetime import datetime, timedelta
     now = datetime.now()
     days_since_sunday = (now.weekday() + 1) % 7
-    week_start = (now - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+    extra_days = max(0, (int(lookback_weeks or 2) - 1) * 7)
+    week_start = (now - timedelta(days=days_since_sunday + extra_days)).replace(hour=0, minute=0, second=0, microsecond=0)
 
     strat_tables = [
         ("RIDER", "userCART", ("RIDER", "CART")),
@@ -2053,7 +2056,7 @@ def apply_weekly_performance_matrix_activations(
             base_cap = free_cap + (float(mrg_row[0] or 0.0) if mrg_row else 0.0)
             loss_pct_limit_usd = round(base_cap * (pct_perdida / 100.0), 2) if base_cap > 0 else 0.0
 
-            # Matriz semanal de trades CLOSED para esta cuenta (domingo 00:00 -> hoy)
+            # Matriz de trades CLOSED de las últimas 2 semanas para esta cuenta (excluyendo 1min/5min ya eliminados)
             tr_rows = db.execute(text("""
                 SELECT UPPER(TRIM(COALESCE(strategy, ''))) AS st,
                        UPPER(TRIM(COALESCE(symbol, ''))) AS sym,
@@ -2065,6 +2068,7 @@ def apply_weekly_performance_matrix_activations(
                   AND closeTime >= :ws
                   AND closeTime <= :we
                   AND COALESCE(symbol, '') != ''
+                  AND LOWER(COALESCE(intervalo, '')) NOT IN ('1min', '1m', '5min', '5m')
                 GROUP BY UPPER(TRIM(COALESCE(strategy, ''))), UPPER(TRIM(COALESCE(symbol, '')))
             """), {"idc": idc, "ws": week_start, "we": now}).fetchall()
 

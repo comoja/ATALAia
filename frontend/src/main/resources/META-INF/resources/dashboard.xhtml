@@ -5437,7 +5437,7 @@
         <!-- MODAL: MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS)    -->
         <!-- ======================================================= -->
         <p:dialog id="perfMatrixDlg" widgetVar="perfMatrixDlg" modal="true" responsive="true" width="96%"
-            maxWidth="1480" header="📊 MATRIZ DE RENDIMIENTO (Activos × Estrategias)" closable="true"
+            maxWidth="1480" header="📊 MATRIZ DE RENDIMIENTO" closable="true"
             closeOnEscape="true" appendTo="@(body)" styleClass="aether-dialog">
             <h:form id="perfMatrixForm">
                 <p:outputPanel id="perfMatrixWrap" layout="block" style="padding: 4px 2px;">
@@ -5459,6 +5459,8 @@
                         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
                             <button type="button" onclick="setPmPreset('week');"
                                 style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Esta semana</button>
+                            <button type="button" onclick="setPmPreset('2w');"
+                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">2 semanas</button>
                             <button type="button" onclick="setPmPreset('today');"
                                 style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Hoy</button>
                             <button type="button" onclick="setPmPreset('30d');"
@@ -5468,7 +5470,7 @@
                         </div>
                     </div>
 
-                    <div id="pmSummaryBar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 0.9rem; color: #334155;"></div>
+                    <div id="pmSummaryBar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 1.05rem; color: #334155;"></div>
                     <div id="pmTableContainer" style="max-height: 62vh; overflow: auto; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff;"></div>
                     <textarea id="pmJsonData" style="display: none;">#{dashboardBean.perfMatrixJson}</textarea>
                 </p:outputPanel>
@@ -5485,6 +5487,8 @@
             var start = new Date(now);
             if (mode === 'week') {
                 start.setDate(now.getDate() - now.getDay());
+            } else if (mode === '2w') {
+                start.setDate(now.getDate() - now.getDay() - 7);
             } else if (mode === '30d') {
                 start.setDate(now.getDate() - 30);
             }
@@ -5548,8 +5552,12 @@
             var gOps = Number(data.grandTotalOps || 0);
             var gWins = Number(data.grandTotalWins || 0);
             var gWr = gOps > 0 ? ((gWins / gOps) * 100).toFixed(1) : '0.0';
+            var dlgTitle = document.getElementById('perfMatrixDlg_title');
+            if (dlgTitle) {
+                dlgTitle.textContent = '📊 MATRIZ DE RENDIMIENTO (' + (data.accountName || '-') + ')';
+            }
             if (sumBar) {
-                var legendHtml = '<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.74rem;margin-left:8px;">' +
+                var legendHtml = '<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;margin-left:8px;">' +
                     '<span style="background:#059669;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;">+$50 (2+)</span>' +
                     '<span style="background:rgba(16,185,129,0.14);color:#047857;padding:1px 6px;border-radius:4px;font-weight:700;">+Suave</span>' +
                     '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
@@ -5567,15 +5575,15 @@
             } else {
                 rows.sort(function(a, b) { return (Number(b.totalPnl || 0) - Number(a.totalPnl || 0)) || String(a.symbol || '').localeCompare(String(b.symbol || '')); });
             }
-            var html = '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:0.92rem;line-height:1.15;">';
+            var html = '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:1.05rem;line-height:1.15;">';
             html += '<thead><tr>';
-            html += '<th style="position:sticky;left:0;top:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:left;border-bottom:2px solid #334155;border-right:1px solid #334155;min-width:112px;font-size:0.86rem;">ACTIVO</th>';
+            html += '<th style="position:sticky;left:0;top:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:left;border-bottom:2px solid #334155;border-right:1px solid #334155;min-width:116px;font-size:0.94rem;">ACTIVO</th>';
             for (var i = 0; i < strategies.length; i++) {
                 var sk = strategies[i];
                 var meta = stratMeta[sk] || { label: sk, color: '#334155', icon: '' };
-                html += '<th style="position:sticky;top:0;z-index:3;background:#f1f5f9;color:' + meta.color + ';padding:4px 6px;text-align:center;border-bottom:2px solid #cbd5e1;border-right:1px solid #e2e8f0;min-width:98px;" title="' + meta.label + '"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;">' + meta.icon + '<span style="font-size:0.76rem;font-weight:800;letter-spacing:0.2px;">' + meta.label + '</span></div></th>';
+                html += '<th style="position:sticky;top:0;z-index:3;background:#f1f5f9;color:' + meta.color + ';padding:4px 6px;text-align:center;border-bottom:2px solid #cbd5e1;border-right:1px solid #e2e8f0;min-width:106px;" title="' + meta.label + '"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;">' + meta.icon + '<span style="font-size:0.82rem;font-weight:800;letter-spacing:0.2px;">' + meta.label + '</span></div></th>';
             }
-            html += '<th style="position:sticky;top:0;right:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:right;border-bottom:2px solid #334155;border-left:1px solid #334155;min-width:112px;font-size:0.86rem;">TOTAL $</th>';
+            html += '<th style="position:sticky;top:0;right:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:right;border-bottom:2px solid #334155;border-left:1px solid #334155;min-width:120px;font-size:0.94rem;">TOTAL $</th>';
             html += '</tr></thead><tbody>';
 
             for (var rIdx = 0; rIdx < rows.length; rIdx++) {
@@ -5590,13 +5598,13 @@
                     if (c && Number(c.ops || 0) > 0) {
                         var wr = ((Number(c.wins || 0) / Number(c.ops || 1)) * 100).toFixed(0);
                         var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W, WR ' + wr + '%)';
-                        html += '<td title="' + tip + '" style="padding:2px 8px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;' + cellStyle(c.pnl, c.ops, false) + '">' + fmtUsd(c.pnl) + ' <span style="font-size:0.78rem;opacity:0.85;font-weight:600;">(' + c.ops + ')</span></td>';
+                        html += '<td title="' + tip + '" style="padding:2px 8px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;' + cellStyle(c.pnl, c.ops, false) + '">' + fmtUsd(c.pnl) + ' <span style="font-size:0.80rem;opacity:0.86;font-weight:600;">(' + c.ops + ' · ' + (c.wins || 0) + 'W · ' + wr + '%)</span></td>';
                     } else {
                         html += '<td style="padding:2px 8px;text-align:center;color:#cbd5e1;background:' + bgRow + ';border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>';
                     }
                 }
                 var rWr = Number(row.totalOps || 0) > 0 ? ((Number(row.totalWins || 0) / Number(row.totalOps || 1)) * 100).toFixed(0) : '0';
-                html += '<td title="Total ' + row.symbol + ': ' + (row.totalOps || 0) + ' ops (WR ' + rWr + '%)" style="position:sticky;right:0;z-index:2;padding:2px 10px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;' + cellStyle(row.totalPnl, row.totalOps, true) + '">' + fmtUsd(row.totalPnl) + ' <span style="font-size:0.78rem;opacity:0.88;font-weight:700;">(' + (row.totalOps || 0) + ')</span></td>';
+                html += '<td title="Total ' + row.symbol + ': ' + (row.totalOps || 0) + ' ops (WR ' + rWr + '%)" style="position:sticky;right:0;z-index:2;padding:2px 10px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;' + cellStyle(row.totalPnl, row.totalOps, true) + '">' + fmtUsd(row.totalPnl) + ' <span style="font-size:0.80rem;opacity:0.88;font-weight:700;">(' + (row.totalOps || 0) + ' · ' + (row.totalWins || 0) + 'W · ' + rWr + '%)</span></td>';
                 html += '</tr>';
             }
             html += '</tbody><tfoot><tr>';
@@ -5606,9 +5614,9 @@
                 var sk2 = strategies[k];
                 var stObj = stTots[sk2] || { pnl: 0, ops: 0, wins: 0 };
                 var stWr = Number(stObj.ops || 0) > 0 ? ((Number(stObj.wins || 0) / Number(stObj.ops || 1)) * 100).toFixed(0) : '0';
-                html += '<td title="' + sk2 + ': ' + (stObj.ops || 0) + ' ops (WR ' + stWr + '%)" style="position:sticky;bottom:0;z-index:3;background:#f1f5f9;padding:4px 8px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;' + cellStyle(stObj.pnl, stObj.ops, true) + '">' + fmtUsd(stObj.pnl) + ' <span style="font-size:0.78rem;opacity:0.88;font-weight:700;">(' + (stObj.ops || 0) + ')</span></td>';
+                html += '<td title="' + sk2 + ': ' + (stObj.ops || 0) + ' ops (WR ' + stWr + '%)" style="position:sticky;bottom:0;z-index:3;background:#f1f5f9;padding:4px 8px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;' + cellStyle(stObj.pnl, stObj.ops, true) + '">' + fmtUsd(stObj.pnl) + ' <span style="font-size:0.80rem;opacity:0.88;font-weight:700;">(' + (stObj.ops || 0) + ' · ' + (stObj.wins || 0) + 'W · ' + stWr + '%)</span></td>';
             }
-            html += '<td style="position:sticky;right:0;bottom:0;z-index:4;padding:4px 10px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;' + cellStyle(gp, gOps, true) + '">' + fmtUsd(gp) + ' <span style="font-size:0.78rem;opacity:0.9;font-weight:700;">(' + gOps + ')</span></td>';
+            html += '<td style="position:sticky;right:0;bottom:0;z-index:4;padding:4px 10px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;' + cellStyle(gp, gOps, true) + '">' + fmtUsd(gp) + ' <span style="font-size:0.80rem;opacity:0.9;font-weight:700;">(' + gOps + ' · ' + gWins + 'W · ' + Number(gWr).toFixed(0) + '%)</span></td>';
             html += '</tr></tfoot></table>';
             wrap.innerHTML = html;
         }

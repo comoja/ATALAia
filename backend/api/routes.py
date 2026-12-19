@@ -2372,6 +2372,18 @@ def editarCuenta(payload: EditarCuentaRequest, db: Session = Depends(get_db)):
             cuenta.correo = payload.correo.strip() if payload.correo.strip() else None
         if payload.activo is not None:
             new_a = 1 if payload.activo else 0
+            if new_a == 0:
+                open_cnt = int(
+                    db.execute(
+                        text("SELECT COUNT(*) FROM trades WHERE idCuenta = :c AND status = 'OPEN'"),
+                        {"c": cuenta.idCuenta},
+                    ).scalar() or 0
+                )
+                if open_cnt > 0:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"No se puede desactivar la cuenta '{cuenta.Nombre}': tiene {open_cnt} posición(es) abierta(s). Cierre todas las posiciones primero.",
+                    )
             cuenta.Activo = new_a
             db.execute(
                 text("UPDATE usuarioCuenta SET activo = :a WHERE idCuenta = :c"),
@@ -2472,6 +2484,18 @@ def asignarUsuarioCuenta(payload: UsuarioCuentaAssign, db: Session = Depends(get
             UsuarioCuenta.idCuenta == payload.idCuenta
         ).first()
         if relacion:
+            if not payload.activo:
+                open_cnt = int(
+                    db.execute(
+                        text("SELECT COUNT(*) FROM trades WHERE idCuenta = :c AND status = 'OPEN'"),
+                        {"c": payload.idCuenta},
+                    ).scalar() or 0
+                )
+                if open_cnt > 0:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"No se puede desactivar la cuenta #{payload.idCuenta}: tiene {open_cnt} posición(es) abierta(s). Cierre todas las posiciones primero.",
+                    )
             relacion.activo = payload.activo
             db.commit()
             db.refresh(relacion)

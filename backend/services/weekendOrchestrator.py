@@ -247,7 +247,7 @@ def _buildWeeklyPerformanceMatrixSectionHtml(
         grand_pnl = round(grand_pnl + r_pnl, 2)
         grand_ops += r_ops
         grand_wins += r_wins
-        sorted_rows.append((sym, cells, r_pnl, r_ops))
+        sorted_rows.append((sym, cells, r_pnl, r_ops, r_wins))
     sorted_rows.sort(key=lambda x: (-x[2], x[0]))
     if skip_if_empty and not sorted_rows:
         return ""
@@ -263,27 +263,30 @@ def _buildWeeklyPerformanceMatrixSectionHtml(
     if not sorted_rows:
         body_trs = '<tr><td colspan="12" style="padding:18px;text-align:center;color:#64748b;font-style:italic;">Sin operaciones cerradas registradas en el periodo semanal.</td></tr>'
     else:
-        for idx, (sym, cells, r_pnl, r_ops) in enumerate(sorted_rows):
+        for idx, (sym, cells, r_pnl, r_ops, r_wins) in enumerate(sorted_rows):
             bg = "#ffffff" if idx % 2 == 0 else "#f8fafc"
             tds = f'<td style="background:{bg};color:#0f172a;font-weight:800;padding:2px 6px;border-bottom:1px solid #e2e8f0;border-right:1px solid #cbd5e1;white-space:nowrap;">{sym}</td>'
             for sk, _, _ in strategies:
                 c = cells.get(sk)
                 if c and c["ops"] > 0:
                     st_css = _cell_style(c["pnl"], c["ops"], False)
-                    tds += f'<td style="padding:2px 4px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;{st_css}">{_fmt_usd(c["pnl"])} <span style="font-size:6.5pt;opacity:0.85;font-weight:600;">({c["ops"]})</span></td>'
+                    c_wr = (c["wins"] / c["ops"] * 100.0) if c["ops"] > 0 else 0.0
+                    tds += f'<td style="padding:2px 4px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;{st_css}">{_fmt_usd(c["pnl"])} <span style="font-size:6.0pt;opacity:0.85;font-weight:600;">({c["ops"]}·{c["wins"]}W·{c_wr:.0f}%)</span></td>'
                 else:
                     tds += f'<td style="padding:2px 4px;text-align:center;color:#cbd5e1;background:{bg};border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>'
             tot_css = _cell_style(r_pnl, r_ops, True)
-            tds += f'<td style="padding:2px 6px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;{tot_css}">{_fmt_usd(r_pnl)} <span style="font-size:6.5pt;opacity:0.88;font-weight:700;">({r_ops})</span></td>'
+            r_wr = (r_wins / r_ops * 100.0) if r_ops > 0 else 0.0
+            tds += f'<td style="padding:2px 6px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;{tot_css}">{_fmt_usd(r_pnl)} <span style="font-size:6.0pt;opacity:0.88;font-weight:700;">({r_ops}·{r_wins}W·{r_wr:.0f}%)</span></td>'
             body_trs += f"<tr>{tds}</tr>"
 
     foot_tds = '<td style="background:#0f172a;color:#ffffff;font-weight:800;padding:4px 6px;border-top:2px solid #334155;border-right:1px solid #334155;">TOTAL $</td>'
     for sk, _, _ in strategies:
         st_o = strat_totals[sk]
         st_css = _cell_style(st_o["pnl"], st_o["ops"], True)
-        foot_tds += f'<td style="padding:4px 4px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;{st_css}">{_fmt_usd(st_o["pnl"])} <span style="font-size:6.5pt;opacity:0.88;font-weight:700;">({st_o["ops"]})</span></td>'
+        st_wr = (st_o["wins"] / st_o["ops"] * 100.0) if st_o["ops"] > 0 else 0.0
+        foot_tds += f'<td style="padding:4px 4px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;{st_css}">{_fmt_usd(st_o["pnl"])} <span style="font-size:6.0pt;opacity:0.88;font-weight:700;">({st_o["ops"]}·{st_o["wins"]}W·{st_wr:.0f}%)</span></td>'
     gp_css = _cell_style(grand_pnl, grand_ops, True)
-    foot_tds += f'<td style="padding:4px 6px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;{gp_css}">{_fmt_usd(grand_pnl)} <span style="font-size:6.5pt;opacity:0.9;font-weight:700;">({grand_ops})</span></td>'
+    foot_tds += f'<td style="padding:4px 6px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;{gp_css}">{_fmt_usd(grand_pnl)} <span style="font-size:6.0pt;opacity:0.9;font-weight:700;">({grand_ops}·{grand_wins}W·{grand_wr:.0f}%)</span></td>'
 
     title_acct_txt = title_account if title_account else scope_label
     matrix_title_html = f'<strong>Matriz Semanal de Rendimiento · {title_acct_txt} · Capital ${scope_capital:,.2f}</strong>'
