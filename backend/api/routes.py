@@ -4206,7 +4206,7 @@ async def get_cruces_ema_pair_analysis(
                     row_c = db_session.execute(text("SELECT Capital, riesgoPorOperacion, comision, COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc"), {"idc": idCuenta}).fetchone()
                     if row_c:
                         if row_c[0] is not None and float(row_c[0]) > 0:
-                            account_capital = float(row_c[0])
+                            account_capital = _get_strategy_allocated_capital(db_session, idCuenta, "RATIO", float(row_c[0]))
                         if row_c[1] is not None and float(row_c[1]) > 0:
                             allocation_pct = float(row_c[1])
                         if len(row_c) > 2 and row_c[2] is not None and float(row_c[2]) >= 0:
@@ -4545,7 +4545,7 @@ async def get_cruces_ema_denominators_return(
                     ).fetchone()
                     if row_c:
                         if row_c[0] is not None and float(row_c[0]) > 0:
-                            account_capital = float(row_c[0])
+                            account_capital = _get_strategy_allocated_capital(db_session, idCuenta, "RATIO", float(row_c[0]))
                         if row_c[1] is not None and float(row_c[1]) > 0:
                             allocation_pct = float(row_c[1])
 
@@ -9449,7 +9449,7 @@ async def getCartAnalysis(
             ).fetchone()
             if row_acc:
                 if row_acc[0] is not None and float(row_acc[0]) > 0:
-                    account_capital = float(row_acc[0])
+                    account_capital = _get_strategy_allocated_capital(db, idCuenta, "RIDER", float(row_acc[0]))
                 if row_acc[1] is not None and float(row_acc[1]) > 0:
                     allocation_pct = float(row_acc[1])
                 elif row_acc[2] is not None and float(row_acc[2]) > 0:
@@ -10322,7 +10322,7 @@ async def getSniperAnalysis(
                 baseRiesgo = 1.0
                 if accRow:
                     if accRow[0]:
-                        accountCap = float(accRow[0])
+                        accountCap = _get_strategy_allocated_capital(db, idCuenta, "SNIPER", float(accRow[0]))
                     if accRow[1] is not None and float(accRow[1]) > 0:
                         baseRiesgo = float(accRow[1])
 
@@ -12196,6 +12196,54 @@ async def manual_close_breakout(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+
+def _get_strategy_allocated_capital(
+    db: Optional[Session],
+    idCuenta: Optional[int],
+    strategy_name: str,
+    fallback_capital: float = 1000.0,
+) -> float:
+    """
+    Calcula el capital efectivo asignado a una estrategia en una cuenta respetando:
+      - pctBlindaje (capital reservado, default 30%): operable = Capital * (1 - pctBlindaje/100)
+      - Rubro de riesgo de la estrategia (pctConservador / pctModerado / pctAgresivo):
+        capital_estrategia = operable * (pctRubro / 100)
+    Misma fórmula exacta que trade_executor.check_bucket_margin_budget en vivo.
+    """
+    base_fb = float(fallback_capital) if (fallback_capital and float(fallback_capital) > 0) else 1000.0
+    if db is None or not idCuenta:
+        return base_fb
+    try:
+        from backend.services.trade_executor import get_strategy_risk_bucket
+        row = db.execute(text("""
+            SELECT COALESCE(Capital, 0) AS cap,
+                   COALESCE(pctConservador, 40.0) AS pctC,
+                   COALESCE(pctModerado, 30.0) AS pctM,
+                   COALESCE(pctAgresivo, 30.0) AS pctA,
+                   COALESCE(pctBlindaje, 30.0) AS pctB
+            FROM cuenta
+            WHERE idCuenta = :idc
+            LIMIT 1
+        """), {"idc": int(idCuenta)}).mappings().fetchone()
+        if not row:
+            return base_fb
+        full_cap = float(row["cap"] or 0.0)
+        if full_cap <= 0.0:
+            return base_fb
+        bucket = get_strategy_risk_bucket(strategy_name)
+        pct_c = float(row["pctC"] if row["pctC"] is not None else 40.0)
+        pct_m = float(row["pctM"] if row["pctM"] is not None else 30.0)
+        pct_a = float(row["pctA"] if row["pctA"] is not None else 30.0)
+        pct_b = max(0.0, min(95.0, float(row["pctB"] if row["pctB"] is not None else 30.0)))
+        bucket_pct = pct_c if bucket == "CONSERVADOR" else (pct_a if bucket == "AGRESIVO" else pct_m)
+        bucket_pct = max(0.0, min(100.0, bucket_pct))
+        operable_cap = full_cap * (1.0 - pct_b / 100.0)
+        alloc_cap = round(operable_cap * (bucket_pct / 100.0), 2)
+        return alloc_cap
+    except Exception:
+        return base_fb
+
+
 def _enrich_backtest_metrics(
     metrics: Optional[Dict[str, Any]],
     trades: Optional[List[Dict[str, Any]]],
@@ -12214,9 +12262,9 @@ def _enrich_backtest_metrics(
 
     m = dict(metrics or {})
     tr_list = list(trades or [])
-    base_cap = float(initial_capital) if (initial_capital and float(initial_capital) > 0) else float(m.get("initialCapital") or 1000.0)
-    if base_cap <= 0:
-        base_cap = 1000.0
+    base_cap = float(initial_capital) if (initial_capital is not None and float(initial_capital) >= 0) else float(m.get("initialCapital") or 1000.0)
+    if base_cap < 0:
+        base_cap = 0.0
 
     # 1. % de riesgo/asignación e indicador de margen real de la cuenta
     eff_alloc_pct = float(alloc_pct) if (alloc_pct is not None and float(alloc_pct) > 0) else None
@@ -12502,7 +12550,7 @@ async def getBreakoutAnalysis(
                 baseRiesgo = 1.0
                 if accRow:
                     if accRow[0]:
-                        accountCap = float(accRow[0])
+                        accountCap = _get_strategy_allocated_capital(db, idCuenta, "BREAKOUT", float(accRow[0]))
                     if accRow[1] is not None and float(accRow[1]) > 0:
                         baseRiesgo = float(accRow[1])
 
@@ -13101,7 +13149,8 @@ async def getSilverBulletAnalysis(
             round(float(minAdx), 2) if minAdx is not None else None,
             round(float(minRr), 2) if minRr is not None else None,
             round(float(maxRr), 2) if maxRr is not None else None,
-            usarFiltroHtf, usarBreakEven
+            usarFiltroHtf, usarBreakEven,
+            str(modoEntrada or "").strip().upper() or None
         )
         now_ts = time.time()
         cached_entry = _analysis_cache.get(cache_key)
@@ -13131,6 +13180,7 @@ async def getSilverBulletAnalysis(
             maxRrVal = float(adaptiveCfg.get("maxRr", 3.0))
             usarHtfVal = bool(adaptiveCfg.get("usarFiltroHtf", False))
             usarBeVal = bool(adaptiveCfg.get("usarBreakEven", True))
+            modoEntradaVal = str(adaptiveCfg.get("modoEntrada") or "SILVER_BULLET").strip().upper()
 
             accountCap = 1000.0
             allocPct = 1.0
@@ -13141,12 +13191,12 @@ async def getSilverBulletAnalysis(
                 baseRiesgo = 1.0
                 if accRow:
                     if accRow[0]:
-                        accountCap = float(accRow[0])
+                        accountCap = _get_strategy_allocated_capital(db, idCuenta, "SILVERBULLET", float(accRow[0]))
                     if accRow[1] is not None and float(accRow[1]) > 0:
                         baseRiesgo = float(accRow[1])
 
                 userCfgRow = db.execute(text("""
-                    SELECT ventana, fvgMinPct, minAdx, minRr, maxRr, usarFiltroHtf, usarBreakEven, multiplicadorRiesgo
+                    SELECT ventana, fvgMinPct, minAdx, minRr, maxRr, usarFiltroHtf, usarBreakEven, multiplicadorRiesgo, modoEntrada
                     FROM userSILVERBULLET
                     WHERE idCuenta = :idc AND (symbol = :sym OR REPLACE(symbol, '/', '') = REPLACE(:sym, '/', ''))
                       AND (borrado = 0 OR borrado IS NULL)
@@ -13161,6 +13211,7 @@ async def getSilverBulletAnalysis(
                     if userCfgRow.get("usarFiltroHtf") is not None: usarHtfVal = bool(userCfgRow["usarFiltroHtf"])
                     if userCfgRow.get("usarBreakEven") is not None: usarBeVal = bool(userCfgRow["usarBreakEven"])
                     if userCfgRow.get("multiplicadorRiesgo") is not None: multRiesgoVal = float(userCfgRow["multiplicadorRiesgo"])
+                    if userCfgRow.get("modoEntrada"): modoEntradaVal = str(userCfgRow["modoEntrada"]).strip().upper()
 
                 if multiplicadorRiesgo is not None:
                     multRiesgoVal = max(0.1, float(multiplicadorRiesgo))
@@ -13173,6 +13224,7 @@ async def getSilverBulletAnalysis(
             if maxRr is not None and float(maxRr) > 0: maxRrVal = float(maxRr)
             if usarFiltroHtf is not None: usarHtfVal = bool(usarFiltroHtf)
             if usarBreakEven is not None: usarBeVal = bool(usarBreakEven)
+            if modoEntrada and str(modoEntrada).strip(): modoEntradaVal = str(modoEntrada).strip().upper()
 
             calcResult = await asyncio.to_thread(
                 calculateSilverBulletAnalysis,
@@ -13187,7 +13239,7 @@ async def getSilverBulletAnalysis(
                 usarBreakEven=usarBeVal,
                 initialCapital=accountCap,
                 riskPct=allocPct,
-                modoEntrada=str(modoEntrada or "SILVER_BULLET").strip().upper()
+                modoEntrada=modoEntradaVal
             )
 
             df_live = df.tail(360)
@@ -13808,7 +13860,7 @@ async def getQTrendAnalysis(
                 accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
                 baseRiesgo = 1.0
                 if accRow:
-                    if accRow[0]: accountCap = float(accRow[0])
+                    if accRow[0]: accountCap = _get_strategy_allocated_capital(db, idCuenta, "QTREND", float(accRow[0]))
                     if accRow[1] is not None and float(accRow[1]) > 0: baseRiesgo = float(accRow[1])
 
                 userCfgRow = db.execute(text("""
@@ -14410,7 +14462,7 @@ async def getIchimokuAnalysis(
                 accRow = db.execute(text("SELECT Capital, riesgoPorOperacion FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": idCuenta}).fetchone()
                 baseRiesgo = 1.0
                 if accRow:
-                    if accRow[0]: accountCap = float(accRow[0])
+                    if accRow[0]: accountCap = _get_strategy_allocated_capital(db, idCuenta, "ICHIMOKU", float(accRow[0]))
                     if accRow[1] is not None and float(accRow[1]) > 0: baseRiesgo = float(accRow[1])
 
                 userCfgRow = db.execute(text("""
@@ -15331,11 +15383,7 @@ async def getVwapAnalysis(
     beVal = bool(True if usarBreakEven is None else usarBreakEven)
     tslVal = bool(False if usarTSL is None else usarTSL)
 
-    accountCap = 1000.0
-    if idCuenta:
-        cRow = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta = :idc"), {"idc": idCuenta}).fetchone()
-        if cRow and cRow[0] and float(cRow[0]) > 0:
-            accountCap = float(cRow[0])
+    accountCap = _get_strategy_allocated_capital(db, idCuenta, "VWAP", 1000.0)
 
     calcResult = await asyncio.to_thread(
         calculateVwapAnalysis,
@@ -15619,14 +15667,7 @@ def _build_strategy_analysis_payload(db: Session, idCuenta: Optional[int], symbo
                 "status": str(rt["status"] or ""),
             })
 
-    acc_cap_real = float((calc_res.get("backtestMetrics") or {}).get("initialCapital") or 1000.0)
-    if idCuenta:
-        try:
-            _rcap = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta = :idc"), {"idc": idCuenta}).fetchone()
-            if _rcap and _rcap[0] and float(_rcap[0]) > 0:
-                acc_cap_real = float(_rcap[0])
-        except Exception:
-            pass
+    acc_cap_real = _get_strategy_allocated_capital(db, idCuenta, strategy_tag, float((calc_res.get("backtestMetrics") or {}).get("initialCapital") or 1000.0))
 
     return {
         "status": "success",
@@ -15744,11 +15785,7 @@ async def getPatron4hAnalysis(
     df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(15, int(days or 60)), limit=2000)
     if df is None or df.empty:
         return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
-    cap = 1000.0
-    if idCuenta:
-        cr = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta=:idc"), {"idc": idCuenta}).fetchone()
-        if cr and cr[0] and float(cr[0]) > 0:
-            cap = float(cr[0])
+    cap = _get_strategy_allocated_capital(db, idCuenta, "PATRON4H", 1000.0)
     calc_res = await asyncio.to_thread(
         calculatePatron4hAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
         fvgMinPct=fvgMinPct, displacementPct=displacementPct, atrMult=atrMult,
@@ -15852,11 +15889,7 @@ async def getSpeedBotAnalysis(
     df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(15, int(days or 60)), limit=2500)
     if df is None or df.empty:
         return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
-    cap = 1000.0
-    if idCuenta:
-        cr = db.execute(text("SELECT Capital FROM cuenta WHERE idCuenta=:idc"), {"idc": idCuenta}).fetchone()
-        if cr and cr[0] and float(cr[0]) > 0:
-            cap = float(cr[0])
+    cap = _get_strategy_allocated_capital(db, idCuenta, "SPEEDBOT", 1000.0)
     calc_res = await asyncio.to_thread(
         calculateSpeedBotAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
         atrMult=atrMult, bodyRatio=bodyRatio, confirmRatio=confirmRatio,
