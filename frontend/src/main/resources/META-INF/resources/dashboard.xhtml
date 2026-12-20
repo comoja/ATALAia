@@ -5457,6 +5457,15 @@
                                 styleClass="ui-button-sm" style="font-size: 0.78rem; font-weight: 700;" />
                         </div>
                         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+                            <div style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; margin-right: 4px;"
+                                title="Alterna entre Acumulado directo del periodo o Ponderado 3 semanas (50% sem. actual + 30% sem. ant. + 20% hace 2 sem., excluyendo ≤5min)">
+                                <span style="font-size: 0.76rem; font-weight: 700; color: #{dashboardBean.perfMatrixWeighted ? '#94a3b8' : '#0f172a'};">Acumulado</span>
+                                <p:toggleSwitch id="pmModeSwitch" value="#{dashboardBean.perfMatrixWeighted}">
+                                    <p:ajax listener="#{dashboardBean.loadPerformanceMatrix}" process="@form"
+                                        update="perfMatrixWrap" oncomplete="setTimeout(renderPerformanceMatrix, 30);" />
+                                </p:toggleSwitch>
+                                <span style="font-size: 0.76rem; font-weight: 700; color: #{dashboardBean.perfMatrixWeighted ? '#4f46e5' : '#94a3b8'};">Ponderado (50/30/20)</span>
+                            </div>
                             <button type="button" onclick="setPmPreset('week');"
                                 style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Esta semana</button>
                             <button type="button" onclick="setPmPreset('2w');"
@@ -5532,10 +5541,11 @@
                 var sign = num > 0.004 ? '+' : (num < -0.004 ? '-' : '');
                 return sign + '$' + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
-            var cellStyle = function(v, ops, isTotal) {
+            var cellStyle = function(v, ops, isTotal, forceRed) {
                 var num = Number(v || 0);
                 var n = Number(ops || 0);
                 var fw = isTotal ? '800' : '700';
+                if (forceRed) return 'background:#dc2626;color:#ffffff;font-weight:800;';
                 if (num > 0.004) {
                     var strongPos = isTotal ? ((num >= 100 && n >= 2) || num >= 200) : ((num >= 50 && n >= 2) || num >= 100);
                     if (strongPos) return 'background:#059669;color:#ffffff;font-weight:800;';
@@ -5557,14 +5567,18 @@
                 dlgTitle.textContent = '📊 MATRIZ DE RENDIMIENTO (' + (data.accountName || '-') + ')';
             }
             if (sumBar) {
+                var isW = (data.mode === 'ponderado');
+                var modeBadge = isW
+                    ? '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:800;margin-left:6px;">Ponderado 3 sem (50/30/20 · &gt;5m)</span>'
+                    : '<span style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:700;margin-left:6px;">Acumulado (&gt;5m)</span>';
                 var legendHtml = '<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;margin-left:8px;">' +
                     '<span style="background:#059669;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;">+$50 (2+)</span>' +
                     '<span style="background:rgba(16,185,129,0.14);color:#047857;padding:1px 6px;border-radius:4px;font-weight:700;">+Suave</span>' +
                     '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
-                    '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;">-$50 / 5+ ops</span>' +
+                    '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;" title="Rojo intenso: <= -$50, >=5 ops con <= -$20, excede % pérdida capital, >=10 ops WR<=25%, >=5 perdidas con 0% WR o >=5 ops bajo equilibrio (PF<1 y WR<40%)">🛑 Desactivar</span>' +
                     '</span>';
-                sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + (data.startDate || '') + ' → ' + (data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + legendHtml + '</div>' +
-                    '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">Total Periodo: ' + fmtUsd(gp) + ' (' + gOps + ')</div>';
+                sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + (data.startDate || '') + ' → ' + (data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + modeBadge + legendHtml + '</div>' +
+                    '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">' + (isW ? 'Score Ponderado: ' : 'Total Periodo: ') + fmtUsd(gp) + ' (' + gOps + ')</div>';
             }
             if (!rows.length) {
                 wrap.innerHTML = '<div style="padding:28px;text-align:center;color:#64748b;font-weight:600;">No hay operaciones cerradas en el periodo seleccionado.</div>';
@@ -5597,8 +5611,14 @@
                     var c = cells[st];
                     if (c && Number(c.ops || 0) > 0) {
                         var wr = ((Number(c.wins || 0) / Number(c.ops || 1)) * 100).toFixed(0);
-                        var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W, WR ' + wr + '%)';
-                        html += '<td title="' + tip + '" style="padding:2px 8px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;' + cellStyle(c.pnl, c.ops, false) + '">' + fmtUsd(c.pnl) + ' <span style="font-size:0.80rem;opacity:0.86;font-weight:600;">(' + c.ops + ' · ' + (c.wins || 0) + 'W · ' + wr + '%)</span></td>';
+                        var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W / ' + (c.losses || 0) + 'L, WR ' + wr + '%, PF ' + Number(c.pf || 0).toFixed(2) + ')';
+                        if (data.mode === 'ponderado') {
+                            tip += ' | S0(50%): ' + fmtUsd(c.w0) + ' · S-1(30%): ' + fmtUsd(c.w1) + ' · S-2(20%): ' + fmtUsd(c.w2);
+                        }
+                        if (c.redAlert && Array.isArray(c.redReasons) && c.redReasons.length) {
+                            tip += ' | 🛑 DESACTIVACIÓN: ' + c.redReasons.join(' + ');
+                        }
+                        html += '<td title="' + tip + '" style="padding:2px 8px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;' + cellStyle(c.pnl, c.ops, false, Boolean(c.redAlert)) + '">' + fmtUsd(c.pnl) + ' <span style="font-size:0.80rem;opacity:0.86;font-weight:600;">(' + c.ops + ' · ' + (c.wins || 0) + 'W · ' + wr + '%)</span></td>';
                     } else {
                         html += '<td style="padding:2px 8px;text-align:center;color:#cbd5e1;background:' + bgRow + ';border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>';
                     }

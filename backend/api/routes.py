@@ -14774,9 +14774,39 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
     else:
         kwargs["symbol"] = symbol
 
+    from backend.services.strategyCalibrator import has_missing_wr_or_rend
     res = calibrate_strategy(s, **kwargs)
-    if res.get("status") != "success":
-        return res
+    _missing_wr_rend, _missing_rsn = has_missing_wr_or_rend(res)
+    if _missing_wr_rend:
+        _tbl_map_cal = {
+            "RIDER": "userCART", "CART": "userCART",
+            "SNIPER": "userSNIPER",
+            "BREAKOUT": "userBREAKOUT", "BREAKOUTNY": "userBREAKOUT",
+            "SILVERBULLET": "userSILVERBULLET", "SB": "userSILVERBULLET",
+            "QTREND": "userQTREND", "QT": "userQTREND",
+            "ICHIMOKU": "userICHIMOKU", "ICHI": "userICHIMOKU",
+            "VWAP": "userVWAP", "VWAPPULSE": "userVWAP",
+            "PATRON4H": "userPATRON4H", "PATRON": "userPATRON4H",
+            "SPEEDBOT": "userSPEEDBOT", "SPEED": "userSPEEDBOT",
+        }
+        _tbl_off = _tbl_map_cal.get(s)
+        if autoSave and idCuenta and _tbl_off and s not in ("RATIO", "RATIOS"):
+            _blk = _has_open_trades_for_strategy(db, idCuenta, s, symbol=symbol, pairA=pairA, pairB=pairB)
+            if not _blk:
+                try:
+                    _w = "id = :rid AND idCuenta = :idc AND idUsuario != 3" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0 AND idUsuario != 3"
+                    _p = {"idc": int(idCuenta), "sym": symbol}
+                    if recordId:
+                        _p["rid"] = int(recordId)
+                    db.execute(text(f"UPDATE `{_tbl_off}` SET operar = 0, fechaRecomendacion = NOW() WHERE {_w}"), _p)
+                    db.commit()
+                    res["autoDisabled"] = True
+                    res["autoDisableReason"] = _missing_rsn
+                except Exception as _exOff:
+                    db.rollback()
+                    logger.warning(f"No se pudo auto-desactivar {s}/{symbol} tras calibración sin WR/Rend: {_exOff}")
+        if res.get("status") != "success":
+            return res
 
     best = res.get("bestParams") or {}
     saved_to_db = False
@@ -15921,17 +15951,24 @@ def get_performance_matrix(
     idCuenta: Optional[int] = None,
     startDate: Optional[str] = None,
     endDate: Optional[str] = None,
+    mode: str = "acumulado",
     db: Session = Depends(get_db),
 ):
     """
     Devuelve la matriz Activos (filas) x Estrategias (columnas, en el mismo orden
-    que los botones del dashboard) con el PnL realizado ($) en el periodo indicado.
-    Por defecto: desde el inicio de la semana en curso (domingo 00:00) hasta hoy.
+    que los botones del dashboard) con el PnL realizado ($) excluyendo cualquier
+    operación con temporalidad <= 5 min (1m, 2m, 3m, 5m).
+    Modos soportados:
+      - acumulado (default): suma directa en el periodo [startDate, endDate].
+      - ponderado: ponderación por recencia de 3 semanas anclada en endDate:
+        50% semana actual (S0) + 30% semana anterior (S-1) + 20% hace 2 semanas (S-2).
     """
     now = datetime.now()
     days_since_sunday = (now.weekday() + 1) % 7
     default_start = (now - timedelta(days=days_since_sunday)).strftime("%Y-%m-%d")
     default_end = now.strftime("%Y-%m-%d")
+
+    mode_norm = "ponderado" if str(mode or "").strip().lower() in ("ponderado", "weighted", "true", "1") else "acumulado"
 
     s_date = (startDate or "").strip() or default_start
     e_date = (endDate or "").strip() or default_end
@@ -15953,30 +15990,83 @@ def get_performance_matrix(
 
     account_name = "Todas las Cuentas"
     where_acc = ""
-    params = {"dt_start": dt_start, "dt_end": dt_end_inclusive}
+    loss_limit_usd = 0.0
+    pct_perdida_acc = 1.5
+    params: Dict[str, Any] = {"dt_end": dt_end_inclusive}
     if idCuenta and int(idCuenta) > 0:
         where_acc = "AND t.idCuenta = :idc"
         params["idc"] = int(idCuenta)
-        arow = db.execute(text("SELECT Nombre FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": int(idCuenta)}).fetchone()
-        if arow and arow[0]:
-            account_name = str(arow[0])
+        arow = db.execute(
+            text("SELECT Nombre, COALESCE(Capital, 0), COALESCE(porcentajePerdida, 1.5) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
+            {"idc": int(idCuenta)},
+        ).fetchone()
+        if arow:
+            if arow[0]:
+                account_name = str(arow[0])
+            free_c = float(arow[1] or 0.0)
+            pct_perdida_acc = float(arow[2] or 1.5)
+            mrg_open = float(
+                db.execute(
+                    text("SELECT COALESCE(SUM(COALESCE(margin_used, 0)), 0) FROM trades WHERE idCuenta = :idc AND status = 'OPEN'"),
+                    {"idc": int(idCuenta)},
+                ).scalar() or 0.0
+            )
+            base_c = free_c + mrg_open
+            if base_c > 0 and pct_perdida_acc > 0:
+                loss_limit_usd = round(base_c * (pct_perdida_acc / 100.0), 2)
 
-    sql = text(f"""
-        SELECT
-            UPPER(TRIM(COALESCE(t.symbol, ''))) AS sym,
-            UPPER(TRIM(COALESCE(t.strategy, ''))) AS strat,
-            COUNT(*) AS ops,
-            SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-            ROUND(SUM(COALESCE(t.pnl, 0)), 2) AS total_pnl
-        FROM trades t
-        WHERE t.status = 'CLOSED'
-          AND t.closeTime >= :dt_start
-          AND t.closeTime <= :dt_end
-          AND COALESCE(t.symbol, '') != ''
-          AND UPPER(TRIM(COALESCE(t.strategy, ''))) NOT IN ('DEPÓSITO', 'DEPOSITO', 'RETIRO', 'CONCILIACION', 'COBERTURA', 'COBERTURA INICIAL')
-          {where_acc}
-        GROUP BY UPPER(TRIM(COALESCE(t.symbol, ''))), UPPER(TRIM(COALESCE(t.strategy, '')))
-    """)
+    tf_filter = "AND LOWER(TRIM(COALESCE(t.intervalo, ''))) NOT IN ('1m', '1min', '2m', '2min', '3m', '3min', '5m', '5min')"
+
+    if mode_norm == "ponderado":
+        end_days_sun = (dt_end.weekday() + 1) % 7
+        w0_start = (dt_end - timedelta(days=end_days_sun)).replace(hour=0, minute=0, second=0, microsecond=0)
+        w1_start = w0_start - timedelta(days=7)
+        w2_start = w0_start - timedelta(days=14)
+        s_date = w2_start.strftime("%Y-%m-%d")
+        params.update({"w0": w0_start, "w1": w1_start, "w2": w2_start})
+        sql = text(f"""
+            SELECT
+                UPPER(TRIM(COALESCE(t.symbol, ''))) AS sym,
+                UPPER(TRIM(COALESCE(t.strategy, ''))) AS strat,
+                COUNT(*) AS ops,
+                SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                ROUND(SUM(CASE WHEN t.closeTime >= :w0 THEN COALESCE(t.pnl, 0) ELSE 0 END), 2) AS p0,
+                ROUND(SUM(CASE WHEN t.closeTime >= :w1 AND t.closeTime < :w0 THEN COALESCE(t.pnl, 0) ELSE 0 END), 2) AS p1,
+                ROUND(SUM(CASE WHEN t.closeTime >= :w2 AND t.closeTime < :w1 THEN COALESCE(t.pnl, 0) ELSE 0 END), 2) AS p2,
+                ROUND(SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN t.pnl ELSE 0 END), 2) AS g_win,
+                ROUND(SUM(CASE WHEN COALESCE(t.pnl, 0) < 0 THEN ABS(t.pnl) ELSE 0 END), 2) AS g_loss
+            FROM trades t
+            WHERE t.status = 'CLOSED'
+              AND t.closeTime >= :w2
+              AND t.closeTime <= :dt_end
+              AND COALESCE(t.symbol, '') != ''
+              AND UPPER(TRIM(COALESCE(t.strategy, ''))) NOT IN ('DEPÓSITO', 'DEPOSITO', 'RETIRO', 'CONCILIACION', 'COBERTURA', 'COBERTURA INICIAL')
+              {tf_filter}
+              {where_acc}
+            GROUP BY UPPER(TRIM(COALESCE(t.symbol, ''))), UPPER(TRIM(COALESCE(t.strategy, '')))
+        """)
+    else:
+        params["dt_start"] = dt_start
+        sql = text(f"""
+            SELECT
+                UPPER(TRIM(COALESCE(t.symbol, ''))) AS sym,
+                UPPER(TRIM(COALESCE(t.strategy, ''))) AS strat,
+                COUNT(*) AS ops,
+                SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                ROUND(SUM(COALESCE(t.pnl, 0)), 2) AS total_pnl,
+                ROUND(SUM(CASE WHEN COALESCE(t.pnl, 0) > 0 THEN t.pnl ELSE 0 END), 2) AS g_win,
+                ROUND(SUM(CASE WHEN COALESCE(t.pnl, 0) < 0 THEN ABS(t.pnl) ELSE 0 END), 2) AS g_loss
+            FROM trades t
+            WHERE t.status = 'CLOSED'
+              AND t.closeTime >= :dt_start
+              AND t.closeTime <= :dt_end
+              AND COALESCE(t.symbol, '') != ''
+              AND UPPER(TRIM(COALESCE(t.strategy, ''))) NOT IN ('DEPÓSITO', 'DEPOSITO', 'RETIRO', 'CONCILIACION', 'COBERTURA', 'COBERTURA INICIAL')
+              {tf_filter}
+              {where_acc}
+            GROUP BY UPPER(TRIM(COALESCE(t.symbol, ''))), UPPER(TRIM(COALESCE(t.strategy, '')))
+        """)
+
     db_rows = db.execute(sql, params).fetchall()
 
     strat_alias = {
@@ -16008,12 +16098,29 @@ def get_performance_matrix(
             continue
         ops = int(r[2] or 0)
         wins = int(r[3] or 0)
-        pnl = float(r[4] or 0.0)
+        if mode_norm == "ponderado":
+            p0 = float(r[4] or 0.0)
+            p1 = float(r[5] or 0.0)
+            p2 = float(r[6] or 0.0)
+            g_win = float(r[7] or 0.0)
+            g_loss = float(r[8] or 0.0)
+            pnl = round(0.50 * p0 + 0.30 * p1 + 0.20 * p2, 2)
+        else:
+            p0 = p1 = p2 = 0.0
+            pnl = float(r[4] or 0.0)
+            g_win = float(r[5] or 0.0)
+            g_loss = float(r[6] or 0.0)
         sym_cells = matrix.setdefault(sym, {})
-        cell = sym_cells.setdefault(st, {"pnl": 0.0, "ops": 0, "wins": 0})
+        cell = sym_cells.setdefault(st, {"pnl": 0.0, "ops": 0, "wins": 0, "grossWin": 0.0, "grossLoss": 0.0, "w0": 0.0, "w1": 0.0, "w2": 0.0})
         cell["pnl"] = round(cell["pnl"] + pnl, 2)
         cell["ops"] += ops
         cell["wins"] += wins
+        cell["grossWin"] = round(cell["grossWin"] + g_win, 2)
+        cell["grossLoss"] = round(cell["grossLoss"] + g_loss, 2)
+        if mode_norm == "ponderado":
+            cell["w0"] = round(cell["w0"] + p0, 2)
+            cell["w1"] = round(cell["w1"] + p1, 2)
+            cell["w2"] = round(cell["w2"] + p2, 2)
         strat_totals[st]["pnl"] = round(strat_totals[st]["pnl"] + pnl, 2)
         strat_totals[st]["ops"] += ops
         strat_totals[st]["wins"] += wins
@@ -16023,6 +16130,40 @@ def get_performance_matrix(
     grand_ops = 0
     grand_wins = 0
     for sym, cells in matrix.items():
+        # Evaluar reglas de desactivación automática por celda (excluyendo RATIO para reglas no-ratio)
+        for st_k, c in cells.items():
+            c_ops = int(c["ops"])
+            c_wins = int(c["wins"])
+            c_losses = max(0, c_ops - c_wins)
+            c_pnl = float(c["pnl"])
+            c_wr = round((c_wins / c_ops) * 100.0, 1) if c_ops > 0 else 0.0
+            c_gw = float(c.get("grossWin") or 0.0)
+            c_gl = float(c.get("grossLoss") or 0.0)
+            c_pf = round(c_gw / c_gl, 2) if c_gl > 0 else (99.0 if c_gw > 0 else 0.0)
+            reasons = []
+            if c_pnl < -0.004:
+                # 1) Matriz base: PnL <= -$50 o >=5 ops con PnL <= -$20
+                if c_pnl <= -50.0:
+                    reasons.append("Pérdida <= -$50")
+                elif c_ops >= 5 and c_pnl <= -20.0:
+                    reasons.append(f"Sangrado repetitivo ({c_ops} ops, <= -$20)")
+                if st_k != "RATIO":
+                    # 2) Límite % pérdida de la cuenta (columna $ rojo intenso)
+                    if loss_limit_usd > 0.0 and c_pnl <= -loss_limit_usd:
+                        reasons.append(f"Excede {pct_perdida_acc:g}% capital (-${loss_limit_usd:,.2f})")
+                    # 3) Sangrado severo: >=10 ops con WR<=25% o >=5 perdidas con 0% WR
+                    if c_ops >= 10 and c_wr <= 25.0:
+                        reasons.append(f"Muestra alta WR bajo ({c_ops} ops, WR {c_wr:.0f}%)")
+                    if c_losses >= 5 and c_wins == 0:
+                        reasons.append(f"0% WR ({c_losses} perdidas sin ganar)")
+                    # 4) Regla 5: >=5 ops perdiendo con PF < 1.0 y WR bajo equilibrio (<40% aprox)
+                    if c_ops >= 5 and c_pf < 1.0 and c_wr < 40.0:
+                        reasons.append(f"Bajo equilibrio (PF {c_pf:.2f}, WR {c_wr:.0f}%)")
+            c["losses"] = c_losses
+            c["pf"] = c_pf
+            c["redAlert"] = len(reasons) > 0
+            c["redReasons"] = reasons
+
         row_pnl = round(sum(c["pnl"] for c in cells.values()), 2)
         row_ops = sum(c["ops"] for c in cells.values())
         row_wins = sum(c["wins"] for c in cells.values())
@@ -16043,6 +16184,10 @@ def get_performance_matrix(
         "status": "success",
         "idCuenta": idCuenta,
         "accountName": account_name,
+        "lossLimitUsd": loss_limit_usd,
+        "porcentajePerdida": pct_perdida_acc,
+        "mode": mode_norm,
+        "weightsLabel": "50% S0 · 30% S-1 · 20% S-2 (sin ≤5m)" if mode_norm == "ponderado" else "Acumulado (sin ≤5m)",
         "startDate": s_date,
         "endDate": e_date,
         "strategies": PERF_MATRIX_STRATEGIES,

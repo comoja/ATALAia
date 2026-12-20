@@ -17153,7 +17153,11 @@ public class DashboardBean implements Serializable {
     // =========================================================================
     private String perfMatrixStartDate;
     private String perfMatrixEndDate;
+    private boolean perfMatrixWeighted = false;
     private String perfMatrixJson = "{}";
+
+    public boolean isPerfMatrixWeighted() { return perfMatrixWeighted; }
+    public void setPerfMatrixWeighted(boolean w) { this.perfMatrixWeighted = w; }
 
     public String getPerfMatrixStartDate() {
         if (perfMatrixStartDate == null || perfMatrixStartDate.trim().isEmpty()) {
@@ -17185,14 +17189,25 @@ public class DashboardBean implements Serializable {
 
     public void loadPerformanceMatrix() {
         try {
-            String dStart = getPerfMatrixStartDate();
             String dEnd = getPerfMatrixEndDate();
+            String dStart = getPerfMatrixStartDate();
+            if (this.perfMatrixWeighted) {
+                try {
+                    java.time.LocalDate endLd = java.time.LocalDate.parse(dEnd);
+                    java.time.LocalDate w0 = endLd.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY));
+                    java.time.LocalDate w2 = w0.minusDays(14);
+                    this.perfMatrixStartDate = w2.toString();
+                    dStart = this.perfMatrixStartDate;
+                } catch (Exception ignored) {}
+            }
+            String modeParam = this.perfMatrixWeighted ? "ponderado" : "acumulado";
             StringBuilder url = new StringBuilder(backendUrl + "/api/v1/analytics/performance-matrix?");
             if (this.selectedAccountId != null && this.selectedAccountId > 0) {
                 url.append("idCuenta=").append(this.selectedAccountId).append("&");
             }
             url.append("startDate=").append(java.net.URLEncoder.encode(dStart, "UTF-8"));
             url.append("&endDate=").append(java.net.URLEncoder.encode(dEnd, "UTF-8"));
+            url.append("&mode=").append(modeParam);
             String resp = SHARED_REST_TEMPLATE.getForObject(url.toString(), String.class);
             this.perfMatrixJson = (resp != null && !resp.isEmpty()) ? resp : "{}";
         } catch (Exception e) {

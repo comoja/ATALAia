@@ -1236,6 +1236,26 @@ def calibrate_speedbot(
     }
 
 
+def has_missing_wr_or_rend(calib_res: Optional[Dict[str, Any]]) -> Tuple[bool, str]:
+    """
+    Regla 6 de desactivación automática:
+    Detecta cuando una calibración produce guion (—) en WR y/o Rendimiento
+    (status != 'success', totalTrades <= 0, winRate is None o totalReturnPct/netProfit is None).
+    """
+    if not calib_res or calib_res.get("status") != "success":
+        return True, "Calibración sin señal/datos (WR/Rend = —)"
+    m = calib_res.get("metrics") or {}
+    tr = m.get("totalTrades")
+    wr = m.get("winRate")
+    ret = m.get("totalReturnPct")
+    pnl = m.get("netProfit")
+    if tr is None or int(tr) <= 0:
+        return True, "0 operaciones en calibración (WR/Rend = —)"
+    if wr is None or (ret is None and pnl is None):
+        return True, "WR o Rendimiento sin dato tras calibración (—)"
+    return False, ""
+
+
 def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
     Proceso sabatino unificado: recorre todas las emisoras/pares de una estrategia
@@ -1356,7 +1376,25 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                 continue
 
             res = calibrate_strategy(strat, symbol=sym)
-            if res.get("status") != "success":
+            missing_wr_rend, missing_rsn = has_missing_wr_or_rend(res)
+            if missing_wr_rend:
+                try:
+                    pj_empty = json.dumps({"totalTrades": 0, "winRate": None, "totalReturnPct": None, "netProfit": None, "recommendation": "SIN_WR_REND"})
+                    ex = db.execute(text("SELECT COUNT(*) FROM symbolstrategyconfig WHERE strategy = :st AND symbol = :sym"), {"st": ssc_strat, "sym": sym}).scalar()
+                    if ex:
+                        db.execute(text("UPDATE symbolstrategyconfig SET enabled = 0, parametersJson = :pj, updatedAt = NOW() WHERE strategy = :st AND symbol = :sym"),
+                                   {"pj": pj_empty, "st": ssc_strat, "sym": sym})
+                    else:
+                        db.execute(text("INSERT INTO symbolstrategyconfig (strategy, symbol, enabled, parametersJson, updatedAt) VALUES (:st, :sym, 0, :pj, NOW())"),
+                                   {"st": ssc_strat, "sym": sym, "pj": pj_empty})
+                except Exception as eSsc0:
+                    logger.warning(f"[SaturdayCalib] Error guardando SIN_WR_REND {strat}/{sym}: {eSsc0}")
+                for r in eligible_recs:
+                    db.execute(
+                        text(f"UPDATE `{tbl}` SET operar = 0, fechaRecomendacion = NOW() WHERE id = :rid AND operar = 1 AND idUsuario != 3"),
+                        {"rid": r["id"]},
+                    )
+                logger.info(f"🔴 [NoWrRendGuard] {strat} {sym}: {len(eligible_recs)} fila(s) desactivadas automáticamente ({missing_rsn})")
                 continue
             calibrated_count += 1
             best = res["bestParams"]
@@ -1978,30 +2016,34 @@ def discover_and_add_winning_symbols_for_accounts(
 def apply_weekly_performance_matrix_activations(
     target_account_ids: Optional[List[int]] = None,
     dry_run: bool = False,
-    lookback_weeks: int = 2,
+    lookback_weeks: int = 3,
 ) -> Dict[str, Any]:
     """
-    Fase final del proceso sabatino basada en la Matriz de Rendimiento acumulada de las
-    últimas `lookback_weeks` semanas (por defecto 2 semanas: domingo de la semana pasada 00:00 -> hoy),
-    descartando operaciones históricas en 1min/5min (ya eliminados del sistema):
-      - Apaga (`operar = 0`) las combinaciones (estrategia, activo) con:
-          1) Rojo intenso: PnL <= -$50  O  (ops >= 5 y PnL <= -$20)
-          2) Rojo suave cuya pérdida sobrepase `cuenta.porcentajePerdida %` del capital
-             de la cuenta y tenga menos de 4 operaciones:
-             PnL < 0  y  abs(PnL) > (capital_cuenta * porcentajePerdida / 100)  y  ops < 4
-      - Activa o mantiene activas (`operar = 1`) TODAS las demás combinaciones
-        (aunque no tengan ganancia o no hayan operado), siempre respetando:
+    Fase final del proceso sabatino basada en la Matriz de Rendimiento PONDERADA de 3 semanas
+    (50% semana actual S0 + 30% semana anterior S-1 + 20% hace 2 semanas S-2),
+    excluyendo cualquier operación con temporalidad <= 5 min (1m, 2m, 3m, 5m):
+      - Aplica VETO (`operar = 0`) a las combinaciones (estrategia, activo) en ROJO INTENSO
+        (usando las mismas reglas de la Matriz de Rendimiento):
+          1) PnL ponderado <= -$50  O  (ops >= 5 y PnL ponderado <= -$20)
+          2) Excede `% pérdida` del capital de la cuenta (PnL ponderado <= -Capital * pctPerdida / 100)
+          3) Muestra alta con WR bajo: ops >= 10 y WR <= 25%
+          4) Racha 0% WR: >= 5 operaciones perdidas sin ninguna ganada
+          5) Bajo equilibrio: ops >= 5, PF < 1.0 y WR < 40%
+      - TODAS las demás combinaciones —incluidas las que NO tienen dato/operaciones (`ops == 0`)—
+        SÍ entran en operación (`operar = 1`), respetando siempre:
           * Excluye RATIOS (método propio).
           * Excluye filas de `idUsuario = 3` (Raúl - dinero real) y filas `borrado = 1`.
-          * Respeta uña roja (incompatibilidad) y uña naranja (capital insuficiente).
+          * Respeta uña roja (incompatibilidad), uña naranja (capital insuficiente) y Regla 6 (WR/Rend = —).
           * Nunca cierra posiciones abiertas.
     """
     t0 = time.time()
     from datetime import datetime, timedelta
     now = datetime.now()
     days_since_sunday = (now.weekday() + 1) % 7
-    extra_days = max(0, (int(lookback_weeks or 2) - 1) * 7)
-    week_start = (now - timedelta(days=days_since_sunday + extra_days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    w0_start = (now - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+    w1_start = w0_start - timedelta(days=7)
+    w2_start = w0_start - timedelta(days=14)
+    week_start = w2_start
 
     strat_tables = [
         ("RIDER", "userCART", ("RIDER", "CART")),
@@ -2056,29 +2098,44 @@ def apply_weekly_performance_matrix_activations(
             base_cap = free_cap + (float(mrg_row[0] or 0.0) if mrg_row else 0.0)
             loss_pct_limit_usd = round(base_cap * (pct_perdida / 100.0), 2) if base_cap > 0 else 0.0
 
-            # Matriz de trades CLOSED de las últimas 2 semanas para esta cuenta (excluyendo 1min/5min ya eliminados)
+            # Matriz PONDERADA de 3 semanas (50% S0 + 30% S-1 + 20% S-2), excluyendo <= 5 min
             tr_rows = db.execute(text("""
                 SELECT UPPER(TRIM(COALESCE(strategy, ''))) AS st,
                        UPPER(TRIM(COALESCE(symbol, ''))) AS sym,
                        COUNT(*) AS ops,
-                       ROUND(SUM(COALESCE(pnl, 0)), 2) AS total_pnl
+                       SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                       ROUND(SUM(CASE WHEN closeTime >= :w0 THEN COALESCE(pnl, 0) ELSE 0 END), 2) AS p0,
+                       ROUND(SUM(CASE WHEN closeTime >= :w1 AND closeTime < :w0 THEN COALESCE(pnl, 0) ELSE 0 END), 2) AS p1,
+                       ROUND(SUM(CASE WHEN closeTime >= :w2 AND closeTime < :w1 THEN COALESCE(pnl, 0) ELSE 0 END), 2) AS p2,
+                       ROUND(SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN pnl ELSE 0 END), 2) AS g_win,
+                       ROUND(SUM(CASE WHEN COALESCE(pnl, 0) < 0 THEN ABS(pnl) ELSE 0 END), 2) AS g_loss
                 FROM trades
                 WHERE idCuenta = :idc
                   AND status = 'CLOSED'
-                  AND closeTime >= :ws
+                  AND closeTime >= :w2
                   AND closeTime <= :we
                   AND COALESCE(symbol, '') != ''
-                  AND LOWER(COALESCE(intervalo, '')) NOT IN ('1min', '1m', '5min', '5m')
+                  AND LOWER(TRIM(COALESCE(intervalo, ''))) NOT IN ('1m', '1min', '2m', '2min', '3m', '3min', '5m', '5min')
                 GROUP BY UPPER(TRIM(COALESCE(strategy, ''))), UPPER(TRIM(COALESCE(symbol, '')))
-            """), {"idc": idc, "ws": week_start, "we": now}).fetchall()
+            """), {"idc": idc, "w0": w0_start, "w1": w1_start, "w2": w2_start, "we": now}).fetchall()
 
-            perf_map: Dict[Tuple[str, str], Tuple[float, int]] = {}
+            perf_map: Dict[Tuple[str, str], Dict[str, float]] = {}
             for tr in tr_rows:
                 st_raw = str(tr[0] or "").strip().upper()
                 sym_raw = str(tr[1] or "").strip().upper()
                 ops_v = int(tr[2] or 0)
-                pnl_v = float(tr[3] or 0.0)
-                perf_map[(st_raw, sym_raw)] = (pnl_v, ops_v)
+                wins_v = int(tr[3] or 0)
+                p0_v = float(tr[4] or 0.0)
+                p1_v = float(tr[5] or 0.0)
+                p2_v = float(tr[6] or 0.0)
+                gw_v = float(tr[7] or 0.0)
+                gl_v = float(tr[8] or 0.0)
+                w_pnl = round(0.50 * p0_v + 0.30 * p1_v + 0.20 * p2_v, 2)
+                perf_map[(st_raw, sym_raw)] = {
+                    "pnl": w_pnl, "ops": ops_v, "wins": wins_v,
+                    "g_win": gw_v, "g_loss": gl_v,
+                    "p0": p0_v, "p1": p1_v, "p2": p2_v,
+                }
 
             accounts_processed += 1
             for strat_key, tbl, aliases in strat_tables:
@@ -2099,6 +2156,33 @@ def apply_weekly_performance_matrix_activations(
                     if it.get("compatible") is False
                 }
 
+                # Regla 6: activos cuya última calibración dio guion (—) en WR/Rend (0 ops o sin dato)
+                no_wr_rend_syms = set()
+                try:
+                    ssc_rows = db.execute(
+                        text("SELECT symbol, parametersJson FROM symbolstrategyconfig WHERE UPPER(strategy) = :st"),
+                        {"st": strat_key.upper()},
+                    ).fetchall()
+                    for sr in ssc_rows:
+                        s_u = str(sr[0] or "").strip().upper()
+                        try:
+                            pj_d = json.loads(sr[1]) if sr[1] else {}
+                        except Exception:
+                            pj_d = {}
+                        tr_c = pj_d.get("totalTrades")
+                        wr_c = pj_d.get("winRate")
+                        ret_c = pj_d.get("totalReturnPct")
+                        pnl_c = pj_d.get("netProfit")
+                        if (
+                            pj_d.get("recommendation") == "SIN_WR_REND"
+                            or (tr_c is not None and int(tr_c) <= 0)
+                            or (wr_c is None and tr_c is not None)
+                            or (ret_c is None and pnl_c is None and tr_c is not None)
+                        ):
+                            no_wr_rend_syms.add(s_u)
+                except Exception:
+                    pass
+
                 for row in cfg_rows:
                     rid = int(row["id"])
                     sym = str(row["symbol"] or "").strip()
@@ -2108,44 +2192,60 @@ def apply_weekly_performance_matrix_activations(
                     # Sumar aliases (ej. RIDER + CART)
                     pnl_sum = 0.0
                     ops_sum = 0
+                    wins_sum = 0
+                    gw_sum = 0.0
+                    gl_sum = 0.0
                     for al in aliases:
-                        p_v, o_v = perf_map.get((al, sym_u), (0.0, 0))
-                        pnl_sum = round(pnl_sum + p_v, 2)
-                        ops_sum += o_v
+                        d_al = perf_map.get((al, sym_u))
+                        if d_al:
+                            pnl_sum = round(pnl_sum + d_al["pnl"], 2)
+                            ops_sum += int(d_al["ops"])
+                            wins_sum += int(d_al["wins"])
+                            gw_sum += float(d_al["g_win"])
+                            gl_sum += float(d_al["g_loss"])
 
-                    # Regla 1: Rojo intenso (PnL <= -$50  O  ops >= 5 y PnL <= -$20)
-                    is_red_intense = (pnl_sum <= -50.0) or (ops_sum >= 5 and pnl_sum <= -20.0)
-                    # Regla 2: Rojo suave cuya pérdida > % pérdida del capital y < 4 ops
-                    is_red_soft_over_pct = (
-                        (not is_red_intense)
-                        and pnl_sum < 0.0
-                        and ops_sum < 4
-                        and loss_pct_limit_usd > 0.0
-                        and abs(pnl_sum) > loss_pct_limit_usd
-                    )
+                    losses_sum = max(0, ops_sum - wins_sum)
+                    wr_pct = round((wins_sum / ops_sum) * 100.0, 1) if ops_sum > 0 else 0.0
+                    pf_val = round(gw_sum / gl_sum, 2) if gl_sum > 0 else (99.0 if gw_sum > 0 else 0.0)
 
-                    if is_red_intense or is_red_soft_over_pct:
-                        reason = "rojo_intenso" if is_red_intense else f"rojo_suave>{pct_perdida:.1f}%_lt4ops"
-                        if is_red_intense:
-                            turned_off_intense += 1
-                        else:
-                            turned_off_soft_pct += 1
+                    # Evaluar las 5 reglas de ROJO INTENSO (solo si tiene datos/pérdida; sin datos ops_sum == 0 -> SÍ entra)
+                    veto_reasons = []
+                    if ops_sum > 0 and pnl_sum < -0.004:
+                        if pnl_sum <= -50.0:
+                            veto_reasons.append("pnl_w<=-50")
+                        elif ops_sum >= 5 and pnl_sum <= -20.0:
+                            veto_reasons.append("sangrado_5+ops")
+                        if loss_pct_limit_usd > 0.0 and pnl_sum <= -loss_pct_limit_usd:
+                            veto_reasons.append(f"excede_{pct_perdida:g}%")
+                        if ops_sum >= 10 and wr_pct <= 25.0:
+                            veto_reasons.append("wr<=25%_10+ops")
+                        if losses_sum >= 5 and wins_sum == 0:
+                            veto_reasons.append("0%_wr_5+L")
+                        if ops_sum >= 5 and pf_val < 1.0 and wr_pct < 40.0:
+                            veto_reasons.append(f"bajo_eq_pf={pf_val:.2f}")
+
+                    if veto_reasons:
+                        turned_off_intense += 1
                         if cur_op != 0 and not dry_run:
                             db.execute(
                                 text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND idUsuario != 3"),
                                 {"rid": rid},
                             )
-                        details_off.append(f"#{idc} {acc_name} | {strat_key} {sym}: ${pnl_sum:,.2f} ({ops_sum} ops) -> OFF ({reason})")
+                        details_off.append(
+                            f"#{idc} {acc_name} | {strat_key} {sym}: ${pnl_sum:,.2f} ({ops_sum} ops, {wins_sum}W, WR {wr_pct:.0f}%, PF {pf_val:.2f}) -> OFF ({'+'.join(veto_reasons)})"
+                        )
                     else:
-                        # Todas las demás se quedan activas o se activan, respetando uña roja y uña naranja
+                        # Todas las demás —incluyendo las sin dato (ops_sum == 0)— SÍ entran en operación,
+                        # respetando uña roja, uña naranja y Regla 6 (calibración WR/Rend = —)
                         incompat = sym_u in incompat_syms
+                        missing_calib_metrics = sym_u in no_wr_rend_syms
                         can_aff = True
                         try:
                             can_aff, _, _ = check_account_capital_for_symbol(db, idc, sym)
                         except Exception:
                             can_aff = True
 
-                        if incompat or not can_aff:
+                        if incompat or not can_aff or missing_calib_metrics:
                             kept_off_guard += 1
                             if cur_op != 0 and not dry_run:
                                 db.execute(
@@ -2167,14 +2267,14 @@ def apply_weekly_performance_matrix_activations(
             db.commit()
 
         logger.info(
-            f"📊 [SaturdayMatrix] Semana {week_start.strftime('%Y-%m-%d')}->{now.strftime('%Y-%m-%d')} "
+            f"📊 [SaturdayMatrix Ponderado 50/30/20] {week_start.strftime('%Y-%m-%d')}->{now.strftime('%Y-%m-%d')} "
             f"(dry_run={dry_run}, cuentas={accounts_processed}): "
-            f"OFF rojo_intenso={turned_off_intense} | OFF rojo_suave>%={turned_off_soft_pct} | "
-            f"ON nuevas={turned_on} | ON mantenidas={kept_on} | OFF guardia(uña)={kept_off_guard} "
-            f"({time.time()-t0:.1f}s)"
+            f"OFF veto={turned_off_intense} | ON nuevas={turned_on} | ON mantenidas={kept_on} | "
+            f"OFF guardia(uña/Regla6)={kept_off_guard} ({time.time()-t0:.1f}s)"
         )
         return {
             "status": "success",
+            "mode": "ponderado_50_30_20",
             "dryRun": dry_run,
             "weekStart": week_start.strftime("%Y-%m-%d"),
             "weekEnd": now.strftime("%Y-%m-%d"),
