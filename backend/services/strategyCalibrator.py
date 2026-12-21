@@ -1547,14 +1547,14 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     logger.info(f"🏆 [SaturdayCalib] {strat}: {calibrated_count} emisoras calibradas | {updated_rows} registros actualizados | {skipped_open} omitidos por trade abierto ({time.time()-t0:.1f}s)")
 
     # Fase de descubrimiento sabatino: evaluar emisoras faltantes del universo FOREX.com
-    # y agregar automáticamente las ganadoras (con operar=1 y estadoRecomendacion='NUEVA')
-    # únicamente en las cuentas piloto configuradas (#2 JCLNMRLS y #12 AAA test).
+    # y agregar automáticamente las ganadoras en TODAS las cuentas activas no concentradoras
+    # (con operar=0 en cuentas de Raúl idUsuario=3 y operar=1 en el resto).
     discovered_added = 0
     if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT"):
         try:
             disc_res = discover_and_add_winning_symbols_for_accounts(
                 strategy_key=strat,
-                target_account_ids=AUTO_DISCOVER_ACCOUNT_IDS,
+                target_account_ids=None,
                 activate=True,
             )
             discovered_added = int(disc_res.get("added", 0))
@@ -1571,11 +1571,11 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     }
 
 
-AUTO_DISCOVER_ACCOUNT_IDS: List[int] = [2, 12]  # #2 JCLNMRLS y #12 AAA test
-DISCOVER_MIN_TRADES: int = 10
+AUTO_DISCOVER_ACCOUNT_IDS: Optional[List[int]] = None  # None => todas las cuentas activas no concentradoras
+DISCOVER_MIN_TRADES: int = 6
 DISCOVER_MIN_WINRATE: float = 50.0
 DISCOVER_MIN_PF: float = 1.30
-DISCOVER_MIN_PNL: float = 500.0
+DISCOVER_MIN_PNL: float = 50.0
 
 
 def meets_quality_activation_gate(
@@ -1653,15 +1653,27 @@ def discover_and_add_winning_symbols_for_accounts(
     if not tbl:
         return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
 
-    acc_ids = [int(a) for a in (target_account_ids or AUTO_DISCOVER_ACCOUNT_IDS)]
-    if not acc_ids:
-        return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
-
     db = SessionLocal()
     evaluated = 0
     added_rows = 0
     added_syms: List[str] = []
     try:
+        if target_account_ids is not None:
+            acc_ids = [int(a) for a in target_account_ids]
+        elif AUTO_DISCOVER_ACCOUNT_IDS:
+            acc_ids = [int(a) for a in AUTO_DISCOVER_ACCOUNT_IDS]
+        else:
+            acc_ids = [
+                int(r[0])
+                for r in db.execute(text("""
+                    SELECT idCuenta FROM cuenta
+                    WHERE Activo = 1 AND COALESCE(Concentradora, 0) = 0 AND idCuenta > 1
+                    ORDER BY idCuenta ASC
+                """)).fetchall()
+            ]
+        if not acc_ids:
+            return {"strategy": strat, "evaluated": 0, "added": 0, "symbols": []}
+
         # Propietario (idUsuario) de cada cuenta objetivo
         acc_list_str = ",".join(str(a) for a in acc_ids)
         owner_rows = db.execute(text(
@@ -1728,15 +1740,20 @@ def discover_and_add_winning_symbols_for_accounts(
         sym_added_any = False
         db_w = SessionLocal()
         try:
-            from backend.api.routes import check_account_capital_for_symbol
+            from backend.api.routes import check_account_capital_for_symbol, annotate_strategy_list_compatibility
+            _compat_chk = [{"symbol": sym}]
+            annotate_strategy_list_compatibility(db_w, strat, _compat_chk)
+            if _compat_chk[0].get("incompatibleStrategy"):
+                continue
             for cid in acc_ids:
                 if sym.upper() in active_by_acc[cid]:
                     continue
-                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db_w, cid, sym)
+                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db_w, cid, sym, strategy=strat)
                 if not can_aff:
                     logger.info(f"⛔ [SaturdayDiscover] {strat} omitió {sym} en Cuenta #{cid}: {cap_rsn}")
                     continue
                 uid = owner_map.get(cid, 1)
+                acc_op_val = 0 if uid == 3 else op_val  # Raúl (idUsuario=3): siempre añadir desactivada
                 del_id = deleted_by_acc.get(cid, {}).get(sym.upper())
                 db = db_w
 
@@ -1749,7 +1766,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "tsl": 1 if best.get("usarTSL") else 0,
                         "fh": 1 if best.get("filtroHorario") else 0,
                         "ecv": 1 if best.get("esperarCierreVela") else 0,
-                        "op": op_val,
+                        "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1776,7 +1793,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
                         "mc": float(best["minConfidence"]), "rr": float(best["minRr"]), "mrr": float(best["maxRr"]),
                         "be": 1 if best.get("usarBreakEven") else 0, "tsl": 1 if best.get("usarTSL") else 0,
-                        "fh": 1 if best.get("filtroHorario") else 0, "op": op_val,
+                        "fh": 1 if best.get("filtroHorario") else 0, "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1803,7 +1820,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "ses": best["sesion"], "hi": best["horaInicio"], "dur": int(best["duracionRangoMin"]),
                         "hf": best["horaFin"], "rr": float(best["minRr"]),
                         "ema": 1 if best.get("usarEma200") else 0, "imp": 1 if best.get("usarImpulseMacd") else 0,
-                        "me": str(best.get("modoEntrada") or "OB_RETEST").upper(), "op": op_val,
+                        "me": str(best.get("modoEntrada") or "OB_RETEST").upper(), "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1831,7 +1848,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "vent": best["ventana"], "fvg": float(best["fvgMinPct"]), "adx": float(best["minAdx"]),
                         "rr": float(best["minRr"]), "mrr": float(best["maxRr"]),
                         "htf": 1 if best.get("usarFiltroHtf") else 0, "be": 1 if best.get("usarBreakEven") else 0,
-                        "op": op_val,
+                        "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1859,7 +1876,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "stp": int(best["supertrendPeriod"]), "stm": float(best["supertrendMultiplier"]),
                         "qf": int(best["qtrendFast"]), "qs": int(best["qtrendSlow"]), "rr": float(best["minRr"]),
                         "fatr": 1 if best.get("usarFiltroAtr") else 0, "be": 1 if best.get("usarBreakEven") else 0,
-                        "op": op_val,
+                        "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1887,7 +1904,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "tp": int(best["tenkanPeriod"]), "kp": int(best["kijunPeriod"]), "sp": int(best["senkouPeriod"]),
                         "rr": float(best["minRr"]), "htf": 1 if best.get("usarFiltroHtf") else 0,
                         "bb": 1 if best.get("usarFiltroBb") else 0, "be": 1 if best.get("usarBreakEven") else 0,
-                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1916,7 +1933,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "ap": int(best.get("adxPeriod", 14)), "ma": float(best["minAdx"]),
                         "rr": float(best["minRr"]), "mca": int(best.get("maxCrossAge", 12)),
                         "be": 1 if best.get("usarBreakEven") else 0,
-                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1944,7 +1961,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "fvg": float(best["fvgMinPct"]), "disp": float(best["displacementPct"]),
                         "am": float(best["atrMult"]), "rr": float(best["minRr"]),
                         "be": 1 if best.get("usarBreakEven") else 0,
-                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -1972,7 +1989,7 @@ def discover_and_add_winning_symbols_for_accounts(
                         "am": float(best["atrMult"]), "br": float(best["bodyRatio"]),
                         "cr": float(best["confirmRatio"]), "rr": float(best["minRr"]),
                         "be": 1 if best.get("usarBreakEven") else 0,
-                        "tsl": 1 if best.get("usarTSL") else 0, "op": op_val,
+                        "tsl": 1 if best.get("usarTSL") else 0, "op": acc_op_val,
                     }
                     if del_id:
                         p["rid"] = del_id
@@ -2173,11 +2190,22 @@ def apply_weekly_performance_matrix_activations(
                         wr_c = pj_d.get("winRate")
                         ret_c = pj_d.get("totalReturnPct")
                         pnl_c = pj_d.get("netProfit")
+                        _bad_q = False
+                        if tr_c is not None and int(tr_c) > 0:
+                            try:
+                                _q_ok_m, _ = meets_quality_activation_gate(pj_d, pj_d, strat_key)
+                                _bad_q = not _q_ok_m
+                            except Exception:
+                                _bad_q = False
                         if (
                             pj_d.get("recommendation") == "SIN_WR_REND"
                             or (tr_c is not None and int(tr_c) <= 0)
                             or (wr_c is None and tr_c is not None)
                             or (ret_c is None and pnl_c is None and tr_c is not None)
+                            or (wr_c is not None and float(wr_c) <= 0.0)
+                            or (ret_c is not None and float(ret_c) <= 0.0)
+                            or (pnl_c is not None and float(pnl_c) <= 0.0)
+                            or _bad_q
                         ):
                             no_wr_rend_syms.add(s_u)
                 except Exception:
@@ -2241,7 +2269,7 @@ def apply_weekly_performance_matrix_activations(
                         missing_calib_metrics = sym_u in no_wr_rend_syms
                         can_aff = True
                         try:
-                            can_aff, _, _ = check_account_capital_for_symbol(db, idc, sym)
+                            can_aff, _, _ = check_account_capital_for_symbol(db, idc, sym, strategy=strat_key)
                         except Exception:
                             can_aff = True
 

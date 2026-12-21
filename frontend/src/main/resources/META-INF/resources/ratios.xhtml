@@ -110,7 +110,7 @@
                             </div>
                         </f:facet>
 
-                        <p:accordionPanel id="leftAccordion" multiple="false"
+                        <p:accordionPanel id="leftAccordion" widgetVar="ratiosLeftAccordionWidget" multiple="false"
                             activeIndex="#{dashboardBean.activeAccordionIndex}" styleClass="aether-accordion"
                             style="margin-top: 4px;">
                             <p:ajax event="tabChange" listener="#{dashboardBean.onTabChange}" update="@this" />

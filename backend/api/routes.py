@@ -21,6 +21,28 @@ from backend.services.correlation_engine import engine
 from backend.services.optimizer_service import optimizer
 from backend.services.cruce_ema_engine import cruceEmaEngine
 from backend.core.pnl_calculator import calculate_unrealized_pnl, is_usd_denominator
+
+
+def _calc_target_pnl_usd(symbol: str, direction: str, entry_price: float, target_price: Optional[float], size: float, pip_size: float = 0.0001) -> Optional[float]:
+    try:
+        ep = float(entry_price or 0.0)
+        sz = float(size or 0.0)
+        if target_price is None or ep <= 0.0 or sz <= 0.0:
+            return None
+        tp_v = float(target_price)
+        if tp_v <= 0.0:
+            return None
+        pnl_v, _, _, _ = calculate_unrealized_pnl(
+            symbol=symbol,
+            direction=direction,
+            entry_price=ep,
+            current_price=tp_v,
+            size=sz,
+            pip_size=float(pip_size or 0.0001),
+        )
+        return round(float(pnl_v), 2)
+    except Exception:
+        return None
 from backend.services.monthlyBalanceService import (
     registrarSaldoCreacionCuenta,
     calcularYActualizarEstadoCuenta,
@@ -191,12 +213,14 @@ def check_account_capital_for_symbol(
     db: Session,
     idCuenta: Optional[int],
     symbol: str,
-    acc_cache: Optional[Dict[int, Tuple[float, float]]] = None,
+    acc_cache: Optional[Dict[Any, Tuple[float, float]]] = None,
     sym_cache: Optional[Dict[str, Tuple[float, float, float]]] = None,
+    strategy: Optional[str] = None,
 ) -> Tuple[bool, str, float]:
     """
-    Valida si el capital actual de `idCuenta` alcanza para operar al menos 1 lote mínimo de `symbol`
-    respetando `cuenta.indicadorMargen` (capital >= min_margen * indicadorMargen / 100).
+    Valida si el capital asignado a `strategy` (o el capital total de `idCuenta` si `strategy` es None)
+    alcanza para operar al menos 1 lote mínimo de `symbol` respetando `cuenta.indicadorMargen`
+    (capital_estrategia >= min_margen * indicadorMargen / 100).
     Retorna (can_afford, reason, min_cap_required).
     """
     if not idCuenta or not symbol:
@@ -204,13 +228,15 @@ def check_account_capital_for_symbol(
     try:
         from backend.services.trade_executor import calculate_margin
         cid = int(idCuenta)
+        strat_u = str(strategy or "").strip().upper()
+        cache_key = (cid, strat_u) if strat_u else cid
         clean = str(symbol).replace("/", "").replace("_", "").upper().strip()
         if not clean:
             return True, "", 0.0
 
-        # 1. Capital e indicadorMargen de la cuenta
-        if acc_cache is not None and cid in acc_cache:
-            cap, ind_m = acc_cache[cid]
+        # 1. Capital efectivo (asignado a la estrategia si se especifica) e indicadorMargen
+        if acc_cache is not None and cache_key in acc_cache:
+            cap, ind_m = acc_cache[cache_key]
         else:
             r_acc = db.execute(
                 text("SELECT COALESCE(Capital, 0), COALESCE(indicadorMargen, 200.0) FROM cuenta WHERE idCuenta = :idc LIMIT 1"),
@@ -218,10 +244,16 @@ def check_account_capital_for_symbol(
             ).fetchone()
             if not r_acc:
                 return True, "", 0.0
-            cap = float(r_acc[0] or 0.0)
+            full_cap = float(r_acc[0] or 0.0)
             ind_m = float(r_acc[1] or 200.0)
+            if full_cap <= 0.0:
+                cap = full_cap
+            elif strat_u:
+                cap = float(_get_strategy_allocated_capital(db, cid, strat_u, fallback_capital=0.0))
+            else:
+                cap = full_cap
             if acc_cache is not None:
-                acc_cache[cid] = (cap, ind_m)
+                acc_cache[cache_key] = (cap, ind_m)
 
         # 2. min_lots, margen y último precio de la emisora
         if sym_cache is not None and clean in sym_cache:
@@ -254,9 +286,10 @@ def check_account_capital_for_symbol(
         min_mrg_1 = max(0.01, float(calculate_margin(symbol, min_lots, last_px, margen_pct)))
         min_cap_req = round(min_mrg_1 * (ind_m / 100.0), 2)
         if cap < min_mrg_1 or cap < min_cap_req:
+            lbl_cap = f"capital asignado a {strat_u}" if strat_u else "capital actual"
             reason = (
                 f"Capital insuficiente para {symbol}: requiere mínimo ${min_cap_req:,.2f} USD "
-                f"(margen 1 lote ${min_mrg_1:,.2f} × {ind_m:.0f}%, capital actual ${cap:,.2f} USD)"
+                f"(margen 1 lote ${min_mrg_1:,.2f} × {ind_m:.0f}%, {lbl_cap} ${cap:,.2f} USD)"
             )
             return False, reason, min_cap_req
         return True, "", min_cap_req
@@ -330,13 +363,13 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                 if not same_regime:
                     reason = f"Régimen/horario incompatible ({pA}: {tA} vs {pB}: {tB})"
             if idc:
-                okA, _, reqA = check_account_capital_for_symbol(db, idc, pA, acc_cap_cache, sym_px_cache)
-                okB, _, reqB = check_account_capital_for_symbol(db, idc, pB, acc_cap_cache, sym_px_cache)
-                cap_cur = acc_cap_cache.get(int(idc), (0.0, 200.0))[0]
+                okA, _, reqA = check_account_capital_for_symbol(db, idc, pA, acc_cap_cache, sym_px_cache, strategy="RATIOS")
+                okB, _, reqB = check_account_capital_for_symbol(db, idc, pB, acc_cap_cache, sym_px_cache, strategy="RATIOS")
+                cap_cur = acc_cap_cache.get((int(idc), "RATIOS"), (0.0, 200.0))[0]
                 req_tot = round(reqA + reqB, 2)
                 if req_tot > 0 and cap_cur < req_tot:
                     insuff_cap = True
-                    insuff_reason = f"Capital insuficiente para {pA}/{pB}: requiere mínimo ${req_tot:,.2f} USD (capital actual ${cap_cur:,.2f} USD)"
+                    insuff_reason = f"Capital insuficiente para {pA}/{pB}: requiere mínimo ${req_tot:,.2f} USD (capital asignado a RATIOS ${cap_cur:,.2f} USD)"
         else:
             sym = str(item.get("symbol") or item.get("numerador") or "").strip()
             clean = sym.replace("/", "").replace("_", "").upper()
@@ -354,7 +387,7 @@ def annotate_strategy_list_compatibility(db: Session, strategy: str, items: List
                 # RIDER es compatible con cualquier activo operable en el bróker y presente en symbols
                 pass
             if idc and sym:
-                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db, idc, sym, acc_cap_cache, sym_px_cache)
+                can_aff, cap_rsn, _ = check_account_capital_for_symbol(db, idc, sym, acc_cap_cache, sym_px_cache, strategy=s)
                 if not can_aff:
                     insuff_cap = True
                     insuff_reason = cap_rsn
@@ -10572,6 +10605,9 @@ async def getSniperAnalysis(
                     "beTrigger": rBeTrigger,
                     "hasTsl": rHasTsl,
                     "tslPrice": rTslVal,
+                    "tpPnlUsd": _calc_target_pnl_usd(symbol, rDir, rEntryPx, rTp, rSize, pipSz),
+                    "slPnlUsd": _calc_target_pnl_usd(symbol, rDir, rEntryPx, rSl, rSize, pipSz),
+                    "tslPnlUsd": _calc_target_pnl_usd(symbol, rDir, rEntryPx, rTslVal, rSize, pipSz),
                     "size": rSize,
                     "margin": rMargin,
                     "pnl": round(rPnl, 2),
@@ -12093,6 +12129,8 @@ def _enrich_single_strategy_open_trades(db: Session, idCuenta: int, rows, fallba
             "margin": round(mg, 2),
             "pnl": live_pnl,
             "pips": live_pips,
+            "tpPnlUsd": _calc_target_pnl_usd(sym, d_str, ep, tp, sz, pip_size),
+            "slPnlUsd": _calc_target_pnl_usd(sym, d_str, ep, sl, sz, pip_size),
             "progressPct": progress_pct,
             "ticketId": ticket,
             "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or "")
@@ -13710,6 +13748,8 @@ def getActiveQTrendTradesSummary(idCuenta: int, db: Session = Depends(get_db)):
             "margin": round(mg, 2),
             "pnl": item_pnl,
             "pips": pips_val,
+            "tpPnlUsd": _calc_target_pnl_usd(sym, d_str, ep, tp, sz, pip_size),
+            "slPnlUsd": _calc_target_pnl_usd(sym, d_str, ep, sl, sz, pip_size),
             "progressPct": progress_pct,
             "ticketId": ticket,
             "openTime": dt_v.strftime("%Y-%m-%d %H:%M") if hasattr(dt_v, "strftime") else str(dt_v or "")
@@ -14018,6 +14058,8 @@ async def getQTrendAnalysis(
                         "margin": round(mg, 2),
                         "pnl": live_pnl,
                         "pips": live_pips,
+                        "tpPnlUsd": _calc_target_pnl_usd(symbol, rDir, ep, tp_v, sz, pip_size),
+                        "slPnlUsd": _calc_target_pnl_usd(symbol, rDir, ep, sl_v, sz, pip_size),
                         "progressPct": progress_pct,
                         "openTime": dt_val.strftime("%Y-%m-%d %H:%M") if hasattr(dt_val, "strftime") else str(dt_val or ""),
                         "ticketId": ticket
@@ -14774,7 +14816,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
     else:
         kwargs["symbol"] = symbol
 
-    from backend.services.strategyCalibrator import has_missing_wr_or_rend
+    from backend.services.strategyCalibrator import has_missing_wr_or_rend, meets_quality_activation_gate
     res = calibrate_strategy(s, **kwargs)
     _missing_wr_rend, _missing_rsn = has_missing_wr_or_rend(res)
     if _missing_wr_rend:
@@ -15023,6 +15065,37 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         WHERE {where_sql}
                     """), params)
                     saved_to_db = True
+                if saved_to_db and s not in ("RATIO", "RATIOS"):
+                    _tbl_map_q = {
+                        "RIDER": "userCART", "CART": "userCART",
+                        "SNIPER": "userSNIPER",
+                        "BREAKOUT": "userBREAKOUT", "BREAKOUTNY": "userBREAKOUT",
+                        "SILVERBULLET": "userSILVERBULLET", "SB": "userSILVERBULLET",
+                        "QTREND": "userQTREND", "QT": "userQTREND",
+                        "ICHIMOKU": "userICHIMOKU", "ICHI": "userICHIMOKU",
+                        "VWAP": "userVWAP", "VWAPPULSE": "userVWAP",
+                        "PATRON4H": "userPATRON4H", "PATRON": "userPATRON4H",
+                        "SPEEDBOT": "userSPEEDBOT", "SPEED": "userSPEEDBOT",
+                    }
+                    _tbl_q = _tbl_map_q.get(s)
+                    _m_cal = res.get("metrics") or {}
+                    _q_ok, _q_rsn = meets_quality_activation_gate(_m_cal, best, s)
+                    _wr_m = _m_cal.get("winRate")
+                    _ret_m = _m_cal.get("totalReturnPct")
+                    _pnl_m = _m_cal.get("netProfit")
+                    _neg_wr_rend = (
+                        (_wr_m is not None and float(_wr_m) <= 0.0)
+                        or (_ret_m is not None and float(_ret_m) <= 0.0)
+                        or (_pnl_m is not None and float(_pnl_m) <= 0.0)
+                    )
+                    if _tbl_q and (_neg_wr_rend or not _q_ok):
+                        _wq = "id = :rid AND idCuenta = :idc AND idUsuario != 3" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0 AND idUsuario != 3"
+                        _pq = {"idc": int(idCuenta), "sym": symbol}
+                        if recordId:
+                            _pq["rid"] = int(recordId)
+                        db.execute(text(f"UPDATE `{_tbl_q}` SET operar = 0 WHERE {_wq}"), _pq)
+                        res["autoDisabled"] = True
+                        res["autoDisableReason"] = _q_rsn if not _q_ok else "WR o Rendimiento <= 0"
                 db.commit()
             except Exception as eSave:
                 db.rollback()

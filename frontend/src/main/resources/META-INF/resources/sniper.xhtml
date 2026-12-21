@@ -118,7 +118,7 @@
                             </div>
                         </f:facet>
 
-                        <p:accordionPanel id="sniperLeftAccordion" multiple="false"
+                        <p:accordionPanel id="sniperLeftAccordion" widgetVar="sniperLeftAccordionWidget" multiple="false"
                             activeIndex="#{dashboardBean.activeSniperAccordionIndex}" styleClass="aether-accordion"
                             style="margin-top: 4px;">
                             <p:ajax event="tabChange" listener="#{dashboardBean.onSniperAccordionTabChange}"
@@ -219,19 +219,15 @@
                                             style="#{us.plaUsdStyle}"
                                             title="#{us.plaBadgeTooltip}" />
                                     </p:column>
-                                    <p:column headerText="Conf"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(180, 123, 43, 0.12); color: #8c5d1e; border: 1px solid #d4a373; display: inline-block; line-height: 1.1;">
-                                            #{us.minConfidence}%
-                                        </span>
+                                    <p:column headerText="O/W" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{us.formattedOpsWins}"
+                                            style="#{us.opsWinsStyle}"
+                                            title="Operaciones cerradas / ganadas de la semana" />
                                     </p:column>
-                                    <p:column headerText="R:R"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(2, 132, 199, 0.12); color: #0284c7; border: 1px solid #bae6fd; display: inline-block; line-height: 1.1;">
-                                            #{us.minRr}
-                                        </span>
+                                    <p:column headerText="WR" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{us.formattedWeeklyWr}"
+                                            style="#{us.weeklyWrStyle}"
+                                            title="Win Rate semanal (ganadas / cerradas)" />
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
@@ -2231,7 +2227,7 @@
                                     ctx.fillStyle = '#059669';
                                     ctx.font = 'bold 11px sans-serif';
                                     var tpValStr = activeTrade.takeProfit > 100 ? activeTrade.takeProfit.toFixed(2) : activeTrade.takeProfit.toFixed(5);
-                                    ctx.fillText('Zona TP (' + tpValStr + ')', x0 + 10, topTp + 16);
+                                    var snTpUsd = (activeTrade.tpPnlUsd !== null && activeTrade.tpPnlUsd !== undefined && !isNaN(Number(activeTrade.tpPnlUsd))) ? (' · ' + (Number(activeTrade.tpPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(activeTrade.tpPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona TP (' + tpValStr + ')' + snTpUsd, x0 + 10, topTp + 16);
                                 }
 
                                 // =========================================================
@@ -2267,7 +2263,7 @@
                                     ctx.fillStyle = isTsl ? '#b45309' : '#dc2626';
                                     ctx.font = 'bold 11px sans-serif';
                                     var stopValStr = stopTarget > 100 ? Number(stopTarget).toFixed(2) : Number(stopTarget).toFixed(5);
-                                    var stopLabel = (isTsl ? 'Zona TSL (' : 'Zona SL (') + stopValStr + ')';
+                                    var snStopUsdVal = isTsl ? activeTrade.tslPnlUsd : activeTrade.slPnlUsd; var snStopUsd = (snStopUsdVal !== null && snStopUsdVal !== undefined && !isNaN(Number(snStopUsdVal))) ? (' · ' + (Number(snStopUsdVal) >= 0 ? '+$' : '-$') + Math.abs(Number(snStopUsdVal)).toFixed(2)) : ''; var stopLabel = (isTsl ? 'Zona TSL (' : 'Zona SL (') + stopValStr + ')' + snStopUsd;
                                     ctx.fillText(stopLabel, x0 + 10, topStop + 16);
                                 }
 

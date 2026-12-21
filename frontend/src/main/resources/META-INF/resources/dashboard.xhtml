@@ -2138,6 +2138,12 @@
                 align-items: center !important;
                 box-sizing: border-box !important;
             }
+            /* Estandarizar tamaño de fuente (0.85rem, igual que PAR) en todas las columnas y cápsulas de Sección 1 */
+            .atalaia-sec1-table tbody td,
+            .atalaia-sec1-table tbody td span:not(.ui-inputswitch-off):not(.ui-inputswitch-on):not(.ui-icon),
+            .atalaia-sec1-table tbody td .badge {
+                font-size: 0.85rem !important;
+            }
 
             .aether-panel .ui-accordion-content .aether-btn-par-trigger .ui-button-text,
             .aether-btn-par-trigger .ui-button-text {
@@ -5433,215 +5439,8 @@
             </p:dialog>
         </h:form>
 
-        <!-- ======================================================= -->
-        <!-- MODAL: MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS)    -->
-        <!-- ======================================================= -->
-        <p:dialog id="perfMatrixDlg" widgetVar="perfMatrixDlg" modal="true" responsive="true" width="96%"
-            maxWidth="1480" header="📊 MATRIZ DE RENDIMIENTO" closable="true"
-            closeOnEscape="true" appendTo="@(body)" styleClass="aether-dialog">
-            <h:form id="perfMatrixForm">
-                <p:outputPanel id="perfMatrixWrap" layout="block" style="padding: 4px 2px;">
-                    <!-- Controles de Periodo -->
-                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-                        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
-                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569;">Desde:</label>
-                            <p:inputText id="pmStartInput" value="#{dashboardBean.perfMatrixStartDate}" type="date"
-                                style="font-size: 0.8rem; padding: 4px 7px; border-radius: 6px; width: 138px;" />
-                            <label style="font-size: 0.78rem; font-weight: 700; color: #475569;">Hasta:</label>
-                            <p:inputText id="pmEndInput" value="#{dashboardBean.perfMatrixEndDate}" type="date"
-                                style="font-size: 0.8rem; padding: 4px 7px; border-radius: 6px; width: 138px;" />
-                            <p:commandButton id="btnPmReload" value="Consultar" icon="pi pi-search"
-                                action="#{dashboardBean.loadPerformanceMatrix}"
-                                process="@form" update="perfMatrixWrap"
-                                oncomplete="setTimeout(renderPerformanceMatrix, 30);"
-                                styleClass="ui-button-sm" style="font-size: 0.78rem; font-weight: 700;" />
-                        </div>
-                        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
-                            <div style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; margin-right: 4px;"
-                                title="Alterna entre Acumulado directo del periodo o Ponderado 3 semanas (50% sem. actual + 30% sem. ant. + 20% hace 2 sem., excluyendo ≤5min)">
-                                <span style="font-size: 0.76rem; font-weight: 700; color: #{dashboardBean.perfMatrixWeighted ? '#94a3b8' : '#0f172a'};">Acumulado</span>
-                                <p:toggleSwitch id="pmModeSwitch" value="#{dashboardBean.perfMatrixWeighted}">
-                                    <p:ajax listener="#{dashboardBean.loadPerformanceMatrix}" process="@form"
-                                        update="perfMatrixWrap" oncomplete="setTimeout(renderPerformanceMatrix, 30);" />
-                                </p:toggleSwitch>
-                                <span style="font-size: 0.76rem; font-weight: 700; color: #{dashboardBean.perfMatrixWeighted ? '#4f46e5' : '#94a3b8'};">Ponderado (50/30/20)</span>
-                            </div>
-                            <button type="button" onclick="setPmPreset('week');"
-                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Esta semana</button>
-                            <button type="button" onclick="setPmPreset('2w');"
-                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">2 semanas</button>
-                            <button type="button" onclick="setPmPreset('today');"
-                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Hoy</button>
-                            <button type="button" onclick="setPmPreset('30d');"
-                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">30 días</button>
-                            <button type="button" id="btnPmSortToggle" onclick="togglePmSort();"
-                                style="font-size: 0.74rem; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #0f766e; background: #f0fdfa; color: #0f766e; cursor: pointer;">Orden: Total $</button>
-                        </div>
-                    </div>
-
-                    <div id="pmSummaryBar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 1.05rem; color: #334155;"></div>
-                    <div id="pmTableContainer" style="max-height: 62vh; overflow: auto; border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff;"></div>
-                    <textarea id="pmJsonData" style="display: none;">#{dashboardBean.perfMatrixJson}</textarea>
-                </p:outputPanel>
-            </h:form>
-        </p:dialog>
-
-        <script type="text/javascript">
-        //<![CDATA[
-        window._pmSortMode = 'total';
-        function setPmPreset(mode) {
-            var now = new Date();
-            var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
-            var fmt = function(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-            var start = new Date(now);
-            if (mode === 'week') {
-                start.setDate(now.getDate() - now.getDay());
-            } else if (mode === '2w') {
-                start.setDate(now.getDate() - now.getDay() - 7);
-            } else if (mode === '30d') {
-                start.setDate(now.getDate() - 30);
-            }
-            var elS = document.getElementById('perfMatrixForm:pmStartInput');
-            var elE = document.getElementById('perfMatrixForm:pmEndInput');
-            if (elS) elS.value = fmt(start);
-            if (elE) elE.value = fmt(now);
-            var btn = document.getElementById('perfMatrixForm:btnPmReload');
-            if (btn) btn.click();
-        }
-        function togglePmSort() {
-            window._pmSortMode = (window._pmSortMode === 'total') ? 'alpha' : 'total';
-            var btn = document.getElementById('btnPmSortToggle');
-            if (btn) btn.textContent = (window._pmSortMode === 'total') ? 'Orden: Total $' : 'Orden: A-Z';
-            renderPerformanceMatrix();
-        }
-        function renderPerformanceMatrix() {
-            var ta = document.getElementById('pmJsonData');
-            var wrap = document.getElementById('pmTableContainer');
-            var sumBar = document.getElementById('pmSummaryBar');
-            if (!ta || !wrap) return;
-            var data = {};
-            try { data = JSON.parse(ta.value || '{}'); } catch (e) { data = {}; }
-            var rows = Array.isArray(data.rows) ? data.rows.slice() : [];
-            var ctx = '#{request.contextPath}';
-            var stratMeta = {
-                'RATIO':        { label: 'RATIOS',   color: '#0284c7', icon: '<span style="display:inline-block;width:18px;height:18px;-webkit-mask:url(' + ctx + '/resources/images/ratio.png) no-repeat center/contain;mask:url(' + ctx + '/resources/images/ratio.png) no-repeat center/contain;background-color:#0284c7;"></span>' },
-                'RIDER':        { label: 'RIDER',    color: '#0d9488', icon: '<svg width="18" height="18" viewBox="130 200 720 580" fill="#0d9488"><path d="M148,390h21v88h-21Z M148,501h21v88h-21Z M236,257h21v221h-21Z M236,501h21v221h-21Z M369,290h21v188h-21Z M369,501h21v188h-21Z M501,224h21v254h-21Z M501,501h21v254h-21Z M633,423h21v55h-21Z M633,501h21v55h-21Z M766,323h21v155h-21Z M766,501h21v155h-21Z"/></svg>' },
-                'SILVERBULLET': { label: 'SILVER B.',color: '#475569', icon: '<img src="' + ctx + '/resources/images/silverbullet.png" style="width:18px;height:18px;object-fit:contain;" />' },
-                'QTREND':       { label: 'QTREND',   color: '#7c3aed', icon: '<img src="' + ctx + '/resources/images/qtrend.png" style="width:18px;height:18px;object-fit:contain;" />' },
-                'ICHIMOKU':     { label: 'ICHIMOKU', color: '#0891b2', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="#0891b2" fill-opacity="0.15"/></svg>' },
-                'VWAP':         { label: 'VWAP',     color: '#4f46e5', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2"><polyline points="3 17 9 11 13 15 21 7"/><circle cx="21" cy="7" r="1.5" fill="#4f46e5"/></svg>' },
-                'PATRON4H':     { label: 'PATRON4H', color: '#059669', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.12"/><path d="M7 15l4-4 3 3 4-5"/></svg>' },
-                'SNIPER':       { label: 'SNIPER',   color: '#b47b2b', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b47b2b" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><line x1="3" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="21"/></svg>' },
-                'SPEEDBOT':     { label: 'SPEEDBOT', color: '#e11d48', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2"><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="#e11d48" fill-opacity="0.15"/><circle cx="15" cy="9" r="1.2" fill="#e11d48"/></svg>' },
-                'BREAKOUT':     { label: 'BREAKOUT', color: '#ea580c', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' }
-            };
-            var strategies = Array.isArray(data.strategies) && data.strategies.length ? data.strategies : ['RATIO','RIDER','SILVERBULLET','QTREND','ICHIMOKU','VWAP','PATRON4H','SNIPER','SPEEDBOT','BREAKOUT'];
-            var fmtUsd = function(v) {
-                var num = Number(v || 0);
-                var sign = num > 0.004 ? '+' : (num < -0.004 ? '-' : '');
-                return sign + '$' + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            };
-            var cellStyle = function(v, ops, isTotal, forceRed) {
-                var num = Number(v || 0);
-                var n = Number(ops || 0);
-                var fw = isTotal ? '800' : '700';
-                if (forceRed) return 'background:#dc2626;color:#ffffff;font-weight:800;';
-                if (num > 0.004) {
-                    var strongPos = isTotal ? ((num >= 100 && n >= 2) || num >= 200) : ((num >= 50 && n >= 2) || num >= 100);
-                    if (strongPos) return 'background:#059669;color:#ffffff;font-weight:800;';
-                    return 'background:rgba(16,185,129,0.11);color:#047857;font-weight:' + fw + ';';
-                }
-                if (num < -0.004) {
-                    var strongNeg = isTotal ? (num <= -100 || (n >= 10 && num <= -50)) : (num <= -50 || (n >= 5 && num <= -20));
-                    if (strongNeg) return 'background:#dc2626;color:#ffffff;font-weight:800;';
-                    return 'background:rgba(239,68,68,0.11);color:#b91c1c;font-weight:' + fw + ';';
-                }
-                return 'color:#64748b;font-weight:' + fw + ';';
-            };
-            var gp = Number(data.grandTotalPnl || 0);
-            var gOps = Number(data.grandTotalOps || 0);
-            var gWins = Number(data.grandTotalWins || 0);
-            var gWr = gOps > 0 ? ((gWins / gOps) * 100).toFixed(1) : '0.0';
-            var dlgTitle = document.getElementById('perfMatrixDlg_title');
-            if (dlgTitle) {
-                dlgTitle.textContent = '📊 MATRIZ DE RENDIMIENTO (' + (data.accountName || '-') + ')';
-            }
-            if (sumBar) {
-                var isW = (data.mode === 'ponderado');
-                var modeBadge = isW
-                    ? '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:800;margin-left:6px;">Ponderado 3 sem (50/30/20 · &gt;5m)</span>'
-                    : '<span style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:700;margin-left:6px;">Acumulado (&gt;5m)</span>';
-                var legendHtml = '<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;margin-left:8px;">' +
-                    '<span style="background:#059669;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;">+$50 (2+)</span>' +
-                    '<span style="background:rgba(16,185,129,0.14);color:#047857;padding:1px 6px;border-radius:4px;font-weight:700;">+Suave</span>' +
-                    '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
-                    '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;" title="Rojo intenso: <= -$50, >=5 ops con <= -$20, excede % pérdida capital, >=10 ops WR<=25%, >=5 perdidas con 0% WR o >=5 ops bajo equilibrio (PF<1 y WR<40%)">🛑 Desactivar</span>' +
-                    '</span>';
-                sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + (data.startDate || '') + ' → ' + (data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + modeBadge + legendHtml + '</div>' +
-                    '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">' + (isW ? 'Score Ponderado: ' : 'Total Periodo: ') + fmtUsd(gp) + ' (' + gOps + ')</div>';
-            }
-            if (!rows.length) {
-                wrap.innerHTML = '<div style="padding:28px;text-align:center;color:#64748b;font-weight:600;">No hay operaciones cerradas en el periodo seleccionado.</div>';
-                return;
-            }
-            if (window._pmSortMode === 'alpha') {
-                rows.sort(function(a, b) { return String(a.symbol || '').localeCompare(String(b.symbol || '')); });
-            } else {
-                rows.sort(function(a, b) { return (Number(b.totalPnl || 0) - Number(a.totalPnl || 0)) || String(a.symbol || '').localeCompare(String(b.symbol || '')); });
-            }
-            var html = '<table style="width:100%;border-collapse:separate;border-spacing:0;font-size:1.05rem;line-height:1.15;">';
-            html += '<thead><tr>';
-            html += '<th style="position:sticky;left:0;top:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:left;border-bottom:2px solid #334155;border-right:1px solid #334155;min-width:116px;font-size:0.94rem;">ACTIVO</th>';
-            for (var i = 0; i < strategies.length; i++) {
-                var sk = strategies[i];
-                var meta = stratMeta[sk] || { label: sk, color: '#334155', icon: '' };
-                html += '<th style="position:sticky;top:0;z-index:3;background:#f1f5f9;color:' + meta.color + ';padding:4px 6px;text-align:center;border-bottom:2px solid #cbd5e1;border-right:1px solid #e2e8f0;min-width:106px;" title="' + meta.label + '"><div style="display:flex;flex-direction:column;align-items:center;gap:2px;">' + meta.icon + '<span style="font-size:0.82rem;font-weight:800;letter-spacing:0.2px;">' + meta.label + '</span></div></th>';
-            }
-            html += '<th style="position:sticky;top:0;right:0;z-index:4;background:#0f172a;color:#ffffff;padding:5px 10px;text-align:right;border-bottom:2px solid #334155;border-left:1px solid #334155;min-width:120px;font-size:0.94rem;">TOTAL $</th>';
-            html += '</tr></thead><tbody>';
-
-            for (var rIdx = 0; rIdx < rows.length; rIdx++) {
-                var row = rows[rIdx];
-                var bgRow = (rIdx % 2 === 0) ? '#ffffff' : '#f8fafc';
-                html += '<tr>';
-                html += '<td style="position:sticky;left:0;z-index:2;background:' + bgRow + ';color:#0f172a;font-weight:800;padding:2px 10px;border-bottom:1px solid #e2e8f0;border-right:1px solid #cbd5e1;white-space:nowrap;">' + row.symbol + '</td>';
-                var cells = row.cells || {};
-                for (var j = 0; j < strategies.length; j++) {
-                    var st = strategies[j];
-                    var c = cells[st];
-                    if (c && Number(c.ops || 0) > 0) {
-                        var wr = ((Number(c.wins || 0) / Number(c.ops || 1)) * 100).toFixed(0);
-                        var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W / ' + (c.losses || 0) + 'L, WR ' + wr + '%, PF ' + Number(c.pf || 0).toFixed(2) + ')';
-                        if (data.mode === 'ponderado') {
-                            tip += ' | S0(50%): ' + fmtUsd(c.w0) + ' · S-1(30%): ' + fmtUsd(c.w1) + ' · S-2(20%): ' + fmtUsd(c.w2);
-                        }
-                        if (c.redAlert && Array.isArray(c.redReasons) && c.redReasons.length) {
-                            tip += ' | 🛑 DESACTIVACIÓN: ' + c.redReasons.join(' + ');
-                        }
-                        html += '<td title="' + tip + '" style="padding:2px 8px;text-align:right;border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;white-space:nowrap;' + cellStyle(c.pnl, c.ops, false, Boolean(c.redAlert)) + '">' + fmtUsd(c.pnl) + ' <span style="font-size:0.80rem;opacity:0.86;font-weight:600;">(' + c.ops + ' · ' + (c.wins || 0) + 'W · ' + wr + '%)</span></td>';
-                    } else {
-                        html += '<td style="padding:2px 8px;text-align:center;color:#cbd5e1;background:' + bgRow + ';border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>';
-                    }
-                }
-                var rWr = Number(row.totalOps || 0) > 0 ? ((Number(row.totalWins || 0) / Number(row.totalOps || 1)) * 100).toFixed(0) : '0';
-                html += '<td title="Total ' + row.symbol + ': ' + (row.totalOps || 0) + ' ops (WR ' + rWr + '%)" style="position:sticky;right:0;z-index:2;padding:2px 10px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;' + cellStyle(row.totalPnl, row.totalOps, true) + '">' + fmtUsd(row.totalPnl) + ' <span style="font-size:0.80rem;opacity:0.88;font-weight:700;">(' + (row.totalOps || 0) + ' · ' + (row.totalWins || 0) + 'W · ' + rWr + '%)</span></td>';
-                html += '</tr>';
-            }
-            html += '</tbody><tfoot><tr>';
-            html += '<td style="position:sticky;left:0;bottom:0;z-index:4;background:#0f172a;color:#ffffff;font-weight:800;padding:4px 10px;border-top:2px solid #334155;border-right:1px solid #334155;">TOTAL $</td>';
-            var stTots = data.strategyTotals || {};
-            for (var k = 0; k < strategies.length; k++) {
-                var sk2 = strategies[k];
-                var stObj = stTots[sk2] || { pnl: 0, ops: 0, wins: 0 };
-                var stWr = Number(stObj.ops || 0) > 0 ? ((Number(stObj.wins || 0) / Number(stObj.ops || 1)) * 100).toFixed(0) : '0';
-                html += '<td title="' + sk2 + ': ' + (stObj.ops || 0) + ' ops (WR ' + stWr + '%)" style="position:sticky;bottom:0;z-index:3;background:#f1f5f9;padding:4px 8px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;' + cellStyle(stObj.pnl, stObj.ops, true) + '">' + fmtUsd(stObj.pnl) + ' <span style="font-size:0.80rem;opacity:0.88;font-weight:700;">(' + (stObj.ops || 0) + ' · ' + (stObj.wins || 0) + 'W · ' + stWr + '%)</span></td>';
-            }
-            html += '<td style="position:sticky;right:0;bottom:0;z-index:4;padding:4px 10px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;' + cellStyle(gp, gOps, true) + '">' + fmtUsd(gp) + ' <span style="font-size:0.80rem;opacity:0.9;font-weight:700;">(' + gOps + ' · ' + gWins + 'W · ' + Number(gWr).toFixed(0) + '%)</span></td>';
-            html += '</tr></tfoot></table>';
-            wrap.innerHTML = html;
-        }
-        //]]>
-        </script>
+        <!-- MODAL: MATRIZ DE RENDIMIENTO (componente separado) -->
+        <ui:include src="matrizRendimiento.xhtml" />
 
         <!-- ======================================================= -->
         <!-- MODAL: CONCILIACIÓN DE POSICIONES (ATALAia vs BRÓKER)   -->
@@ -6553,6 +6352,65 @@
                     });
                 } catch (err) { console.warn('renderGenericBtEquityChart error:', err); }
             };
+
+            // =====================================================================
+            // PLUGIN GLOBAL CHART.JS: INDICADORES AL 35% DE OPACIDAD (ALPHA 0.35)
+            // Aplica a todas las gráficas de todas las estrategias para que
+            // sobresalga la línea del precio y las señales de entrada/salida.
+            // =====================================================================
+            (function () {
+                if (typeof Chart === 'undefined' || window._atalaiaIndAlpha35Registered) return;
+                window._atalaiaIndAlpha35Registered = true;
+
+                var IND_REGEX = /(ema|sma|vwap|super\s*trend|q-?trend|tenkan|kijun|senkou|span|chikou|kumo|nube|banda|bollinger|\bbb\b|\bcar\b|\bride\b|\batr\b|\badx\b|macd|rsi|fvg|order\s*block|\bob\b|rango|range|sweep|htf|media|promedio|desviaci|sigma|σ|canal|channel|tendencia|trend|upper|lower|superior|inferior)/i;
+                var KEEP_REGEX = /(precio|cierre|close|capital|equity|pnl|saldo|entrada|salida|\bsl\b|\btp\b|breakeven|\btsl\b|trailing|posici[oó]n)/i;
+
+                function toAlphaColor(col, targetAlpha, capOnly) {
+                    if (typeof col !== 'string' || !col.trim()) return col;
+                    var s = col.trim();
+                    var mRgba = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
+                    if (mRgba) {
+                        var curA = mRgba[4] !== undefined ? parseFloat(mRgba[4]) : 1.0;
+                        var newA = capOnly ? Math.min(curA, targetAlpha) : targetAlpha;
+                        return 'rgba(' + mRgba[1] + ', ' + mRgba[2] + ', ' + mRgba[3] + ', ' + newA.toFixed(2) + ')';
+                    }
+                    var mHex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+                    if (mHex) {
+                        var h = mHex[1];
+                        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+                        var r = parseInt(h.substring(0, 2), 16);
+                        var g = parseInt(h.substring(2, 4), 16);
+                        var b = parseInt(h.substring(4, 6), 16);
+                        return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + targetAlpha.toFixed(2) + ')';
+                    }
+                    return col;
+                }
+
+                function applyIndicatorAlpha(chart) {
+                    if (!chart || !chart.data || !Array.isArray(chart.data.datasets)) return;
+                    for (var i = 0; i < chart.data.datasets.length; i++) {
+                        var ds = chart.data.datasets[i];
+                        if (!ds || ds.type === 'scatter' || ds.type === 'bar' || ds.showLine === false) continue;
+                        var lbl = String(ds.label || '');
+                        if (!lbl) continue;
+                        if (KEEP_REGEX.test(lbl) && !IND_REGEX.test(lbl)) continue;
+                        if (IND_REGEX.test(lbl)) {
+                            if (typeof ds.borderColor === 'string') {
+                                ds.borderColor = toAlphaColor(ds.borderColor, 0.35, false);
+                            }
+                            if (typeof ds.backgroundColor === 'string' && ds.fill !== false && ds.fill !== undefined) {
+                                ds.backgroundColor = toAlphaColor(ds.backgroundColor, 0.14, true);
+                            }
+                        }
+                    }
+                }
+
+                Chart.register({
+                    id: 'atalaiaIndicatorAlpha35',
+                    beforeInit: applyIndicatorAlpha,
+                    beforeUpdate: applyIndicatorAlpha
+                });
+            })();
             //]]>
         </script>
 

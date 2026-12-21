@@ -3745,7 +3745,7 @@ public class DashboardBean implements Serializable {
         }
 
         public String getPlaBadgeStyle() {
-            String base = "font-size: 0.90rem; padding: 1px 4px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; ";
+            String base = "font-size: 0.85rem; padding: 1px 4px; font-weight: 800; border-radius: 4px; display: inline-block; line-height: 1.1; ";
             if (isPlaAlert()) {
                 return base + "background: #dc2626; color: #ffffff; border: 1.5px solid #991b1b; font-weight: 900; box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.25);";
             }
@@ -3760,6 +3760,32 @@ public class DashboardBean implements Serializable {
                 return base + "background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid #f87171;";
             }
             return base + "background: rgba(100, 116, 139, 0.12); color: #475569; border: 1px solid #94a3b8;";
+        }
+
+        public String getFormattedOpsWins() {
+            int c = getClosedTrades();
+            if (c <= 0) return "—";
+            return c + "/" + getWinningTrades();
+        }
+
+        public String getOpsWinsStyle() {
+            String base = "font-size: 0.85rem; font-weight: 700; white-space: nowrap; ";
+            if (getClosedTrades() <= 0) return base + "color: #64748b;";
+            return base + "color: #334155;";
+        }
+
+        public String getFormattedWeeklyWr() {
+            if (getClosedTrades() <= 0) return "—";
+            return String.format(java.util.Locale.US, "%.0f%%", getWinRate());
+        }
+
+        public String getWeeklyWrStyle() {
+            String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; ";
+            if (getClosedTrades() <= 0) return base + "color: #64748b;";
+            double wr = getWinRate();
+            if (wr >= 50.0) return base + "color: #059669;";
+            if (wr >= 35.0) return base + "color: #d97706;";
+            return base + "color: #dc2626;";
         }
 
         public String getPlaBadgeTooltip() {
@@ -17212,6 +17238,91 @@ public class DashboardBean implements Serializable {
             this.perfMatrixJson = (resp != null && !resp.isEmpty()) ? resp : "{}";
         } catch (Exception e) {
             this.perfMatrixJson = "{\"status\":\"error\",\"message\":\"Error cargando matriz\"}";
+        }
+    }
+
+    public void openFromPerformanceMatrix() {
+        try {
+            java.util.Map<String, String> params = javax.faces.context.FacesContext.getCurrentInstance()
+                    .getExternalContext().getRequestParameterMap();
+            String stratRaw = params.get("pmStrategy");
+            String symRaw = params.get("pmSymbol");
+            if (stratRaw == null || stratRaw.trim().isEmpty()) return;
+
+            String st = stratRaw.trim().toUpperCase();
+            if ("RIDER".equals(st)) st = "CART";
+            else if ("RATIO".equals(st)) st = "RATIOS";
+            else if ("SILVER_BULLET".equals(st)) st = "SILVERBULLET";
+            else if ("BREAKOUTNY".equals(st)) st = "BREAKOUT";
+
+            String sym = symRaw != null ? symRaw.trim() : "";
+            String symClean = sym.replace("/", "").replace("_", "").toUpperCase();
+
+            selectStrategy(st);
+
+            if ("CART".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedCartPair(sym);
+                    onCartSymbolChange();
+                }
+                this.activeCartAccordionIndex = "1";
+            } else if ("SNIPER".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedSniperPair(sym);
+                    onSniperSymbolChange();
+                }
+                this.activeSniperAccordionIndex = "1";
+            } else if ("BREAKOUT".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedBreakoutPair(sym);
+                    onBreakoutSymbolChange();
+                }
+            } else if ("SILVERBULLET".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedSilverBulletPair(sym);
+                    onSilverBulletSymbolChange();
+                }
+            } else if ("QTREND".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedQTrendPair(sym);
+                    onQTrendSymbolChange();
+                }
+            } else if ("ICHIMOKU".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedIchimokuPair(sym);
+                    onIchimokuSymbolChange();
+                }
+            } else if ("VWAP".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedVwapPair(sym);
+                    onVwapSymbolChange();
+                }
+            } else if ("PATRON4H".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedPatron4hPair(sym);
+                    onPatron4hSymbolChange();
+                }
+            } else if ("SPEEDBOT".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedSpeedBotPair(sym);
+                    onSpeedBotSymbolChange();
+                }
+            } else if ("RATIOS".equals(st)) {
+                if (!sym.isEmpty() && this.userRatiosList != null) {
+                    for (UserRatioDto ur : this.userRatiosList) {
+                        if (ur == null) continue;
+                        String nA = String.valueOf(ur.getNumerador() != null ? ur.getNumerador() : "").replace("/", "").replace("_", "").toUpperCase();
+                        String nB = String.valueOf(ur.getDenominador() != null ? ur.getDenominador() : "").replace("/", "").replace("_", "").toUpperCase();
+                        if (symClean.equals(nA) || symClean.equals(nB) || symClean.equals(nA + nB)) {
+                            onSelectUserRatio(ur);
+                            break;
+                        }
+                    }
+                }
+                this.activeAccordionIndex = "1";
+            }
+        } catch (Exception e) {
+            log.warn("Error navegando desde Matriz de Rendimiento: {}", e.getMessage());
         }
     }
 

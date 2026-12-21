@@ -474,15 +474,38 @@ def execute_single_asset_entry(
     disparos duplicados mientras el Webhook espera la cola anti-SPAM del bróker.
     """
     try:
-        from backend.services.riskGuardService import isTimeframeBlocked, isDailyLossLimitBlocked
+        from backend.services.riskGuardService import (
+            isTimeframeBlocked,
+            isDailyLossLimitBlocked,
+            isCrossfireSymbolBlocked,
+            isDeadSessionBlocked,
+            isLossStreakCooldownBlocked,
+            isMarketRegimeBlocked,
+        )
         _tf_blocked, _tf_reason = isTimeframeBlocked(timeframe)
         if _tf_blocked:
             logger.warning(f"⛔ [{strategy}] Cuenta #{idCuenta} {symbol}: {_tf_reason}")
             return {"success": False, "error": _tf_reason, "timeframe_blocked": True}
+        _ds_blocked, _ds_reason = isDeadSessionBlocked(symbol, strategy=strategy)
+        if _ds_blocked:
+            logger.warning(f"🕒 [{strategy}] Cuenta #{idCuenta} {symbol}: {_ds_reason}")
+            return {"success": False, "error": _ds_reason, "dead_session_blocked": True}
         _dl_blocked, _dl_reason = isDailyLossLimitBlocked(idCuenta, dbSession=dbSession)
         if _dl_blocked:
             logger.warning(f"🛑 [{strategy}] Cuenta #{idCuenta} {symbol}: {_dl_reason}")
             return {"success": False, "error": _dl_reason, "daily_loss_blocked": True}
+        _ls_blocked, _ls_reason = isLossStreakCooldownBlocked(idCuenta, strategy, symbol, dbSession=dbSession)
+        if _ls_blocked:
+            logger.warning(f"🧊 [{strategy}] Cuenta #{idCuenta} {symbol}: {_ls_reason}")
+            return {"success": False, "error": _ls_reason, "cooldown_blocked": True}
+        _cf_blocked, _cf_reason = isCrossfireSymbolBlocked(idCuenta, symbol, strategy=strategy, dbSession=dbSession)
+        if _cf_blocked:
+            logger.warning(f"🛡️ [{strategy}] Cuenta #{idCuenta} {symbol}: {_cf_reason}")
+            return {"success": False, "error": _cf_reason, "crossfire_blocked": True}
+        _rg_blocked, _rg_reason = isMarketRegimeBlocked(symbol, timeframe=timeframe, strategy=strategy, dbSession=dbSession)
+        if _rg_blocked:
+            logger.warning(f"📉 [{strategy}] Cuenta #{idCuenta} {symbol}: {_rg_reason}")
+            return {"success": False, "error": _rg_reason, "regime_blocked": True}
     except Exception as _e_rg:
         logger.debug(f"riskGuardService check omitido: {_e_rg}")
 
@@ -608,6 +631,33 @@ def _execute_single_asset_entry_impl(
         msg = f"⛔ [{strategy}] Apertura SUSPENDIDA para {symbol}: {bucketInfo['reason']}"
         logger.warning(msg)
         return {"success": False, "error": msg}
+
+    # 1.4 Modo Automático Festivos / Baja Liquidez (reduce lote y riesgo al 50%, respetando min_lots)
+    try:
+        from backend.services.riskGuardService import getHolidayLowLiquidityMode
+        _hol_active, _hol_mult, _hol_rsn = getHolidayLowLiquidityMode()
+        if _hol_active and _hol_mult < 1.0 and str(strategy or "").strip().upper() not in ("RATIO", "RATIOS"):
+            _min_l = 0.01
+            try:
+                _r_ml = dbSession.execute(
+                    text("SELECT COALESCE(min_lots, 0.01) FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', '')) LIMIT 1"),
+                    {"sym": symbol},
+                ).fetchone()
+                if _r_ml and _r_ml[0] is not None and float(_r_ml[0]) > 0:
+                    _min_l = float(_r_ml[0])
+            except Exception:
+                pass
+            _old_size = float(size)
+            _scaled = max(_min_l, round((_old_size * _hol_mult) / _min_l) * _min_l)
+            _dec_ml = len(str(_min_l).split(".")[1].rstrip("0")) if "." in str(_min_l) else 0
+            size = round(_scaled, _dec_ml)
+            accountRiskPct = round(accountRiskPct * _hol_mult, 3)
+            logger.info(
+                f"{_hol_rsn} | [{strategy}] Cuenta #{idCuenta} {symbol}: lote {_old_size} → {size}, "
+                f"riesgo máx → {accountRiskPct:.2f}%"
+            )
+    except Exception as _e_hol:
+        logger.debug(f"getHolidayLowLiquidityMode omitido: {_e_hol}")
 
     # 1.5 Guardia de Riesgo Máximo en Dólares al Stop Loss
     try:

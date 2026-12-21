@@ -188,3 +188,623 @@ def isTradeRiskUsdBlocked(
     except Exception as exc:
         logger.debug(f"isTradeRiskUsdBlocked omitido para {symbol}: {exc}")
         return False, ""
+
+
+MAX_CONCURRENT_STRATEGIES_PER_SYMBOL = 2
+
+
+def isCrossfireSymbolBlocked(
+    idCuenta: int,
+    symbol: str,
+    strategy: str = "",
+    maxConcurrent: int = MAX_CONCURRENT_STRATEGIES_PER_SYMBOL,
+    dbSession=None,
+) -> Tuple[bool, str]:
+    """
+    Limita fuego cruzado: impide abrir más de `maxConcurrent` (default 2) posiciones
+    simultáneas (status='OPEN') en el mismo activo dentro de la misma cuenta
+    entre estrategias direccionales (excluye RATIO/RATIOS y CONCILIACION).
+    """
+    strat_u = str(strategy or "").strip().upper()
+    if not idCuenta or int(idCuenta) <= 0 or not symbol or strat_u in ("RATIO", "RATIOS", "CONCILIACION"):
+        return False, ""
+
+    clean_sym = str(symbol).replace("/", "").replace("_", "").strip().upper()
+    if not clean_sym:
+        return False, ""
+
+    own_session = False
+    db = dbSession
+    if db is None:
+        from database.models import SessionLocal
+        db = SessionLocal()
+        own_session = True
+
+    try:
+        rows = db.execute(
+            text("""
+                SELECT strategy
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND status = 'OPEN'
+                  AND UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :sym
+                  AND UPPER(COALESCE(strategy, '')) NOT IN ('RATIO', 'RATIOS', 'CONCILIACION')
+            """),
+            {"idc": int(idCuenta), "sym": clean_sym},
+        ).fetchall()
+        open_cnt = len(rows)
+        if open_cnt >= int(maxConcurrent):
+            open_strats = ", ".join(sorted({str(r[0] or "?") for r in rows}))
+            return True, (
+                f"🛡️ [CROSSFIRE GUARD] Cuenta #{idCuenta} {symbol} ({strategy}): ya existen "
+                f"{open_cnt} posiciones abiertas en este activo ({open_strats}; máx {maxConcurrent}). "
+                f"Entrada bloqueada para evitar fuego cruzado."
+            )
+        return False, ""
+    except Exception as exc:
+        logger.debug(f"isCrossfireSymbolBlocked omitido para Cuenta #{idCuenta} {symbol}: {exc}")
+        return False, ""
+    finally:
+        if own_session:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
+# =============================================================================
+# MÓDULO 1: FILTRO AUTOMÁTICO DE RÉGIMEN DE MERCADO (TENDENCIA VS RANGO MUERTO)
+# =============================================================================
+REGIME_MIN_ADX = 18.0
+REGIME_MIN_ATR_RATIO = 0.70
+REGIME_MIN_VOL_RATIO = 0.40
+REGIME_VOL_ADX_BYPASS = 22.0
+
+
+def _compute_adx_atr_series(highs, lows, closes, period: int = 14):
+    """Calcula ADX(14) y ATR(14) con suavizado Wilder sobre listas de precios."""
+    n = len(closes)
+    if n < period + 2:
+        return None, None, None
+    trs, plus_dm, minus_dm = [], [], []
+    for i in range(1, n):
+        h, l, pc = highs[i], lows[i], closes[i - 1]
+        tr = max(h - l, abs(h - pc), abs(l - pc))
+        up = h - highs[i - 1]
+        dn = lows[i - 1] - l
+        pdm = up if (up > dn and up > 0.0) else 0.0
+        mdm = dn if (dn > up and dn > 0.0) else 0.0
+        trs.append(tr)
+        plus_dm.append(pdm)
+        minus_dm.append(mdm)
+
+    atr_s = sum(trs[:period]) / period
+    pdm_s = sum(plus_dm[:period]) / period
+    mdm_s = sum(minus_dm[:period]) / period
+    atrs = [atr_s]
+    dxs = []
+    for i in range(period, len(trs)):
+        atr_s = (atr_s * (period - 1) + trs[i]) / period
+        pdm_s = (pdm_s * (period - 1) + plus_dm[i]) / period
+        mdm_s = (mdm_s * (period - 1) + minus_dm[i]) / period
+        atrs.append(atr_s)
+        if atr_s > 1e-12:
+            pdi = 100.0 * (pdm_s / atr_s)
+            mdi = 100.0 * (mdm_s / atr_s)
+            denom = pdi + mdi
+            dx = 100.0 * abs(pdi - mdi) / denom if denom > 1e-12 else 0.0
+        else:
+            dx = 0.0
+        dxs.append(dx)
+
+    if len(dxs) < period:
+        return None, None, None
+    adx = sum(dxs[:period]) / period
+    for dx in dxs[period:]:
+        adx = (adx * (period - 1) + dx) / period
+
+    atr_now = atrs[-1]
+    atr_window = atrs[-50:] if len(atrs) >= 50 else atrs
+    atr_mean = sum(atr_window) / max(1, len(atr_window))
+    atr_ratio = (atr_now / atr_mean) if atr_mean > 1e-12 else 1.0
+    return adx, atr_now, atr_ratio
+
+
+def isMarketRegimeBlocked(
+    symbol: str,
+    timeframe: Optional[str] = "15min",
+    strategy: str = "",
+    dbSession=None,
+) -> Tuple[bool, str]:
+    """
+    Evita disparar estrategias direccionales en rangos muertos o mercado sin liquidez:
+      - Bloquea si ADX(14) < 18 Y ATR(14) < 70% de su media(50) (rango muerto comprimido).
+      - Bloquea si Volumen < 40% del promedio(20) y ADX(14) < 22 (mercado seco sin tendencia).
+    Excluye RATIO/RATIOS y CONCILIACION.
+    """
+    strat_u = str(strategy or "").strip().upper()
+    if not symbol or strat_u in ("RATIO", "RATIOS", "CONCILIACION"):
+        return False, ""
+
+    tf = str(timeframe or "15min").strip().lower()
+    if tf in ("1m", "1min", "5m", "5min", ""):
+        tf = "15min"
+
+    own_session = False
+    db = dbSession
+    if db is None:
+        from database.models import SessionLocal
+        db = SessionLocal()
+        own_session = True
+
+    try:
+        rows = db.execute(
+            text("""
+                SELECT high, low, close, COALESCE(volume, 0) AS vol
+                FROM candles
+                WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                  AND timeframe = :tf
+                ORDER BY timestamp DESC
+                LIMIT 80
+            """),
+            {"sym": symbol, "tf": tf},
+        ).fetchall()
+        if len(rows) < 35 and tf != "15min":
+            rows = db.execute(
+                text("""
+                    SELECT high, low, close, COALESCE(volume, 0) AS vol
+                    FROM candles
+                    WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                      AND timeframe = '15min'
+                    ORDER BY timestamp DESC
+                    LIMIT 80
+                """),
+                {"sym": symbol},
+            ).fetchall()
+        if len(rows) < 35:
+            return False, ""
+
+        rows = list(reversed(rows))
+        highs = [float(r[0]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+        lows = [float(r[1]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+        closes = [float(r[2]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+        vols = [float(r[3] or 0.0) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+
+        adx, _atr_now, atr_ratio = _compute_adx_atr_series(highs, lows, closes, period=14)
+        if adx is None:
+            return False, ""
+
+        if adx < REGIME_MIN_ADX and atr_ratio < REGIME_MIN_ATR_RATIO:
+            return True, (
+                f"📉 [REGIME GUARD] {symbol} ({tf}) en rango muerto: ADX={adx:.1f} (<{REGIME_MIN_ADX:.0f}) "
+                f"y ATR={atr_ratio*100:.0f}% de su media (<{REGIME_MIN_ATR_RATIO*100:.0f}%). Entrada omitida."
+            )
+
+        if len(vols) >= 21:
+            # Usar la última vela cerrada (índice -2) para evitar vela en formación con volumen parcial
+            prev_vols = [v for v in vols[-22:-2] if v > 0]
+            last_closed_vol = vols[-2]
+            if len(prev_vols) >= 10 and last_closed_vol > 0:
+                avg_vol = sum(prev_vols) / len(prev_vols)
+                vol_ratio = last_closed_vol / avg_vol if avg_vol > 0 else 1.0
+                if vol_ratio < REGIME_MIN_VOL_RATIO and adx < REGIME_VOL_ADX_BYPASS:
+                    return True, (
+                        f"📉 [REGIME GUARD] {symbol} ({tf}) sin liquidez: Vol={vol_ratio*100:.0f}% del promedio "
+                        f"(<{REGIME_MIN_VOL_RATIO*100:.0f}%) y ADX={adx:.1f} (<{REGIME_VOL_ADX_BYPASS:.0f}). Entrada omitida."
+                    )
+
+        return False, ""
+    except Exception as exc:
+        logger.debug(f"isMarketRegimeBlocked omitido para {symbol}: {exc}")
+        return False, ""
+    finally:
+        if own_session:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
+# =============================================================================
+# MÓDULO 2: FILTRO AUTOMÁTICO DE HORARIOS MUERTOS (POR TIPO DE ACTIVO)
+# =============================================================================
+CRYPTO_WEEKEND_BLOCKED_STRATS = {"PATRON4H", "SPEEDBOT", "VWAP"}
+CRYPTO_TOKENS = ("BTC", "ETH", "ETHEREUM", "SOL", "XRP", "ADA", "DOGE", "LTC")
+ASIA_ACTIVE_TOKENS = ("JPY", "AUD", "NZD", "SGD", "HKD")
+
+
+def isDeadSessionBlocked(
+    symbol: str,
+    strategy: str = "",
+    now_ny=None,
+) -> Tuple[bool, str]:
+    """
+    Bloquea entradas direccionales en horarios muertos de baja liquidez (hora Nueva York):
+      - Cripto en fin de semana (sábado/domingo) para estrategias intradía (PATRON4H, SPEEDBOT, VWAP).
+      - Apertura dominical (Dom 17:00-23:59 NY y Lun 00:00-01:59 NY) hasta apertura de Londres.
+      - Sesión asiática muerta (Lun-Vie 17:00-01:59 NY) para activos exclusivos de Londres/NY
+        (permite pares con JPY/AUD/NZD/SGD y cripto entre semana).
+    Excluye RATIO/RATIOS y CONCILIACION.
+    """
+    strat_u = str(strategy or "").strip().upper()
+    if not symbol or strat_u in ("RATIO", "RATIOS", "CONCILIACION"):
+        return False, ""
+
+    try:
+        from datetime import datetime
+        import pytz
+
+        tz_ny = pytz.timezone("America/New_York")
+        dt = now_ny if now_ny is not None else datetime.now(tz_ny)
+        if dt.tzinfo is None:
+            dt = tz_ny.localize(dt)
+        else:
+            dt = dt.astimezone(tz_ny)
+
+        wd = dt.weekday()  # 0=Lun .. 4=Vie, 5=Sab, 6=Dom
+        hr = dt.hour
+        sym_u = str(symbol).upper().strip()
+        is_crypto = any(tok in sym_u for tok in CRYPTO_TOKENS)
+        is_asia_pair = any(tok in sym_u for tok in ASIA_ACTIVE_TOKENS)
+
+        # 1. Cripto en fin de semana (sábado o domingo) en estrategias intradía sensibles a rango
+        if is_crypto:
+            if wd in (5, 6) and strat_u in CRYPTO_WEEKEND_BLOCKED_STRATS:
+                return True, (
+                    f"🕒 [DEAD SESSION] {symbol} ({strategy}): cripto en fin de semana (baja liquidez institucional). "
+                    f"Entrada bloqueada hasta lunes."
+                )
+            return False, ""
+
+        # 2. Apertura dominical (Dom >= 17:00 NY) o madrugada del lunes antes de Londres (< 02:00 NY)
+        if (wd == 6 and hr >= 17) or (wd == 0 and hr < 2):
+            return True, (
+                f"🕒 [DEAD SESSION] {symbol} ({strategy}): apertura dominical/pre-Londres "
+                f"({dt.strftime('%a %H:%M')} NY). Esperando liquidez de Londres (02:00 NY)."
+            )
+
+        # 3. Sesión asiática muerta (17:00-01:59 NY) para activos de Londres/NY (no JPY/AUD/NZD)
+        if not is_asia_pair and (hr >= 17 or hr < 2):
+            return True, (
+                f"🕒 [DEAD SESSION] {symbol} ({strategy}): fuera de sesión activa Londres+NY "
+                f"({dt.strftime('%H:%M')} NY; ventana activa 02:00-17:00 NY)."
+            )
+
+        return False, ""
+    except Exception as exc:
+        logger.debug(f"isDeadSessionBlocked omitido para {symbol}: {exc}")
+        return False, ""
+
+
+# =============================================================================
+# MÓDULO 3: COOLDOWN AUTOMÁTICO POR RACHA PERDEDORA (MISMO DÍA)
+# =============================================================================
+MAX_CONSECUTIVE_DAILY_LOSSES = 2
+
+
+def isLossStreakCooldownBlocked(
+    idCuenta: int,
+    strategy: str,
+    symbol: str,
+    maxConsecutiveLosses: int = MAX_CONSECUTIVE_DAILY_LOSSES,
+    dbSession=None,
+) -> Tuple[bool, str]:
+    """
+    Si un mismo (idCuenta, strategy, symbol) cierra `maxConsecutiveLosses` (default 2)
+    operaciones consecutivas en pérdida hoy, pausa ese activo en esa estrategia hasta
+    mañana 00:00 (sin modificar `operar` en BD).
+    """
+    strat_u = str(strategy or "").strip().upper()
+    if not idCuenta or int(idCuenta) <= 0 or not symbol or strat_u in ("RATIO", "RATIOS", "CONCILIACION"):
+        return False, ""
+
+    clean_sym = str(symbol).replace("/", "").replace("_", "").strip().upper()
+    own_session = False
+    db = dbSession
+    if db is None:
+        from database.models import SessionLocal
+        db = SessionLocal()
+        own_session = True
+
+    try:
+        strat_aliases = ("RIDER", "CART") if strat_u in ("RIDER", "CART") else (strat_u,)
+        placeholders = ", ".join(f":st{i}" for i in range(len(strat_aliases)))
+        params = {"idc": int(idCuenta), "sym": clean_sym, "lim": int(maxConsecutiveLosses)}
+        for i, al in enumerate(strat_aliases):
+            params[f"st{i}"] = al
+
+        rows = db.execute(
+            text(f"""
+                SELECT COALESCE(pnl, 0) AS pnl
+                FROM trades
+                WHERE idCuenta = :idc
+                  AND status = 'CLOSED'
+                  AND DATE(closeTime) = CURDATE()
+                  AND UPPER(REPLACE(REPLACE(symbol, '/', ''), '_', '')) = :sym
+                  AND UPPER(COALESCE(strategy, '')) IN ({placeholders})
+                ORDER BY closeTime DESC, idTrade DESC
+                LIMIT :lim
+            """),
+            params,
+        ).fetchall()
+
+        if len(rows) >= int(maxConsecutiveLosses) and all(float(r[0] or 0.0) < 0.0 for r in rows):
+            tot_loss = sum(abs(float(r[0] or 0.0)) for r in rows)
+            return True, (
+                f"🧊 [COOLDOWN RACHA] Cuenta #{idCuenta} {strategy} {symbol}: {len(rows)} pérdidas consecutivas "
+                f"hoy (-${tot_loss:,.2f}). En pausa automática hasta mañana 00:00."
+            )
+        return False, ""
+    except Exception as exc:
+        logger.debug(f"isLossStreakCooldownBlocked omitido para Cuenta #{idCuenta} {strategy} {symbol}: {exc}")
+        return False, ""
+    finally:
+        if own_session:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
+# =============================================================================
+# MÓDULO 4: MODO AUTOMÁTICO FESTIVOS / BAJA LIQUIDEZ (RIESGO AL 50%)
+# =============================================================================
+HOLIDAY_RISK_MULTIPLIER = 0.50
+
+
+def _easter_sunday(year: int):
+    """Algoritmo gregoriano anónimo para calcular Domingo de Pascua."""
+    from datetime import date
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return date(year, month, day)
+
+
+def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
+    """
+    Detecta ventanas anuales de baja liquidez institucional (hora NY):
+      - Navidad / Año Nuevo: 21 dic – 3 ene
+      - Semana Santa (Jueves y Viernes Santo)
+      - Independencia EEUU: 3 – 5 jul
+      - Thanksgiving EEUU (4o jueves y viernes de noviembre)
+    Retorna (is_holiday_mode, risk_multiplier, reason).
+    """
+    try:
+        from datetime import datetime, date, timedelta
+        import pytz
+
+        tz_ny = pytz.timezone("America/New_York")
+        dt = now_ny if now_ny is not None else datetime.now(tz_ny)
+        if dt.tzinfo is None:
+            dt = tz_ny.localize(dt)
+        else:
+            dt = dt.astimezone(tz_ny)
+        d = dt.date()
+        y, mo, dy = d.year, d.month, d.day
+
+        # 1. Navidad y Año Nuevo (21 dic – 3 ene)
+        if (mo == 12 and dy >= 21) or (mo == 1 and dy <= 3):
+            return True, HOLIDAY_RISK_MULTIPLIER, "🎄 Periodo festivo (Navidad y Año Nuevo, 21 dic al 3 ene): operamos a mitad de riesgo por baja liquidez"
+
+        # 2. Independencia EEUU (3 – 5 jul)
+        if mo == 7 and 3 <= dy <= 5:
+            return True, HOLIDAY_RISK_MULTIPLIER, "🎆 Periodo festivo (Independencia de EE. UU.): operamos a mitad de riesgo por baja liquidez"
+
+        # 3. Semana Santa (Jueves y Viernes Santo)
+        easter = _easter_sunday(y)
+        if d in (easter - timedelta(days=3), easter - timedelta(days=2)):
+            return True, HOLIDAY_RISK_MULTIPLIER, "⛪ Periodo festivo (Semana Santa): operamos a mitad de riesgo por baja liquidez"
+
+        # 4. Thanksgiving EEUU (4o jueves de noviembre y viernes siguiente)
+        nov1 = date(y, 11, 1)
+        first_thu = nov1 + timedelta(days=(3 - nov1.weekday()) % 7)
+        thanksgiving = first_thu + timedelta(weeks=3)
+        if d in (thanksgiving, thanksgiving + timedelta(days=1)):
+            return True, HOLIDAY_RISK_MULTIPLIER, "🦃 Periodo festivo (Acción de Gracias en EE. UU.): operamos a mitad de riesgo por baja liquidez"
+
+        return False, 1.0, ""
+    except Exception as exc:
+        logger.debug(f"getHolidayLowLiquidityMode omitido: {exc}")
+        return False, 1.0, ""
+
+
+# =============================================================================
+# RESUMEN EN VIVO DE MODOS ACTIVOS PARA EL TICKER SUPERIOR (BMV)
+# =============================================================================
+_regimeScanCache = {"ts": 0.0, "syms": []}
+
+
+def getActiveGuardModeTickerItems(dbSession=None) -> list:
+    """
+    Devuelve la lista de modos de protección actualmente ACTIVOS en formato compatible
+    con `anunciosService.getVigentesAnuncios()` para mostrarse de forma persistente
+    en el ticker superior mientras cada modo permanezca activo.
+    """
+    import time
+    from datetime import datetime
+    import pytz
+
+    items = []
+    now_cst = datetime.now(pytz.timezone("America/Mexico_City")).replace(tzinfo=None)
+    now_str = now_cst.strftime("%Y-%m-%d %H:%M:%S")
+    end_day_str = now_cst.strftime("%Y-%m-%d 23:59:59")
+
+    def _mk_item(code_id: int, msg: str, color: str, fin_str: str):
+        lbl = "Alto" if color == "#dc2626" else ("Medio" if color == "#ea580c" else "Bajo")
+        return {
+            "id": code_id,
+            "fechaInicio": now_str,
+            "fechaFin": fin_str,
+            "mensaje": msg[:200],
+            "usuario": "RiskGuard",
+            "impacto": color,
+            "impactoLabel": lbl,
+            "pais": "ALL",
+            "esAutomatico": True,
+        }
+
+    # 1. Módulo 4: Modo Festivo / Baja Liquidez (Rojo)
+    try:
+        hol_on, hol_mult, hol_rsn = getHolidayLowLiquidityMode()
+        if hol_on:
+            items.append(_mk_item(
+                -9001,
+                f"{hol_rsn} para cuidar tu capital.",
+                "#dc2626",
+                end_day_str,
+            ))
+    except Exception:
+        pass
+
+    # 2. Módulo 2: Modo Horarios Muertos (Naranja)
+    try:
+        tz_ny = pytz.timezone("America/New_York")
+        dt_ny = datetime.now(tz_ny)
+        wd, hr = dt_ny.weekday(), dt_ny.hour
+        if wd in (5, 6):
+            items.append(_mk_item(
+                -9002,
+                "🕒 Fin de semana en criptomonedas: entradas intradía en Bitcoin y Ethereum pausadas hasta el lunes por baja liquidez.",
+                "#ea580c",
+                end_day_str,
+            ))
+        if (wd == 6 and hr >= 17) or (wd == 0 and hr < 2):
+            items.append(_mk_item(
+                -9003,
+                "🕒 Apertura de semana con poca liquidez: nuevas entradas en pausa hasta la apertura de Londres (02:00 NY).",
+                "#ea580c",
+                end_day_str,
+            ))
+        elif wd < 5 and (hr >= 17 or hr < 2):
+            items.append(_mk_item(
+                -9004,
+                "🕒 Horario asiático: activos de Europa y América en pausa hasta las 02:00 NY (siguen activos pares de Asia y cripto).",
+                "#ea580c",
+                end_day_str,
+            ))
+    except Exception:
+        pass
+
+    own_session = False
+    db = dbSession
+    if db is None:
+        try:
+            from backend.database.models import SessionLocal
+        except Exception:
+            from database.models import SessionLocal
+        db = SessionLocal()
+        own_session = True
+
+    try:
+        # 3. Daily Loss Limit activo por cuenta (Rojo)
+        try:
+            accs = db.execute(text("""
+                SELECT idCuenta, Nombre
+                FROM cuenta
+                WHERE Activo = 1 AND COALESCE(Concentradora, 0) = 0 AND idCuenta > 1
+                ORDER BY idCuenta
+            """)).fetchall()
+            dl_accs = []
+            for cid, cname in accs:
+                blk, _ = isDailyLossLimitBlocked(int(cid), dbSession=db)
+                if blk:
+                    dl_accs.append(str(cname))
+            if dl_accs:
+                items.append(_mk_item(
+                    -9005,
+                    f"🛑 Protección diaria activa hasta medianoche en {', '.join(dl_accs)}: nuevas entradas pausadas por límite de pérdida del día.",
+                    "#dc2626",
+                    end_day_str,
+                ))
+        except Exception:
+            pass
+
+        # 4. Módulo 3: Cooldown por racha perdedora hoy (Naranja)
+        try:
+            cd_rows = db.execute(text("""
+                SELECT t.idCuenta, c.Nombre, t.strategy, t.symbol, t.pnl
+                FROM trades t
+                JOIN cuenta c ON c.idCuenta = t.idCuenta
+                WHERE t.status = 'CLOSED'
+                  AND DATE(t.closeTime) = CURDATE()
+                  AND c.Activo = 1 AND COALESCE(c.Concentradora, 0) = 0
+                  AND UPPER(COALESCE(t.strategy, '')) NOT IN ('RATIO', 'RATIOS', 'CONCILIACION', 'DEPÓSITO', 'RETIRO', 'DEPOSITO')
+                ORDER BY t.idCuenta, t.strategy, t.symbol, t.closeTime DESC, t.idTrade DESC
+            """)).fetchall()
+            grouped = {}
+            for cid, cname, st, sym, pnl in cd_rows:
+                key = (str(cname), str(st).upper(), str(sym).upper())
+                grouped.setdefault(key, []).append(float(pnl or 0.0))
+            in_cd = []
+            for (cname, st, sym), pnls in grouped.items():
+                if len(pnls) >= MAX_CONSECUTIVE_DAILY_LOSSES and all(p < 0.0 for p in pnls[:MAX_CONSECUTIVE_DAILY_LOSSES]):
+                    in_cd.append(f"{cname} ({st} {sym})")
+            if in_cd:
+                shown = ", ".join(in_cd[:3]) + (f" y {len(in_cd)-3} más" if len(in_cd) > 3 else "")
+                items.append(_mk_item(
+                    -9006,
+                    f"🧊 Pausa preventiva hasta medianoche por 2 pérdidas seguidas hoy en: {shown}.",
+                    "#ea580c",
+                    end_day_str,
+                ))
+        except Exception:
+            pass
+
+        # 5. Módulo 1: Régimen de Mercado (Rango Muerto / Sin Liquidez) con caché 120s (Naranja)
+        try:
+            now_t = time.time()
+            if now_t - float(_regimeScanCache.get("ts") or 0.0) > 120.0:
+                active_syms = [
+                    str(r[0]).strip()
+                    for r in db.execute(text("""
+                        SELECT DISTINCT symbol FROM (
+                            SELECT symbol FROM userSPEEDBOT WHERE operar = 1 AND COALESCE(borrado,0)=0
+                            UNION SELECT symbol FROM userVWAP WHERE operar = 1 AND COALESCE(borrado,0)=0
+                            UNION SELECT symbol FROM userPATRON4H WHERE operar = 1 AND COALESCE(borrado,0)=0
+                            UNION SELECT symbol FROM userCART WHERE operar = 1 AND COALESCE(borrado,0)=0
+                            UNION SELECT symbol FROM userBREAKOUT WHERE operar = 1 AND COALESCE(borrado,0)=0
+                        ) u LIMIT 25
+                    """)).fetchall()
+                ]
+                dead_syms = []
+                for sym in active_syms:
+                    blk_r, _ = isMarketRegimeBlocked(sym, timeframe="15min", strategy="SPEEDBOT", dbSession=db)
+                    if blk_r:
+                        dead_syms.append(sym)
+                _regimeScanCache["ts"] = now_t
+                _regimeScanCache["syms"] = dead_syms
+
+            dead_list = _regimeScanCache.get("syms") or []
+            if dead_list:
+                shown_r = ", ".join(dead_list[:5]) + (f" y {len(dead_list)-5} más" if len(dead_list) > 5 else "")
+                items.append(_mk_item(
+                    -9007,
+                    f"📉 Mercado sin tendencia clara o con bajo volumen en {shown_r}: entradas en pausa hasta que regrese la liquidez.",
+                    "#ea580c",
+                    end_day_str,
+                ))
+        except Exception:
+            pass
+    finally:
+        if own_session:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+    return items
+
+
+

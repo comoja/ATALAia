@@ -177,11 +177,15 @@
                                             style="#{uv.plaUsdStyle}"
                                             title="#{uv.plaBadgeTooltip}" />
                                     </p:column>
-                                    <p:column headerText="R:R" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.78rem; padding: 1px 4px; font-weight: 700; border-radius: 4px; background: rgba(16, 185, 129, 0.10); color: #047857; border: 1px solid #a7f3d0; display: inline-block;">
-                                            #{uv.minRr}:1
-                                        </span>
+                                    <p:column headerText="O/W" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{uv.formattedOpsWins}"
+                                            style="#{uv.opsWinsStyle}"
+                                            title="Operaciones cerradas / ganadas de la semana" />
+                                    </p:column>
+                                    <p:column headerText="WR" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{uv.formattedWeeklyWr}"
+                                            style="#{uv.weeklyWrStyle}"
+                                            title="Win Rate semanal (ganadas / cerradas)" />
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
@@ -1183,7 +1187,7 @@
                     {
                         label: 'EMA Rápida',
                         data: emaFastPts,
-                        borderColor: 'rgba(37, 99, 235, 0.50)',
+                        borderColor: 'rgba(37, 99, 235, 0.35)',
                         borderWidth: 1.8,
                         pointRadius: 0,
                         fill: false,
@@ -1192,7 +1196,7 @@
                     {
                         label: 'EMA Lenta',
                         data: emaSlowPts,
-                        borderColor: 'rgba(220, 38, 38, 0.50)',
+                        borderColor: 'rgba(220, 38, 38, 0.35)',
                         borderWidth: 2.0,
                         pointRadius: 0,
                         fill: false,
@@ -1201,7 +1205,7 @@
                     {
                         label: 'PATRON4H Sesión',
                         data: patron4hPts,
-                        borderColor: 'rgba(245, 158, 11, 0.50)',
+                        borderColor: 'rgba(245, 158, 11, 0.35)',
                         borderWidth: 2.4,
                         borderDash: [5, 3],
                         pointRadius: 0,
@@ -1223,7 +1227,7 @@
                         currentPrice: Number(activeTrade.currentPrice || activeTrade.entryPrice),
                         pnl: Number(activeTrade.pnl || 0),
                         progressPct: Number(activeTrade.progressPct || 0),
-                        tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss),
+                        tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss), tpPnlUsd: activeTrade.tpPnlUsd, slPnlUsd: activeTrade.slPnlUsd,
                         startTs: atStart, endTs: maxTs, exitReason: null, isLive: true
                     });
                     var atEntPt = {
@@ -1344,7 +1348,7 @@
                                 ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
                                 ctx.strokeRect(xBoxStart, topTp, tBoxW, hTp); ctx.setLineDash([]);
                                 ctx.fillStyle = '#059669'; ctx.font = 'bold 11px sans-serif';
-                                ctx.fillText('Zona TP (' + tb.tp.toFixed(dPlaces) + ')', xBoxStart + 6, Math.max(yScale.top + 14, topTp + 15));
+                                var tpUsdStr = (tb.tpPnlUsd !== null && tb.tpPnlUsd !== undefined && !isNaN(Number(tb.tpPnlUsd))) ? (' · ' + (Number(tb.tpPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tb.tpPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona TP (' + tb.tp.toFixed(dPlaces) + ')' + tpUsdStr, xBoxStart + 6, Math.max(yScale.top + 14, topTp + 15));
 
                                 // SL Rojo
                                 var topSl = Math.min(yEnt, ySl), hSl = Math.max(4, Math.abs(yEnt - ySl));
@@ -1354,7 +1358,7 @@
                                 ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
                                 ctx.strokeRect(xBoxStart, topSl, tBoxW, hSl); ctx.setLineDash([]);
                                 ctx.fillStyle = '#dc2626'; ctx.font = 'bold 11px sans-serif';
-                                ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')', xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
+                                var slUsdStr = (tb.slPnlUsd !== null && tb.slPnlUsd !== undefined && !isNaN(Number(tb.slPnlUsd))) ? (' · ' + (Number(tb.slPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tb.slPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')' + slUsdStr, xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
 
                                 // Línea Entrada
                                 ctx.strokeStyle = tb.isBuy ? '#16a34a' : '#dc2626';

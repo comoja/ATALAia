@@ -747,6 +747,15 @@ def getVigentesAnuncios(forceRefresh: bool = False) -> List[Dict[str, Any]]:
         """), {"nowDt": nowStr}).fetchall()
 
         items = []
+        # Inyectar en tiempo real los modos activos de RiskGuard (persisten mientras estén activos)
+        try:
+            from backend.services.riskGuardService import getActiveGuardModeTickerItems
+            guard_items = getActiveGuardModeTickerItems(dbSession=db)
+            if guard_items:
+                items.extend(guard_items)
+        except Exception as _eGuard:
+            logger.debug(f"No se pudieron cargar modos RiskGuard para ticker: {_eGuard}")
+
         for r in rows:
             impColor = normalizeImpactColor(r[5])
             paisCode = inferPaisFromAnuncio(r[6], str(r[3]), r[7])

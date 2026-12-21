@@ -106,7 +106,7 @@
                             </div>
                         </f:facet>
 
-                        <p:accordionPanel id="cartLeftAccordion" multiple="false"
+                        <p:accordionPanel id="cartLeftAccordion" widgetVar="cartLeftAccordionWidget" multiple="false"
                             activeIndex="#{dashboardBean.activeCartAccordionIndex}" styleClass="aether-accordion"
                             style="margin-top: 4px;">
                             <p:ajax event="tabChange" listener="#{dashboardBean.onCartAccordionTabChange}"
@@ -206,12 +206,15 @@
                                             style="#{uc.plaUsdStyle}"
                                             title="#{uc.plaBadgeTooltip}" />
                                     </p:column>
-                                    <p:column headerText="CAR" style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; display: inline-block; white-space: nowrap; #{uc.emaLenta ne uc.emaSugerida ? 'background: rgba(239, 68, 68, 0.18); color: #dc2626; border: 1px solid #f87171;' : 'background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid #10b981;'}"
-                                            title="RIDE Actual: #{uc.emaLenta} | RIDE Sugerido: #{uc.emaSugerida} #{uc.emaLenta ne uc.emaSugerida ? '(Requiere Calibración)' : '(Óptimo)'}">
-                                            RIDE #{uc.emaLenta}/#{uc.emaSugerida}
-                                        </span>
+                                    <p:column headerText="O/W" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{uc.formattedOpsWins}"
+                                            style="#{uc.opsWinsStyle}"
+                                            title="Operaciones cerradas / ganadas de la semana" />
+                                    </p:column>
+                                    <p:column headerText="WR" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{uc.formattedWeeklyWr}"
+                                            style="#{uc.weeklyWrStyle}"
+                                            title="Win Rate semanal (ganadas / cerradas)" />
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">

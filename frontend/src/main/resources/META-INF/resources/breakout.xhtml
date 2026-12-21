@@ -205,12 +205,15 @@
                                             style="#{ub.plaUsdStyle}"
                                             title="#{ub.plaBadgeTooltip}" />
                                     </p:column>
-                                    <p:column headerText="Sesión"
-                                        style="text-align: center; padding: 1px 1px !important;">
-                                        <span class="badge"
-                                            style="font-size: 0.85rem; padding: 1px 3px; font-weight: 700; border-radius: 4px; background: rgba(234, 88, 12, 0.12); color: #ea580c; border: 1px solid #fed7aa; display: inline-block; line-height: 1.1;">
-                                            #{ub.sesion eq 'LONDRES' ? 'LDN' : ub.sesion} (#{ub.horaInicio})
-                                        </span>
+                                    <p:column headerText="O/W" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{ub.formattedOpsWins}"
+                                            style="#{ub.opsWinsStyle}"
+                                            title="Operaciones cerradas / ganadas de la semana" />
+                                    </p:column>
+                                    <p:column headerText="WR" style="text-align: center; padding: 1px 2px !important;">
+                                        <h:outputText value="#{ub.formattedWeeklyWr}"
+                                            style="#{ub.weeklyWrStyle}"
+                                            title="Win Rate semanal (ganadas / cerradas)" />
                                     </p:column>
                                     <p:column headerText="Auto" styleClass="atalaia-col-auto">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
@@ -1474,6 +1477,8 @@
                         entry: Number(activeTrade.entryPrice),
                         tp: Number(activeTrade.takeProfit),
                         sl: (activeTrade.hasTsl && activeTrade.tslPrice) ? Number(activeTrade.tslPrice) : Number(activeTrade.stopLoss),
+                        tpPnlUsd: activeTrade.tpPnlUsd,
+                        slPnlUsd: activeTrade.slPnlUsd,
                         startTs: parseBreakoutDateMs(activeTrade.openTime),
                         endTs: null,
                         isLive: true,
@@ -2099,7 +2104,7 @@
 
                                 ctx.fillStyle = '#059669';
                                 ctx.font = 'bold 11px sans-serif';
-                                var tpTxt = 'Zona TP (' + tradeBox.tp.toFixed(dec) + ')';
+                                var boTpUsd = (tradeBox.tpPnlUsd !== null && tradeBox.tpPnlUsd !== undefined && !isNaN(Number(tradeBox.tpPnlUsd))) ? (' · ' + (Number(tradeBox.tpPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tradeBox.tpPnlUsd)).toFixed(2)) : ''; var tpTxt = 'Zona TP (' + tradeBox.tp.toFixed(dec) + ')' + boTpUsd;
                                 ctx.fillText(tpTxt, xBoxStart + 8, topTp + 16);
 
                                 // --- CAJÓN DE STOP LOSS (ROJO CARMESÍ) ---
@@ -2119,7 +2124,7 @@
 
                                 ctx.fillStyle = '#dc2626';
                                 ctx.font = 'bold 11px sans-serif';
-                                var slTxt = 'Zona SL (' + tradeBox.sl.toFixed(dec) + ')';
+                                var boSlUsd = (tradeBox.slPnlUsd !== null && tradeBox.slPnlUsd !== undefined && !isNaN(Number(tradeBox.slPnlUsd))) ? (' · ' + (Number(tradeBox.slPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tradeBox.slPnlUsd)).toFixed(2)) : ''; var slTxt = 'Zona SL (' + tradeBox.sl.toFixed(dec) + ')' + boSlUsd;
                                 ctx.fillText(slTxt, xBoxStart + 8, topSl + 16);
 
                                 // --- LÍNEA DIVISORIA DE ENTRADA ---
