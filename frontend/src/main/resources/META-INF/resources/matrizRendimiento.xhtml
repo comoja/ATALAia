@@ -246,13 +246,30 @@
             var sign = num > 0.004 ? '+' : (num < -0.004 ? '-' : '');
             return sign + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         };
+        var wrUsdBadgeStyle = function(wrPct) {
+            var w = Number(wrPct || 0);
+            if (w > 70) return 'color:#ffffff;background:#047857;';
+            if (w >= 60) return 'color:#15803d;background:#dcfce7;';
+            if (w >= 55) return 'color:#a16207;background:#fef9c3;';
+            if (w >= 50) return 'color:#ea580c;background:#ffedd5;';
+            return 'color:#dc2626;background:#fee2e2;';
+        };
+        var wrUsdLabel = function(wrPct) {
+            var w = Number(wrPct || 0);
+            if (w > 70) return 'Excelente';
+            if (w >= 60) return 'Sólido';
+            if (w >= 55) return 'Aceptable';
+            if (w >= 50) return 'Frágil';
+            return 'Perdedor';
+        };
         var renderPmCell = function(pnl, ops, wins, wrPct, isTotal) {
             var subFw = isTotal ? '700' : '600';
+            var wrSt = wrUsdBadgeStyle(wrPct);
             return '<div style="display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;line-height:1.05;">' +
                 '<span style="font-size:1.24rem;letter-spacing:-0.2px;">' + fmtNum(pnl) + '</span>' +
-                '<span style="display:inline-flex;flex-direction:column;align-items:flex-end;font-size:0.82rem;line-height:1.08;opacity:0.90;font-weight:' + subFw + ';">' +
-                    '<span>' + Number(ops || 0) + '/' + Number(wins || 0) + '</span>' +
-                    '<span>' + wrPct + '%</span>' +
+                '<span style="display:inline-flex;flex-direction:column;align-items:flex-end;font-size:0.82rem;line-height:1.08;font-weight:' + subFw + ';gap:1px;">' +
+                    '<span style="opacity:0.90;">' + Number(ops || 0) + '/' + Number(wins || 0) + '</span>' +
+                    '<span style="' + wrSt + 'padding:0 4px;border-radius:3px;font-weight:800;border:1px solid rgba(255,255,255,0.45);">' + wrPct + '%</span>' +
                 '</span>' +
             '</div>';
         };
@@ -276,7 +293,9 @@
         var gp = Number(data.grandTotalPnl || 0);
         var gOps = Number(data.grandTotalOps || 0);
         var gWins = Number(data.grandTotalWins || 0);
-        var gWr = gOps > 0 ? ((gWins / gOps) * 100).toFixed(1) : '0.0';
+        var gWr = (data.grandWrUsd !== undefined && data.grandWrUsd !== null)
+            ? Number(data.grandWrUsd).toFixed(1)
+            : (gOps > 0 ? ((gWins / gOps) * 100).toFixed(1) : '0.0');
         var dlgTitle = document.getElementById('perfMatrixDlg_title');
         if (dlgTitle) {
             dlgTitle.textContent = '📊 MATRIZ DE RENDIMIENTO (' + (data.accountName || '-') + ')';
@@ -292,7 +311,7 @@
                 '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
                 '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;" title="Rojo intenso: <= -$50, >=5 ops con <= -$20, excede % pérdida capital, >=10 ops WR<=25%, >=5 perdidas con 0% WR o >=5 ops bajo equilibrio (PF<1 y WR<40%)">🛑 Desactivar</span>' +
                 '</span>';
-            sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + pmYmdToDmy(data.startDate || '') + ' → ' + pmYmdToDmy(data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + modeBadge + legendHtml + '</div>' +
+            sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + pmYmdToDmy(data.startDate || '') + ' → ' + pmYmdToDmy(data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' <span style="' + wrUsdBadgeStyle(gWr) + 'padding:1px 6px;border-radius:4px;font-weight:800;">WR$ ' + gWr + '% (' + wrUsdLabel(gWr) + ')</span>' + modeBadge + legendHtml + '</div>' +
                 '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">' + (isW ? 'Score Ponderado: ' : 'Total Periodo: ') + fmtUsd(gp) + ' (' + gOps + ')</div>';
         }
         if (!rows.length) {
@@ -325,8 +344,9 @@
                 var st = strategies[j];
                 var c = cells[st];
                 if (c && Number(c.ops || 0) > 0) {
-                    var wr = ((Number(c.wins || 0) / Number(c.ops || 1)) * 100).toFixed(0);
-                    var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W / ' + (c.losses || 0) + 'L, WR ' + wr + '%, PF ' + Number(c.pf || 0).toFixed(2) + ')';
+                    var wrCnt = ((Number(c.wins || 0) / Number(c.ops || 1)) * 100).toFixed(0);
+                    var wr = (c.wrUsd !== undefined && c.wrUsd !== null) ? Number(c.wrUsd).toFixed(0) : wrCnt;
+                    var tip = row.symbol + ' · ' + st + ': ' + c.ops + ' ops (' + c.wins + 'W / ' + (c.losses || 0) + 'L, WR$ ' + wr + '% [' + wrUsdLabel(wr) + '], WR conteo ' + wrCnt + '%, PF ' + Number(c.pf || 0).toFixed(2) + ')';
                     if (data.mode === 'ponderado') {
                         tip += ' | S0(50%): ' + fmtUsd(c.w0) + ' · S-1(30%): ' + fmtUsd(c.w1) + ' · S-2(20%): ' + fmtUsd(c.w2);
                     }
@@ -340,8 +360,10 @@
                     html += '<td style="padding:2px 8px;text-align:center;color:#cbd5e1;background:' + bgRow + ';border-bottom:1px solid #e2e8f0;border-right:1px solid #f1f5f9;">—</td>';
                 }
             }
-            var rWr = Number(row.totalOps || 0) > 0 ? ((Number(row.totalWins || 0) / Number(row.totalOps || 1)) * 100).toFixed(0) : '0';
-            html += '<td title="Total ' + row.symbol + ': ' + (row.totalOps || 0) + ' ops (WR ' + rWr + '%)" style="position:sticky;right:0;z-index:2;padding:2px 10px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;' + cellStyle(row.totalPnl, row.totalOps, true) + '">' + renderPmCell(row.totalPnl, row.totalOps, row.totalWins, rWr, true) + '</td>';
+            var rWr = (row.totalWrUsd !== undefined && row.totalWrUsd !== null)
+                ? Number(row.totalWrUsd).toFixed(0)
+                : (Number(row.totalOps || 0) > 0 ? ((Number(row.totalWins || 0) / Number(row.totalOps || 1)) * 100).toFixed(0) : '0');
+            html += '<td title="Total ' + row.symbol + ': ' + (row.totalOps || 0) + ' ops (WR$ ' + rWr + '%)" style="position:sticky;right:0;z-index:2;padding:2px 10px;text-align:right;border-bottom:1px solid #e2e8f0;border-left:1px solid #cbd5e1;white-space:nowrap;' + cellStyle(row.totalPnl, row.totalOps, true) + '">' + renderPmCell(row.totalPnl, row.totalOps, row.totalWins, rWr, true) + '</td>';
             html += '</tr>';
         }
         html += '</tbody><tfoot><tr>';
@@ -350,8 +372,10 @@
         for (var k = 0; k < strategies.length; k++) {
             var sk2 = strategies[k];
             var stObj = stTots[sk2] || { pnl: 0, ops: 0, wins: 0 };
-            var stWr = Number(stObj.ops || 0) > 0 ? ((Number(stObj.wins || 0) / Number(stObj.ops || 1)) * 100).toFixed(0) : '0';
-            html += '<td title="' + sk2 + ': ' + (stObj.ops || 0) + ' ops (WR ' + stWr + '%)" style="position:sticky;bottom:0;z-index:3;background:#f1f5f9;padding:4px 8px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;' + cellStyle(stObj.pnl, stObj.ops, true) + '">' + renderPmCell(stObj.pnl, stObj.ops, stObj.wins, stWr, true) + '</td>';
+            var stWr = (stObj.wrUsd !== undefined && stObj.wrUsd !== null)
+                ? Number(stObj.wrUsd).toFixed(0)
+                : (Number(stObj.ops || 0) > 0 ? ((Number(stObj.wins || 0) / Number(stObj.ops || 1)) * 100).toFixed(0) : '0');
+            html += '<td title="' + sk2 + ': ' + (stObj.ops || 0) + ' ops (WR$ ' + stWr + '%)" style="position:sticky;bottom:0;z-index:3;background:#f1f5f9;padding:4px 8px;text-align:right;border-top:2px solid #94a3b8;border-right:1px solid #e2e8f0;white-space:nowrap;' + cellStyle(stObj.pnl, stObj.ops, true) + '">' + renderPmCell(stObj.pnl, stObj.ops, stObj.wins, stWr, true) + '</td>';
         }
         html += '<td style="position:sticky;right:0;bottom:0;z-index:4;padding:4px 10px;text-align:right;border-top:2px solid #334155;border-left:1px solid #334155;white-space:nowrap;' + cellStyle(gp, gOps, true) + '">' + renderPmCell(gp, gOps, gWins, Number(gWr).toFixed(0), true) + '</td>';
         html += '</tr></tfoot></table>';

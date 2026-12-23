@@ -6855,6 +6855,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         losing_count = sum(1 for t in closed_trades if t["netPnl"] < 0)
         total_closed = len(closed_trades)
         win_rate = round((winning_count / total_closed * 100.0), 1) if total_closed > 0 else 0.0
+        wr_usd = round((gross_win / (gross_win + gross_loss) * 100.0), 1) if (gross_win + gross_loss) > 0 else 0.0
         profit_factor = round((gross_win / gross_loss), 2) if gross_loss > 0 else (99.0 if gross_win > 0 else 0.0)
 
         initial_capital = round(current_capital - net_profit_total, 2)
@@ -6888,6 +6889,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
             "winningTrades": winning_count,
             "losingTrades": losing_count,
             "winRate": win_rate,
+            "wrUsd": wr_usd,
             "profitFactor": profit_factor,
             "totalPnl": round(total_pnl, 2),
             "totalCommission": round(total_comm, 2),
@@ -8813,7 +8815,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
         """), {"ws": start_week_str}).mappings().fetchall()
         for tr in t_rows:
             k = (int(tr["idCuenta"]), str(tr["symbol"] or "").replace("/", "").upper())
-            st = stats_map.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "open_pnl": 0.0, "margin": 0.0})
+            st = stats_map.setdefault(k, {"open": 0, "closed": 0, "wins": 0, "g_win": 0.0, "g_loss": 0.0, "pnl": 0.0, "open_pnl": 0.0, "margin": 0.0})
             p_val = float(tr["pnl"] or 0.0)
             if str(tr["status"] or "").upper() == "OPEN":
                 st["open"] += 1
@@ -8823,6 +8825,9 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                 st["pnl"] += p_val
                 if p_val > 0:
                     st["wins"] += 1
+                    st["g_win"] += p_val
+                elif p_val < 0:
+                    st["g_loss"] += abs(p_val)
             st["margin"] += float(tr["margin_used"] or 0.0)
 
     for r in items:
@@ -8840,7 +8845,7 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                 closed_cnt = int(s_data.get("closedTrades", 0) or 0)
                 open_cnt = int(s_data.get("openTrades", 0) or 0)
                 win_cnt = int(s_data.get("winningTrades", 0) or 0)
-                win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+                win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
                 open_pnl = float(s_data.get("openPnl", 0.0) or 0.0)
                 has_open = (open_cnt > 0)
             except Exception:
@@ -8850,7 +8855,8 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                 net_profit = round(st["pnl"] + st["open_pnl"], 2)
                 total_week_margin = round(st["margin"], 2)
                 pnl_pct = round((net_profit / total_week_margin * 100.0), 2) if total_week_margin > 0 else 0.0
-                win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
+                _gw, _gl = st.get("g_win", 0.0), st.get("g_loss", 0.0)
+                win_rate = round((_gw / (_gw + _gl) * 100.0), 1) if (_gw + _gl) > 0 else 0.0
                 open_pnl = round(st["open_pnl"], 2)
                 has_open = (open_cnt > 0)
         elif st:
@@ -8860,7 +8866,8 @@ def getUserCartList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             net_profit = round(st["pnl"] + st["open_pnl"], 2)
             total_week_margin = round(st["margin"], 2)
             pnl_pct = round((net_profit / total_week_margin * 100.0), 2) if total_week_margin > 0 else 0.0
-            win_rate = round((win_cnt / closed_cnt * 100.0), 1) if closed_cnt > 0 else 0.0
+            _gw, _gl = st.get("g_win", 0.0), st.get("g_loss", 0.0)
+            win_rate = round((_gw / (_gw + _gl) * 100.0), 1) if (_gw + _gl) > 0 else 0.0
             open_pnl = round(st["open_pnl"], 2)
             has_open = (open_cnt > 0)
         else:
@@ -9735,7 +9742,7 @@ def getUserSniperList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception as e:
@@ -11780,7 +11787,7 @@ def getUserBreakoutList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception as e:
@@ -12881,7 +12888,7 @@ def getUserSilverBulletList(idUsuario: int, idCuenta: Optional[int] = None, db: 
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
@@ -13476,7 +13483,7 @@ def getUserQTrendList(idUsuario: int, idCuenta: Optional[int] = None, db: Sessio
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
@@ -14210,7 +14217,7 @@ def getUserIchimokuList(idUsuario: int, idCuenta: Optional[int] = None, db: Sess
             closed_cnt = int(s_data.get("closedTrades", 0) or 0)
             open_cnt = int(s_data.get("openTrades", 0) or 0)
             win_cnt = int(s_data.get("winningTrades", 0) or 0)
-            win_rate = float(s_data.get("winRate", 0.0) or 0.0)
+            win_rate = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             open_pnl = round(sum(t.get("netPnl", 0.0) for t in m_data.get("trades", []) if t.get("status") == "OPEN"), 2)
             has_open = (open_cnt > 0)
         except Exception:
@@ -15278,6 +15285,8 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                        SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS openCnt,
                        SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) AS closedCnt,
                        SUM(CASE WHEN status = 'CLOSED' AND pnl > 0 THEN 1 ELSE 0 END) AS winCnt,
+                       SUM(CASE WHEN status = 'CLOSED' AND pnl > 0 THEN pnl ELSE 0 END) AS grossWin,
+                       SUM(CASE WHEN status = 'CLOSED' AND pnl < 0 THEN ABS(pnl) ELSE 0 END) AS grossLoss,
                        SUM(CASE WHEN status = 'CLOSED' THEN COALESCE(pnl, 0) ELSE 0 END) AS closedPnl,
                        SUM(COALESCE(margin_used, 0)) AS totalMrg
                 FROM trades
@@ -15299,7 +15308,9 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
             net_pnl = round(float(wm.get("closedPnl") or 0.0), 2)
             tot_mrg = round(float(wm.get("totalMrg") or 0.0), 2)
             pnl_pct = round((net_pnl / tot_mrg) * 100.0, 2) if tot_mrg > 0 else 0.0
-            win_rate = round((win_cnt / closed_cnt) * 100.0, 1) if closed_cnt > 0 else 0.0
+            _vw_gw = float(wm.get("grossWin") or 0.0)
+            _vw_gl = float(wm.get("grossLoss") or 0.0)
+            win_rate = round((_vw_gw / (_vw_gw + _vw_gl)) * 100.0, 1) if (_vw_gw + _vw_gl) > 0 else 0.0
             if open_cnt > 0 and idCuenta is not None:
                 try:
                     m_data = _get_real_trades_movimientos_data(sym, sym, idCuenta=int(idCuenta), strategy="VWAP", startDate=start_week_str_vwap, weeklyMode=True)
@@ -15310,7 +15321,7 @@ def getUserVwapList(idUsuario: int, idCuenta: Optional[int] = None, db: Session 
                     closed_cnt = int(s_data.get("closedTrades", closed_cnt) or 0)
                     open_cnt = int(s_data.get("openTrades", open_cnt) or 0)
                     win_cnt = int(s_data.get("winningTrades", win_cnt) or 0)
-                    win_rate = float(s_data.get("winRate", win_rate) or 0.0)
+                    win_rate = float(s_data.get("wrUsd", s_data.get("winRate", win_rate)) or 0.0)
                 except Exception:
                     pass
             out.append({
@@ -15624,13 +15635,17 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
                 st["pnl"] += p
                 if p > 0:
                     st["wins"] += 1
+                    st["g_win"] = st.get("g_win", 0.0) + p
+                elif p < 0:
+                    st["g_loss"] = st.get("g_loss", 0.0) + abs(p)
             st["margin"] += float(tr["margin_used"] or 0.0)
 
     out = []
     for r in rows:
         sym = str(r["symbol"])
         k = sym.replace("/", "").upper()
-        st = dict(stats_map.get(k, {"open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "margin": 0.0}))
+        st = dict(stats_map.get(k, {"open": 0, "closed": 0, "wins": 0, "g_win": 0.0, "g_loss": 0.0, "pnl": 0.0, "margin": 0.0}))
+        wr_override = None
         if st["open"] > 0 and idCuenta:
             try:
                 m_data = _get_real_trades_movimientos_data(sym, sym, idCuenta=int(idCuenta), strategy=strategy_tag, startDate=start_week_str_gen, weeklyMode=True)
@@ -15640,9 +15655,11 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
                 st["closed"] = int(s_data.get("closedTrades", st["closed"]) or 0)
                 st["open"] = int(s_data.get("openTrades", st["open"]) or 0)
                 st["wins"] = int(s_data.get("winningTrades", st["wins"]) or 0)
+                wr_override = float(s_data.get("wrUsd", s_data.get("winRate", 0.0)) or 0.0)
             except Exception:
                 pass
-        wr = round((st["wins"] / st["closed"] * 100.0), 1) if st["closed"] > 0 else 0.0
+        _ggw, _ggl = float(st.get("g_win") or 0.0), float(st.get("g_loss") or 0.0)
+        wr = wr_override if wr_override is not None else (round((_ggw / (_ggw + _ggl) * 100.0), 1) if (_ggw + _ggl) > 0 else 0.0)
         pnl_pct = round((st["pnl"] / st["margin"] * 100.0), 2) if st["margin"] > 0 else 0.0
         item = {
             "id": int(r["id"]),
@@ -16160,7 +16177,7 @@ def get_performance_matrix(
 
     matrix: Dict[str, Dict[str, Dict[str, Any]]] = {}
     strat_totals: Dict[str, Dict[str, Any]] = {
-        st: {"pnl": 0.0, "ops": 0, "wins": 0} for st in PERF_MATRIX_STRATEGIES
+        st: {"pnl": 0.0, "ops": 0, "wins": 0, "grossWin": 0.0, "grossLoss": 0.0} for st in PERF_MATRIX_STRATEGIES
     }
 
     for r in db_rows:
@@ -16197,11 +16214,15 @@ def get_performance_matrix(
         strat_totals[st]["pnl"] = round(strat_totals[st]["pnl"] + pnl, 2)
         strat_totals[st]["ops"] += ops
         strat_totals[st]["wins"] += wins
+        strat_totals[st]["grossWin"] = round(strat_totals[st]["grossWin"] + g_win, 2)
+        strat_totals[st]["grossLoss"] = round(strat_totals[st]["grossLoss"] + g_loss, 2)
 
     rows_out = []
     grand_pnl = 0.0
     grand_ops = 0
     grand_wins = 0
+    grand_gw = 0.0
+    grand_gl = 0.0
     for sym, cells in matrix.items():
         # Evaluar reglas de desactivación automática por celda (excluyendo RATIO para reglas no-ratio)
         for st_k, c in cells.items():
@@ -16234,24 +16255,37 @@ def get_performance_matrix(
                         reasons.append(f"Bajo equilibrio (PF {c_pf:.2f}, WR {c_wr:.0f}%)")
             c["losses"] = c_losses
             c["pf"] = c_pf
+            c["wrUsd"] = round((c_gw / (c_gw + c_gl)) * 100.0, 1) if (c_gw + c_gl) > 0 else 0.0
             c["redAlert"] = len(reasons) > 0
             c["redReasons"] = reasons
 
         row_pnl = round(sum(c["pnl"] for c in cells.values()), 2)
         row_ops = sum(c["ops"] for c in cells.values())
         row_wins = sum(c["wins"] for c in cells.values())
+        row_gw = round(sum(float(c.get("grossWin") or 0.0) for c in cells.values()), 2)
+        row_gl = round(sum(float(c.get("grossLoss") or 0.0) for c in cells.values()), 2)
+        row_wr_usd = round((row_gw / (row_gw + row_gl)) * 100.0, 1) if (row_gw + row_gl) > 0 else 0.0
         grand_pnl = round(grand_pnl + row_pnl, 2)
         grand_ops += row_ops
         grand_wins += row_wins
+        grand_gw = round(grand_gw + row_gw, 2)
+        grand_gl = round(grand_gl + row_gl, 2)
         rows_out.append({
             "symbol": sym,
             "cells": cells,
             "totalPnl": row_pnl,
             "totalOps": row_ops,
+            "totalWrUsd": row_wr_usd,
             "totalWins": row_wins,
         })
 
     rows_out.sort(key=lambda x: (-x["totalPnl"], x["symbol"]))
+
+    for st_obj in strat_totals.values():
+        _sgw = float(st_obj.get("grossWin") or 0.0)
+        _sgl = float(st_obj.get("grossLoss") or 0.0)
+        st_obj["wrUsd"] = round((_sgw / (_sgw + _sgl)) * 100.0, 1) if (_sgw + _sgl) > 0 else 0.0
+    grand_wr_usd = round((grand_gw / (grand_gw + grand_gl)) * 100.0, 1) if (grand_gw + grand_gl) > 0 else 0.0
 
     return {
         "status": "success",
@@ -16269,6 +16303,7 @@ def get_performance_matrix(
         "grandTotalPnl": grand_pnl,
         "grandTotalOps": grand_ops,
         "grandTotalWins": grand_wins,
+        "grandWrUsd": grand_wr_usd,
     }
 
 
@@ -16691,15 +16726,20 @@ def getEmisoraDashboardOverview(
                 "closeTime": c_txt,
                 "closeTimeMs": c_ms,
             })
-            ss = strat_sum.setdefault(st_u, {"strategy": st_u, "ops": 0, "wins": 0, "pnl": 0.0})
+            ss = strat_sum.setdefault(st_u, {"strategy": st_u, "ops": 0, "wins": 0, "grossWin": 0.0, "grossLoss": 0.0, "pnl": 0.0})
             ss["ops"] += 1
             if pnl_v > 0:
                 ss["wins"] += 1
+                ss["grossWin"] = round(ss["grossWin"] + pnl_v, 2)
+            elif pnl_v < 0:
+                ss["grossLoss"] = round(ss["grossLoss"] + abs(pnl_v), 2)
             ss["pnl"] = round(ss["pnl"] + pnl_v, 2)
 
         summary_list = []
         for ss in sorted(strat_sum.values(), key=lambda x: (-float(x["pnl"]), str(x["strategy"]).upper())):
-            ss["wr"] = round((ss["wins"] / ss["ops"]) * 100.0, 1) if ss["ops"] > 0 else 0.0
+            gw_s, gl_s = float(ss["grossWin"]), float(ss["grossLoss"])
+            ss["wrCount"] = round((ss["wins"] / ss["ops"]) * 100.0, 1) if ss["ops"] > 0 else 0.0
+            ss["wr"] = round((gw_s / (gw_s + gl_s)) * 100.0, 1) if (gw_s + gl_s) > 0 else 0.0
             summary_list.append(ss)
 
         return {

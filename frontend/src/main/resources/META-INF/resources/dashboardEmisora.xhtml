@@ -913,9 +913,19 @@
                 } else {
                     var sHtml = '<div class="em-sub-head em-closed-head">' +
                         '<span>Estrategia</span>' +
-                        '<span style="text-align:center;">O/W · WR</span>' +
+                        '<span style="text-align:center;">O/W · WR$</span>' +
                         '<span style="text-align:right;">$</span>' +
                     '</div>';
+                    var fmtWrUsdPill = function (wrVal) {
+                        var w = Number(wrVal || 0);
+                        var st = 'color:#dc2626;background:#fee2e2;';
+                        var lbl = 'Perdedor (<50%)';
+                        if (w > 70) { st = 'color:#ffffff;background:#047857;'; lbl = 'Excelente (>70%)'; }
+                        else if (w >= 60) { st = 'color:#15803d;background:#dcfce7;'; lbl = 'Sólido (60-70%)'; }
+                        else if (w >= 55) { st = 'color:#a16207;background:#fef9c3;'; lbl = 'Aceptable (55-60%)'; }
+                        else if (w >= 50) { st = 'color:#ea580c;background:#ffedd5;'; lbl = 'Frágil (50-55%)'; }
+                        return '<span title="WR$ ' + w.toFixed(1) + '% · ' + lbl + '" style="' + st + 'font-weight:800;padding:1px 5px;border-radius:4px;display:inline-block;">' + w.toFixed(0) + '%</span>';
+                    };
                     for (var j = 0; j < summary.length; j++) {
                         var s = summary[j];
                         var scol = EM_STRAT_COLORS[s.strategy] || '#334155';
@@ -926,7 +936,7 @@
                             '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + sStEsc + '\', \'' + sSymEsc + '\');" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;color:' + scol + ';min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
                                 getEmStratIcon(s.strategy, scol) + '<span>' + s.strategy + '</span>' +
                             '</span>' +
-                            '<span style="text-align:center;color:#475569;white-space:nowrap;">' + s.ops + '/' + s.wins + ' · ' + Number(s.wr).toFixed(0) + '%</span>' +
+                            '<span style="text-align:center;color:#475569;white-space:nowrap;">' + s.ops + '/' + s.wins + ' · ' + fmtWrUsdPill(s.wr) + '</span>' +
                             '<span style="text-align:right;font-weight:800;color:' + pcol + ';white-space:nowrap;">' + fmtUsd(s.pnl) + '</span>' +
                         '</div>';
                     }

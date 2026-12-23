@@ -3780,12 +3780,14 @@ public class DashboardBean implements Serializable {
         }
 
         public String getWeeklyWrStyle() {
-            String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; ";
-            if (getClosedTrades() <= 0) return base + "color: #64748b;";
+            String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; display: inline-block; border-radius: 4px; padding: 1px 5px; ";
+            if (getClosedTrades() <= 0) return "font-size: 0.85rem; font-weight: 800; white-space: nowrap; color: #64748b;";
             double wr = getWinRate();
-            if (wr >= 50.0) return base + "color: #059669;";
-            if (wr >= 35.0) return base + "color: #d97706;";
-            return base + "color: #dc2626;";
+            if (wr > 70.0) return base + "color: #ffffff; background: #047857;";
+            if (wr >= 60.0) return base + "color: #15803d; background: #dcfce7;";
+            if (wr >= 55.0) return base + "color: #a16207; background: #fef9c3;";
+            if (wr >= 50.0) return base + "color: #ea580c; background: #ffedd5;";
+            return base + "color: #dc2626; background: #fee2e2;";
         }
 
         public String getPlaBadgeTooltip() {
