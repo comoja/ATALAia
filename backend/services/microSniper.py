@@ -138,6 +138,13 @@ def isWeekendClosingWindow(symbol: Optional[str] = None, dbSession=None) -> bool
     # Viernes después de las 20:30 UTC
     if weekday == 4 and (hour > 20 or (hour == 20 and minute >= 30)):
         return True
+    # Víspera (jueves >= 14:30 CDMX) de un viernes festivo oficial
+    try:
+        from backend.services.holidayService import isHolidayEveClosingWindow
+        if isHolidayEveClosingWindow():
+            return True
+    except Exception:
+        pass
     return False
 
 

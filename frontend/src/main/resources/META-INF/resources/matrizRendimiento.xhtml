@@ -12,6 +12,10 @@
         #perfMatrixDlg .ui-dialog-content { padding: 6px 8px !important; }
         .pm-cell-click { cursor: pointer; transition: filter 0.12s ease, box-shadow 0.12s ease; }
         .pm-cell-click:hover { filter: brightness(0.92); box-shadow: inset 0 0 0 2px #0f172a; }
+        .pm-date-wrap { position: relative; display: inline-flex; align-items: center; }
+        .pm-date-wrap input[type="text"] { font-family: inherit; font-size: 1.04rem; padding: 5px 28px 5px 9px; border: 1px solid #cbd5e1; border-radius: 6px; width: 144px; font-weight: 700; color: #0f172a; background: #ffffff; box-sizing: border-box; }
+        .pm-date-cal-btn { position: absolute; right: 5px; border: none; background: transparent; cursor: pointer; padding: 0 2px; line-height: 1; font-size: 1.02rem; color: #475569; }
+        .pm-date-native-hidden { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; right: 0; bottom: 0; }
     </style>
     <!-- ======================================================= -->
     <!-- MODAL: MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS)    -->
@@ -29,11 +33,19 @@
                 <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; padding: 5px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
                     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
                         <label style="font-size: 0.78rem; font-weight: 700; color: #475569;">Desde:</label>
-                        <p:inputText id="pmStartInput" value="#{dashboardBean.perfMatrixStartDate}" type="date"
-                            style="font-size: 0.8rem; padding: 4px 7px; border-radius: 6px; width: 138px;" />
+                        <p:inputText id="pmStartInput" value="#{dashboardBean.perfMatrixStartDate}" style="display:none;" />
+                        <span class="pm-date-wrap">
+                            <input type="text" id="pmStartDmy" placeholder="dd/MM/yyyy" maxlength="10" onchange="pmSyncHiddenFromDmy('pmStartDmy','perfMatrixForm:pmStartInput','pmStartNative');" />
+                            <button type="button" class="pm-date-cal-btn" onclick="pmOpenNativePicker('pmStartNative');" title="Elegir fecha">📅</button>
+                            <input type="date" id="pmStartNative" class="pm-date-native-hidden" onchange="pmSyncDmyFromNative('pmStartNative','pmStartDmy','perfMatrixForm:pmStartInput');" />
+                        </span>
                         <label style="font-size: 0.78rem; font-weight: 700; color: #475569;">Hasta:</label>
-                        <p:inputText id="pmEndInput" value="#{dashboardBean.perfMatrixEndDate}" type="date"
-                            style="font-size: 0.8rem; padding: 4px 7px; border-radius: 6px; width: 138px;" />
+                        <p:inputText id="pmEndInput" value="#{dashboardBean.perfMatrixEndDate}" style="display:none;" />
+                        <span class="pm-date-wrap">
+                            <input type="text" id="pmEndDmy" placeholder="dd/MM/yyyy" maxlength="10" onchange="pmSyncHiddenFromDmy('pmEndDmy','perfMatrixForm:pmEndInput','pmEndNative');" />
+                            <button type="button" class="pm-date-cal-btn" onclick="pmOpenNativePicker('pmEndNative');" title="Elegir fecha">📅</button>
+                            <input type="date" id="pmEndNative" class="pm-date-native-hidden" onchange="pmSyncDmyFromNative('pmEndNative','pmEndDmy','perfMatrixForm:pmEndInput');" />
+                        </span>
                         <p:commandButton id="btnPmReload" value="Consultar" icon="pi pi-search"
                             action="#{dashboardBean.loadPerformanceMatrix}"
                             process="@form" update="perfMatrixWrap"
@@ -117,6 +129,64 @@
             }
         }, 80);
     }
+    function pmYmdToDmy(s) {
+        var m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+        return m ? (m[3] + '/' + m[2] + '/' + m[1] + (m[4] || '')) : String(s || '');
+    }
+    function pmDmyToYmd(s) {
+        var str = String(s || '').trim();
+        var m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (m) {
+            var p2 = function(n) { return n < 10 ? '0' + n : '' + n; };
+            return m[3] + '-' + p2(Number(m[2])) + '-' + p2(Number(m[1]));
+        }
+        var m2 = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        return m2 ? str : '';
+    }
+    function pmOpenNativePicker(id) {
+        var p = document.getElementById(id);
+        if (!p) return;
+        try { if (typeof p.showPicker === 'function') { p.showPicker(); return; } } catch (e) {}
+        p.focus();
+        p.click();
+    }
+    function pmSyncDmyFromNative(nativeId, dmyId, hiddenId) {
+        var n = document.getElementById(nativeId);
+        var d = document.getElementById(dmyId);
+        var h = document.getElementById(hiddenId);
+        if (n && n.value) {
+            if (d) d.value = pmYmdToDmy(n.value);
+            if (h) h.value = n.value;
+        }
+    }
+    function pmSyncHiddenFromDmy(dmyId, hiddenId, nativeId) {
+        var d = document.getElementById(dmyId);
+        var h = document.getElementById(hiddenId);
+        var n = document.getElementById(nativeId);
+        if (!d) return;
+        var ymd = pmDmyToYmd(d.value);
+        if (ymd) {
+            d.value = pmYmdToDmy(ymd);
+            if (h) h.value = ymd;
+            if (n) n.value = ymd;
+        }
+    }
+    function pmSyncVisibleDatesFromHidden() {
+        var pairs = [
+            ['perfMatrixForm:pmStartInput', 'pmStartDmy', 'pmStartNative'],
+            ['perfMatrixForm:pmEndInput', 'pmEndDmy', 'pmEndNative']
+        ];
+        for (var i = 0; i < pairs.length; i++) {
+            var h = document.getElementById(pairs[i][0]);
+            var d = document.getElementById(pairs[i][1]);
+            var n = document.getElementById(pairs[i][2]);
+            if (h && h.value) {
+                var ymd = pmDmyToYmd(h.value) || h.value;
+                if (d) d.value = pmYmdToDmy(ymd);
+                if (n) n.value = ymd;
+            }
+        }
+    }
     function setPmPreset(mode) {
         var now = new Date();
         var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
@@ -133,6 +203,7 @@
         var elE = document.getElementById('perfMatrixForm:pmEndInput');
         if (elS) elS.value = fmt(start);
         if (elE) elE.value = fmt(now);
+        pmSyncVisibleDatesFromHidden();
         var btn = document.getElementById('perfMatrixForm:btnPmReload');
         if (btn) btn.click();
     }
@@ -143,6 +214,7 @@
         renderPerformanceMatrix();
     }
     function renderPerformanceMatrix() {
+        pmSyncVisibleDatesFromHidden();
         var ta = document.getElementById('pmJsonData');
         var wrap = document.getElementById('pmTableContainer');
         var sumBar = document.getElementById('pmSummaryBar');
@@ -220,7 +292,7 @@
                 '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
                 '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;" title="Rojo intenso: <= -$50, >=5 ops con <= -$20, excede % pérdida capital, >=10 ops WR<=25%, >=5 perdidas con 0% WR o >=5 ops bajo equilibrio (PF<1 y WR<40%)">🛑 Desactivar</span>' +
                 '</span>';
-            sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + (data.startDate || '') + ' → ' + (data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + modeBadge + legendHtml + '</div>' +
+            sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + pmYmdToDmy(data.startDate || '') + ' → ' + pmYmdToDmy(data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' (WR ' + gWr + '%)' + modeBadge + legendHtml + '</div>' +
                 '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">' + (isW ? 'Score Ponderado: ' : 'Total Periodo: ') + fmtUsd(gp) + ' (' + gOps + ')</div>';
         }
         if (!rows.length) {

@@ -571,7 +571,8 @@ def evaluateSingleQTrend(dbSession, qtRecord: Dict[str, Any]) -> None:
 
     isIntradayTf = str(timeframe or "").strip().lower() in ("1min", "5min", "15min", "30min", "1m", "5m", "15m", "30m")
     nowUtc = datetime.now(timezone.utc)
-    isFridayPreCloseWindow = bool(openTrades and isIntradayTf and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    from backend.services.holidayService import isHolidayEveClosingWindow
+    isFridayPreCloseWindow = bool(openTrades and isIntradayTf and ((nowUtc.weekday() == 4 and nowUtc.hour == 21) or isHolidayEveClosingWindow()) and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
     if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         if _shouldLogQt(idCuenta, symbol, 300.0):
             logger.info(f"⏸️ [QTREND] Mercado cerrado para {symbol}.")

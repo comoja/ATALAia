@@ -304,6 +304,41 @@ def isHolidayEntryBlocked(currentDt: Optional[datetime] = None) -> Tuple[bool, O
     return False, None
 
 
+HOLIDAY_EVE_CLOSE_HOUR = 14
+HOLIDAY_EVE_CLOSE_MINUTE = 30
+
+
+def isHolidayEveClosingWindow(currentDt: Optional[datetime] = None) -> bool:
+    """
+    Retorna True si estamos en la víspera (jueves >= 14:30 CDMX) de un día festivo
+    que cae en VIERNES (ej. Navidad 25 dic en viernes, Viernes Santo, 4 de julio en viernes),
+    o durante el viernes festivo mismo. Permite ejecutar el cierre preventivo antes de que
+    el broker cierre por el puente de 3 días.
+    """
+    if currentDt is None:
+        nowCst = datetime.now(CST_TZ).replace(tzinfo=None)
+    else:
+        if currentDt.tzinfo is not None:
+            nowCst = currentDt.astimezone(CST_TZ).replace(tzinfo=None)
+        else:
+            nowCst = currentDt
+
+    today = nowCst.date()
+    wd = today.weekday()  # 3=Jueves, 4=Viernes
+    holidays = _loadHolidaysMap()
+
+    # Jueves >= 14:30 CDMX cuando el viernes siguiente es festivo oficial
+    if wd == 3 and (today + timedelta(days=1)) in holidays:
+        if (nowCst.hour, nowCst.minute) >= (HOLIDAY_EVE_CLOSE_HOUR, HOLIDAY_EVE_CLOSE_MINUTE):
+            return True
+
+    # Viernes festivo oficial completo
+    if wd == 4 and today in holidays:
+        return True
+
+    return False
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO,

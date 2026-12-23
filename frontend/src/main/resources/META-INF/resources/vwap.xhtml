@@ -359,9 +359,10 @@
                                             <p:selectOneMenu id="vwCrossAgeSelect" value="#{dashboardBean.vwapMaxCrossAge}"
                                                 disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 108px !important; font-weight: 700; font-size: 0.82rem;">
+                                                <f:selectItem itemLabel="4 velas" itemValue="4" />
+                                                <f:selectItem itemLabel="6 velas" itemValue="6" />
                                                 <f:selectItem itemLabel="8 velas" itemValue="8" />
                                                 <f:selectItem itemLabel="12 velas" itemValue="12" />
-                                                <f:selectItem itemLabel="18 velas" itemValue="18" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
                                                     update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />

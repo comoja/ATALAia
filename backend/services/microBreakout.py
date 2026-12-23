@@ -934,7 +934,8 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
         return
 
     nowUtc = datetime.now(timezone.utc)
-    isFridayPreCloseWindow = bool(openTrades and nowUtc.weekday() == 4 and nowUtc.hour == 21 and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
+    from backend.services.holidayService import isHolidayEveClosingWindow
+    isFridayPreCloseWindow = bool(openTrades and ((nowUtc.weekday() == 4 and nowUtc.hour == 21) or isHolidayEveClosingWindow()) and isWeekendClosingWindow(symbol=symbol, dbSession=dbSession))
     if not isMarketOpenForSymbol(symbol) and not isFridayPreCloseWindow:
         if openTrades:
             if shouldLogBreakoutStatus(idCuenta, symbol, 300.0):

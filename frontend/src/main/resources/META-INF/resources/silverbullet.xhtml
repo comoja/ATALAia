@@ -262,6 +262,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">Ventana ICT (NY):</label>
                                             <p:selectOneMenu id="sbVentanaSelect" value="#{dashboardBean.silverBulletVentana}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="Todas (LDN + NY)" itemValue="ALL" />
@@ -277,6 +278,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #475569; display: block; margin-bottom: 3px;">Modo Entrada:</label>
                                             <p:selectOneMenu id="sbModoEntradaSelect" value="#{dashboardBean.silverBulletModoEntrada}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="Silver Bullet (Sweep+FVG)" itemValue="SILVER_BULLET" />
@@ -294,6 +296,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">ADX Mínimo (14):</label>
                                             <p:selectOneMenu id="sbMinAdxSelect" value="#{dashboardBean.silverBulletMinAdx}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="12.0 (Flexible)" itemValue="12.0" />
@@ -308,6 +311,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">FVG Mínimo (%):</label>
                                             <p:selectOneMenu id="sbFvgMinSelect" value="#{dashboardBean.silverBulletFvgMinPct}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="0.005% (0.00005)" itemValue="0.00005" />
@@ -326,6 +330,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Mínimo (SL:TP):</label>
                                             <p:selectOneMenu id="sbMinRrSelect" value="#{dashboardBean.silverBulletMinRr}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="1 : 1.0" itemValue="1.0" />
@@ -343,6 +348,7 @@
                                         <div>
                                             <label style="font-size: 0.85rem; font-weight: 700; color: #334155; display: block; margin-bottom: 3px;">R:R Máximo (SL:TP):</label>
                                             <p:selectOneMenu id="sbMaxRrSelect" value="#{dashboardBean.silverBulletMaxRr}"
+                                                disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                                 styleClass="aether-input"
                                                 style="width: 100% !important; font-weight: 700; box-sizing: border-box !important;">
                                                 <f:selectItem itemLabel="1 : 2.0" itemValue="2.0" />
@@ -363,7 +369,8 @@
                                         <div style="font-size: 0.85rem; font-weight: 800; color: #334155;">Filtros ICT y Protección:</div>
                                         <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarFiltroHtf}" id="chkSbHtf">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarFiltroHtf}" id="chkSbHtf"
+                                                    disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}">
                                                     <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
                                                         update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData"
                                                         oncomplete="renderSilverBulletChart();" />
@@ -371,7 +378,8 @@
                                                 <label for="chkSbHtf" style="font-size: 0.85rem; font-weight: 600; color: #334155;">HTF EMA200</label>
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarBreakEven}" id="chkSbBe">
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarBreakEven}" id="chkSbBe"
+                                                    disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}">
                                                     <p:ajax listener="#{dashboardBean.analyzeSilverBulletPair}" process="@this"
                                                         update=":aetherForm:silverBulletHistoryJsonData :aetherForm:silverBulletWindowJsonData :aetherForm:silverBulletZoomJsonData :aetherForm:silverBulletSignalsJsonData"
                                                         oncomplete="renderSilverBulletChart();" />
@@ -379,7 +387,8 @@
                                                 <label for="chkSbBe" style="font-size: 0.85rem; font-weight: 600; color: #334155;">BreakEven 50%</label>
                                             </div>
                                             <div style="display: flex; align-items: center; gap: 4px;">
-                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarTSL}" id="chkSbTsl" />
+                                                <p:selectBooleanCheckbox value="#{dashboardBean.silverBulletUsarTSL}" id="chkSbTsl"
+                                                    disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}" />
                                                 <label for="chkSbTsl" style="font-size: 0.85rem; font-weight: 600; color: #334155;">TSL</label>
                                             </div>
                                         </div>
@@ -391,7 +400,7 @@
                                     <div style="display: flex; gap: 6px; margin-top: 6px;">
                                         <p:commandButton value="Guardar Par" icon="pi pi-save"
                                             actionListener="#{dashboardBean.guardarSilverBullet}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                             process="@this :aetherForm:silverBulletTabView:silverBulletLeftAccordion:tabCalibSilverBullet"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderSilverBulletChart();"
@@ -407,7 +416,7 @@
 
                                         <p:commandButton icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarSilverBullet}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
                                             rendered="#{dashboardBean.silverBulletExistsInDb}" process="@this"
                                             update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"

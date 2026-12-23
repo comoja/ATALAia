@@ -152,6 +152,14 @@ def isWeekendClosingWindow(currentDt: Optional[datetime] = None, symbol: Optiona
     if weekday == 6 and hour < 21:
         return True
 
+    # Víspera (jueves >= 14:30 CDMX) de un viernes festivo oficial (ej. Navidad en viernes, Viernes Santo)
+    try:
+        from backend.services.holidayService import isHolidayEveClosingWindow
+        if isHolidayEveClosingWindow(currentDt):
+            return True
+    except Exception:
+        pass
+
     return False
 
 

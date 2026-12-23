@@ -16270,3 +16270,453 @@ def get_performance_matrix(
         "grandTotalOps": grand_ops,
         "grandTotalWins": grand_wins,
     }
+
+
+# =============================================================================
+# VISTA POR EMISORA (TODAS LAS ESTRATEGIAS EN UN SOLO PANEL + GRÁFICA UNIFICADA)
+# =============================================================================
+@router.get("/emisora/symbols")
+def getEmisoraDashboardSymbols(
+    idCuenta: Optional[int] = None,
+    startDate: Optional[str] = None,
+    endDate: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Lista las emisoras de la cuenta con conteo de posiciones abiertas y PnL cerrado del periodo."""
+    try:
+        from datetime import datetime, timedelta
+        now = datetime.now()
+        days_since_sun = (now.weekday() + 1) % 7
+        def_start = (now - timedelta(days=days_since_sun)).strftime("%Y-%m-%d")
+        def_end = now.strftime("%Y-%m-%d")
+        s_str = (startDate or "").strip() or def_start
+        e_str = (endDate or "").strip() or def_end
+        dt_start = f"{s_str} 00:00:00"
+        dt_end = f"{e_str} 23:59:59"
+
+        acc_filter = "AND idCuenta = :idc" if (idCuenta and int(idCuenta) > 0) else ""
+        params = {"dt_s": dt_start, "dt_e": dt_end}
+        if idCuenta and int(idCuenta) > 0:
+            params["idc"] = int(idCuenta)
+
+        sym_map: Dict[str, Dict[str, Any]] = {}
+
+        # 0. Capital actual de la cuenta
+        account_capital = 0.0
+        if idCuenta and int(idCuenta) > 0:
+            r_cap = db.execute(text("SELECT COALESCE(Capital, 0) FROM cuenta WHERE idCuenta = :idc LIMIT 1"), {"idc": int(idCuenta)}).fetchone()
+            if r_cap and r_cap[0] is not None:
+                account_capital = round(float(r_cap[0]), 2)
+
+        # 1. Posiciones abiertas actuales por emisora (con PnL flotante real en vivo)
+        open_rows = db.execute(text(f"""
+            SELECT symbol, strategy, direction, entryPrice, size
+            FROM trades
+            WHERE status = 'OPEN'
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              {acc_filter}
+        """), params).fetchall()
+        px_cache: Dict[str, float] = {}
+        pip_cache: Dict[str, float] = {}
+        total_open_pnl = 0.0
+        open_pnl_by_bucket = {"ratio": 0.0, "conservador": 0.0, "media": 0.0, "agresiva": 0.0}
+        for sym, st, d_raw, ep_raw, sz_raw in open_rows:
+            su = str(sym or "").strip()
+            if not su:
+                continue
+            clean_s = su.replace("/", "").replace("_", "").upper()
+            if clean_s not in px_cache:
+                rc = db.execute(text("SELECT close FROM candles WHERE UPPER(REPLACE(symbol, '/', '')) = :s AND timeframe = '1min' ORDER BY timestamp DESC LIMIT 1"), {"s": clean_s}).fetchone()
+                px_cache[clean_s] = float(rc[0]) if (rc and rc[0]) else float(ep_raw or 0.0)
+            if clean_s not in pip_cache:
+                rp = db.execute(text("SELECT COALESCE(pip, 0.0001) FROM symbols WHERE UPPER(REPLACE(symbol, '/', '')) = :s LIMIT 1"), {"s": clean_s}).fetchone()
+                pip_cache[clean_s] = float(rp[0]) if (rp and rp[0] and float(rp[0]) > 0) else 0.0001
+            cur_p = px_cache[clean_s] or float(ep_raw or 0.0)
+            lp, _, _, _ = calculate_unrealized_pnl(
+                symbol=su, direction=str(d_raw or "LARGO"),
+                entry_price=float(ep_raw or 0.0), current_price=cur_p,
+                size=float(sz_raw or 0.0), pip_size=pip_cache[clean_s]
+            )
+            lp_r = round(float(lp or 0.0), 2)
+            total_open_pnl = round(total_open_pnl + lp_r, 2)
+            _st_b = str(st or "").strip().upper()
+            if "RATIO" in _st_b or "COBERTURA" in _st_b:
+                open_pnl_by_bucket["ratio"] = round(open_pnl_by_bucket["ratio"] + lp_r, 2)
+            elif any(k in _st_b for k in ("SNIPER", "BREAKOUT", "SPEEDBOT")):
+                open_pnl_by_bucket["agresiva"] = round(open_pnl_by_bucket["agresiva"] + lp_r, 2)
+            elif any(k in _st_b for k in ("RIDER", "CART", "SILVER", "QTREND", "ICHIMOKU", "VWAP", "PATRON")):
+                open_pnl_by_bucket["media"] = round(open_pnl_by_bucket["media"] + lp_r, 2)
+            else:
+                open_pnl_by_bucket["conservador"] = round(open_pnl_by_bucket["conservador"] + lp_r, 2)
+            item = sym_map.setdefault(su, {"symbol": su, "openCount": 0, "openPnl": 0.0, "openStrategies": [], "closedCount": 0, "closedWins": 0, "closedPnl": 0.0, "configuredCount": 0})
+            item["openCount"] += 1
+            item["openPnl"] = round(float(item.get("openPnl", 0.0)) + lp_r, 2)
+            st_u = str(st or "").strip().upper()
+            if st_u == "CART":
+                st_u = "RIDER"
+            if st_u and st_u not in item["openStrategies"]:
+                item["openStrategies"].append(st_u)
+
+        # 2. Operaciones cerradas en el periodo [startDate, endDate]
+        closed_rows = db.execute(text(f"""
+            SELECT symbol, COUNT(*) AS ops,
+                   SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+                   ROUND(SUM(COALESCE(pnl, 0)), 2) AS net_pnl
+            FROM trades
+            WHERE status = 'CLOSED'
+              AND closeTime >= :dt_s AND closeTime <= :dt_e
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              {acc_filter}
+            GROUP BY symbol
+        """), params).fetchall()
+        for sym, ops, wins, net_pnl in closed_rows:
+            su = str(sym or "").strip()
+            if not su:
+                continue
+            item = sym_map.setdefault(su, {"symbol": su, "openCount": 0, "openPnl": 0.0, "openStrategies": [], "closedCount": 0, "closedWins": 0, "closedPnl": 0.0, "configuredCount": 0})
+            item["closedCount"] += int(ops or 0)
+            item["closedWins"] += int(wins or 0)
+            item["closedPnl"] = round(item["closedPnl"] + float(net_pnl or 0.0), 2)
+
+        # 3. Emisoras configuradas en la cuenta (para que también aparezcan si aún no han cerrado hoy)
+        if idCuenta and int(idCuenta) > 0:
+            cfg_tables = (
+                "userCART", "userSNIPER", "userBREAKOUT", "userSILVERBULLET",
+                "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT"
+            )
+            for tbl in cfg_tables:
+                try:
+                    c_rows = db.execute(
+                        text(f"SELECT DISTINCT symbol FROM `{tbl}` WHERE idCuenta = :idc AND COALESCE(borrado, 0) = 0"),
+                        {"idc": int(idCuenta)},
+                    ).fetchall()
+                    for (sym,) in c_rows:
+                        su = str(sym or "").strip()
+                        if not su:
+                            continue
+                        item = sym_map.setdefault(su, {"symbol": su, "openCount": 0, "openPnl": 0.0, "openStrategies": [], "closedCount": 0, "closedWins": 0, "closedPnl": 0.0, "configuredCount": 0})
+                        item["configuredCount"] += 1
+                except Exception:
+                    pass
+
+        items = sorted(
+            sym_map.values(),
+            key=lambda x: (-float(x["closedPnl"]), -float(x.get("openPnl", 0.0)), str(x["symbol"]).upper()),
+        )
+        return {
+            "status": "success",
+            "startDate": s_str,
+            "endDate": e_str,
+            "accountCapital": account_capital,
+            "totalOpenPnl": total_open_pnl,
+            "openPnlByBucket": open_pnl_by_bucket,
+            "count": len(items),
+            "symbols": items,
+        }
+    except Exception as e:
+        logger.error(f"Error en /emisora/symbols: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/emisora/overview")
+@router.get("/emisora/overview/{symbol:path}")
+def getEmisoraDashboardOverview(
+    symbol: str = "",
+    idCuenta: Optional[int] = None,
+    startDate: Optional[str] = None,
+    endDate: Optional[str] = None,
+    timeframe: str = "auto",
+    db: Session = Depends(get_db),
+):
+    """
+    Devuelve la vista consolidada de una emisora para una cuenta y periodo:
+      - history: velas OHLCV exactas del periodo [startDate, endDate]
+      - openTrades: todas las posiciones OPEN de esa emisora en todas las estrategias (con tpPnlUsd, slPnlUsd, pnl en vivo)
+      - closedTrades: todas las posiciones CLOSED de esa emisora en el periodo (con estrategia, entrada, salida, PnL)
+      - strategySummary: resumen de cerradas por estrategia en el periodo
+    """
+    try:
+        from datetime import datetime, timedelta
+        import pytz
+
+        sym = unquote(unquote(str(symbol or ""))).strip()
+        if not sym:
+            raise HTTPException(status_code=400, detail="symbol es obligatorio")
+
+        now = datetime.now()
+        days_since_sun = (now.weekday() + 1) % 7
+        def_start = (now - timedelta(days=days_since_sun)).strftime("%Y-%m-%d")
+        def_end = now.strftime("%Y-%m-%d")
+        s_str = (startDate or "").strip() or def_start
+        e_str = (endDate or "").strip() or def_end
+
+        dt_s_obj = datetime.strptime(s_str, "%Y-%m-%d")
+        dt_e_obj = datetime.strptime(e_str, "%Y-%m-%d")
+        if dt_e_obj < dt_s_obj:
+            dt_s_obj, dt_e_obj = dt_e_obj, dt_s_obj
+            s_str, e_str = dt_s_obj.strftime("%Y-%m-%d"), dt_e_obj.strftime("%Y-%m-%d")
+        span_days = max(1, (dt_e_obj - dt_s_obj).days + 1)
+
+        tf_req = str(timeframe or "auto").strip().lower()
+        if tf_req == "auto":
+            if span_days <= 2:
+                eff_tf = "15min"
+            elif span_days <= 9:
+                eff_tf = "15min"
+            elif span_days <= 18:
+                eff_tf = "30min"
+            else:
+                eff_tf = "1h"
+        else:
+            eff_tf = tf_req if tf_req in ("5min", "15min", "30min", "1h", "4h", "1d") else "15min"
+
+        dt_start_sql = f"{s_str} 00:00:00"
+        dt_end_sql = f"{e_str} 23:59:59"
+
+        # 1. Velas OHLCV del periodo exacto [startDate, endDate]
+        candle_rows = db.execute(text("""
+            SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
+            FROM candles
+            WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+              AND timeframe = :tf
+              AND timestamp >= :dt_s AND timestamp <= :dt_e
+            ORDER BY timestamp ASC
+        """), {"sym": sym, "tf": eff_tf, "dt_s": dt_start_sql, "dt_e": dt_end_sql}).fetchall()
+
+        # Fallback a 15min o 1min si la temporalidad elegida no tiene velas en ese rango
+        if len(candle_rows) < 5 and eff_tf != "15min":
+            candle_rows = db.execute(text("""
+                SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
+                FROM candles
+                WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                  AND timeframe = '15min'
+                  AND timestamp >= :dt_s AND timestamp <= :dt_e
+                ORDER BY timestamp ASC
+            """), {"sym": sym, "dt_s": dt_start_sql, "dt_e": dt_end_sql}).fetchall()
+            if candle_rows:
+                eff_tf = "15min"
+
+        # Prepend 2 velas inmediatamente anteriores al inicio del periodo (evitando saltos de fin de semana)
+        if candle_rows:
+            first_ts = candle_rows[0][0]
+            tf_mins = {"5min": 5, "15min": 15, "30min": 30, "1h": 60, "4h": 240, "1d": 1440}.get(eff_tf, 15)
+            max_gap = timedelta(minutes=max(120, tf_mins * 6))
+            prev_rows = db.execute(text("""
+                SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
+                FROM candles
+                WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                  AND timeframe = :tf
+                  AND timestamp < :first_ts
+                ORDER BY timestamp DESC
+                LIMIT 2
+            """), {"sym": sym, "tf": eff_tf, "first_ts": first_ts}).fetchall()
+            kept_prev = []
+            ref_ts = first_ts
+            for pr in prev_rows:
+                pr_ts = pr[0]
+                if hasattr(ref_ts, "year") and hasattr(pr_ts, "year"):
+                    if (ref_ts - pr_ts) <= max_gap:
+                        kept_prev.append(pr)
+                        ref_ts = pr_ts
+                    else:
+                        break
+            if kept_prev:
+                candle_rows = list(reversed(kept_prev)) + list(candle_rows)
+
+        tz_cst = pytz.timezone("America/Mexico_City")
+        history = []
+        for ts_v, op_v, hi_v, lo_v, cl_v, vol_v in candle_rows:
+            if cl_v is None:
+                continue
+            if hasattr(ts_v, "tzinfo"):
+                dt_loc = tz_cst.localize(ts_v) if ts_v.tzinfo is None else ts_v.astimezone(tz_cst)
+                t_ms = int(dt_loc.timestamp() * 1000)
+                dt_txt = dt_loc.strftime("%Y-%m-%d %H:%M")
+            else:
+                dt_txt = str(ts_v)
+                t_ms = 0
+            history.append({
+                "datetime": dt_txt,
+                "timeMs": t_ms,
+                "open": float(op_v or cl_v),
+                "high": float(hi_v or cl_v),
+                "low": float(lo_v or cl_v),
+                "close": float(cl_v),
+                "volume": float(vol_v or 0.0),
+            })
+
+        # Precio actual (última vela o última vela 1min)
+        current_px = history[-1]["close"] if history else 0.0
+        r_last = db.execute(text("""
+            SELECT close FROM candles
+            WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+              AND timeframe = '1min'
+            ORDER BY timestamp DESC LIMIT 1
+        """), {"sym": sym}).fetchone()
+        if r_last and r_last[0]:
+            current_px = float(r_last[0])
+
+        # pip_size
+        r_sym = db.execute(text("""
+            SELECT COALESCE(pip, 0.0001) FROM symbols
+            WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+            LIMIT 1
+        """), {"sym": sym}).fetchone()
+        pip_size = float(r_sym[0]) if (r_sym and r_sym[0] and float(r_sym[0]) > 0) else 0.0001
+
+        acc_filter = "AND idCuenta = :idc" if (idCuenta and int(idCuenta) > 0) else ""
+        q_params = {"sym": sym, "dt_s": dt_start_sql, "dt_e": dt_end_sql}
+        if idCuenta and int(idCuenta) > 0:
+            q_params["idc"] = int(idCuenta)
+
+        # 2. Posiciones OPEN de esta emisora en todas las estrategias
+        open_db = db.execute(text(f"""
+            SELECT idTrade, idCuenta, strategy, symbol, direction, intervalo, size, entryPrice,
+                   stopLoss, takeProfit, isBreakEven, margin_used, ticketId, openTime, candleTime
+            FROM trades
+            WHERE status = 'OPEN'
+              AND UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              {acc_filter}
+            ORDER BY openTime ASC
+        """), q_params).mappings().all()
+
+        open_trades = []
+        for r in open_db:
+            st_u = str(r["strategy"] or "").strip().upper()
+            if st_u == "CART":
+                st_u = "RIDER"
+            d_str = str(r["direction"] or "LARGO").upper()
+            is_long = ("LARG" in d_str or "BUY" in d_str or "COMP" in d_str)
+            ep = float(r["entryPrice"] or 0.0)
+            sz = float(r["size"] or 0.0)
+            sl = float(r["stopLoss"]) if r["stopLoss"] is not None else None
+            tp = float(r["takeProfit"]) if r["takeProfit"] is not None else None
+            eval_px = current_px if current_px > 0 else ep
+            live_pnl, live_pips, _, _ = calculate_unrealized_pnl(
+                symbol=sym, direction=d_str, entry_price=ep, current_price=eval_px, size=sz, pip_size=pip_size
+            )
+            tp_usd = _calc_target_pnl_usd(sym, d_str, ep, tp, sz, pip_size)
+            sl_usd = _calc_target_pnl_usd(sym, d_str, ep, sl, sz, pip_size)
+            prog = 0.0
+            if ep > 0:
+                diff = (eval_px - ep) if is_long else (ep - eval_px)
+                if diff >= 0 and tp is not None and abs(tp - ep) > 1e-9:
+                    prog = round(min(150.0, (diff / abs(tp - ep)) * 100.0), 1)
+                elif diff < 0 and sl is not None and abs(ep - sl) > 1e-9:
+                    prog = round(max(-150.0, (diff / abs(ep - sl)) * 100.0), 1)
+            dt_o = r["openTime"] or r["candleTime"]
+            open_ms = 0
+            open_txt = ""
+            if dt_o is not None and hasattr(dt_o, "tzinfo"):
+                dt_ol = tz_cst.localize(dt_o) if dt_o.tzinfo is None else dt_o.astimezone(tz_cst)
+                open_ms = int(dt_ol.timestamp() * 1000)
+                open_txt = dt_ol.strftime("%Y-%m-%d %H:%M")
+            elif dt_o:
+                open_txt = str(dt_o)
+
+            open_trades.append({
+                "idTrade": int(r["idTrade"]),
+                "strategy": st_u,
+                "timeframe": str(r.get("intervalo") or "").strip(),
+                "symbol": sym,
+                "direction": "LARGO" if is_long else "CORTO",
+                "isLong": is_long,
+                "size": sz,
+                "entryPrice": ep,
+                "currentPrice": round(eval_px, 5),
+                "stopLoss": sl,
+                "takeProfit": tp,
+                "isBreakEven": bool(r.get("isBreakEven", 0)),
+                "margin": round(float(r.get("margin_used") or 0.0), 2),
+                "pnl": round(float(live_pnl), 2),
+                "pips": round(float(live_pips), 1),
+                "tpPnlUsd": tp_usd,
+                "slPnlUsd": sl_usd,
+                "progressPct": prog,
+                "ticketId": str(r.get("ticketId") or r["idTrade"]),
+                "openTime": open_txt,
+                "openTimeMs": open_ms,
+            })
+
+        open_trades.sort(key=lambda x: (-float(x["pnl"]), str(x["strategy"]).upper(), str(x["symbol"]).upper()))
+
+        # 3. Operaciones CLOSED de esta emisora en el periodo [startDate, endDate]
+        closed_db = db.execute(text(f"""
+            SELECT idTrade, strategy, symbol, direction, size, entryPrice, exitPrice,
+                   COALESCE(pnl, 0) AS pnl, ticketId, openTime, closeTime
+            FROM trades
+            WHERE status = 'CLOSED'
+              AND UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+              AND closeTime >= :dt_s AND closeTime <= :dt_e
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              {acc_filter}
+            ORDER BY closeTime ASC
+        """), q_params).mappings().all()
+
+        closed_trades = []
+        strat_sum: Dict[str, Dict[str, Any]] = {}
+        for r in closed_db:
+            st_u = str(r["strategy"] or "").strip().upper()
+            if st_u == "CART":
+                st_u = "RIDER"
+            d_str = str(r["direction"] or "LARGO").upper()
+            is_long = ("LARG" in d_str or "BUY" in d_str or "COMP" in d_str)
+            pnl_v = round(float(r["pnl"] or 0.0), 2)
+            ep = float(r["entryPrice"] or 0.0)
+            xp = float(r["exitPrice"]) if r["exitPrice"] is not None else ep
+            dt_o, dt_c = r["openTime"], r["closeTime"]
+            o_ms, o_txt, c_ms, c_txt = 0, "", 0, ""
+            if dt_o is not None and hasattr(dt_o, "tzinfo"):
+                d_ol = tz_cst.localize(dt_o) if dt_o.tzinfo is None else dt_o.astimezone(tz_cst)
+                o_ms = int(d_ol.timestamp() * 1000)
+                o_txt = d_ol.strftime("%Y-%m-%d %H:%M")
+            if dt_c is not None and hasattr(dt_c, "tzinfo"):
+                d_cl = tz_cst.localize(dt_c) if dt_c.tzinfo is None else dt_c.astimezone(tz_cst)
+                c_ms = int(d_cl.timestamp() * 1000)
+                c_txt = d_cl.strftime("%Y-%m-%d %H:%M")
+            closed_trades.append({
+                "idTrade": int(r["idTrade"]),
+                "ticketId": str(r.get("ticketId") or r["idTrade"]),
+                "strategy": st_u,
+                "direction": "LARGO" if is_long else "CORTO",
+                "isLong": is_long,
+                "size": float(r["size"] or 0.0),
+                "entryPrice": ep,
+                "exitPrice": xp,
+                "pnl": pnl_v,
+                "isWin": pnl_v >= 0.0,
+                "openTime": o_txt,
+                "openTimeMs": o_ms,
+                "closeTime": c_txt,
+                "closeTimeMs": c_ms,
+            })
+            ss = strat_sum.setdefault(st_u, {"strategy": st_u, "ops": 0, "wins": 0, "pnl": 0.0})
+            ss["ops"] += 1
+            if pnl_v > 0:
+                ss["wins"] += 1
+            ss["pnl"] = round(ss["pnl"] + pnl_v, 2)
+
+        summary_list = []
+        for ss in sorted(strat_sum.values(), key=lambda x: (-float(x["pnl"]), str(x["strategy"]).upper())):
+            ss["wr"] = round((ss["wins"] / ss["ops"]) * 100.0, 1) if ss["ops"] > 0 else 0.0
+            summary_list.append(ss)
+
+        return {
+            "status": "success",
+            "symbol": sym,
+            "idCuenta": idCuenta,
+            "startDate": s_str,
+            "endDate": e_str,
+            "timeframe": eff_tf,
+            "currentPrice": round(current_px, 5),
+            "history": history,
+            "openTrades": open_trades,
+            "closedTrades": closed_trades,
+            "strategySummary": summary_list,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error en /emisora/overview/{symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))

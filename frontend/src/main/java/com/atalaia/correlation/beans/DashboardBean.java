@@ -15551,20 +15551,30 @@ public class DashboardBean implements Serializable {
             case "BREAKOUT":
                 return hasOpenTradeInList(this.userBreakoutList, this.selectedBreakoutPair);
             case "SILVERBULLET":
-                return hasOpenTradeInList(this.userSilverBulletList, this.selectedSilverBulletPair);
+                return hasOpenTradeInList(this.userSilverBulletList, this.selectedSilverBulletPair)
+                        || hasActiveTradeInJson(this.silverBulletActiveTradesJson);
             case "QTREND":
-                return hasOpenTradeInList(this.userQTrendList, this.selectedQTrendPair);
+                return hasOpenTradeInList(this.userQTrendList, this.selectedQTrendPair)
+                        || hasActiveTradeInJson(this.qtrendActiveTradesJson);
             case "ICHIMOKU":
-                return hasOpenTradeInList(this.userIchimokuList, this.selectedIchimokuPair);
+                return hasOpenTradeInList(this.userIchimokuList, this.selectedIchimokuPair)
+                        || hasActiveTradeInJson(this.ichimokuActiveTradesJson);
             case "VWAP":
-                return hasOpenTradeInList(this.userVwapList, this.selectedVwapPair);
+                return hasOpenTradeInList(this.userVwapList, this.selectedVwapPair)
+                        || hasActiveTradeInJson(this.vwapActiveTradesJson);
             case "PATRON4H":
-                return hasOpenTradeInList(this.userPatron4hList, this.selectedPatron4hPair);
+                return hasOpenTradeInList(this.userPatron4hList, this.selectedPatron4hPair)
+                        || hasActiveTradeInJson(this.patron4hActiveTradesJson);
             case "SPEEDBOT":
-                return hasOpenTradeInList(this.userSpeedBotList, this.selectedSpeedBotPair);
+                return hasOpenTradeInList(this.userSpeedBotList, this.selectedSpeedBotPair)
+                        || hasActiveTradeInJson(this.speedBotActiveTradesJson);
             default:
                 return false;
         }
+    }
+
+    private boolean hasActiveTradeInJson(String json) {
+        return json != null && json.contains("\"idTrade\"");
     }
 
     private boolean hasOpenTradeInList(java.util.List<UserRatioDto> list, String pair) {

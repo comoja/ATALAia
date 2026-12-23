@@ -31,16 +31,24 @@ CDMX_TZ = pytz.timezone("America/Mexico_City")
 _failed_cooldown: Dict[tuple, float] = {}
 
 
-def is_friday_close_window(timeframe: str, always_close_friday: bool = False) -> bool:
+def is_friday_close_window(timeframe: str, always_close_friday: bool = False, symbol: Optional[str] = None) -> bool:
     """
-    Regla institucional de cierre de viernes (15:30 CDMX):
-      - always_close_friday=True (SPEEDBOT, BREAKOUT, etc.): siempre cierra viernes >= 15:30 CDMX.
+    Regla institucional de cierre de viernes (15:30 CDMX) y víspera de viernes festivo (jueves >= 14:30 CDMX):
+      - Criptomonedas (24/7): nunca se cierran preventivamente.
+      - always_close_friday=True (SPEEDBOT, BREAKOUT, etc.): siempre cierra en ventana de cierre.
       - always_close_friday=False (Híbrido: PATRON4H, VWAP, etc.): mantiene 1h/4h/1d abiertas; cierra intradía <= 30m.
     """
-    now_mx = datetime.now(CDMX_TZ)
-    if now_mx.weekday() != 4:
+    if symbol and isCryptoSymbol(symbol):
         return False
-    if (now_mx.hour, now_mx.minute) < (15, 30):
+    now_mx = datetime.now(CDMX_TZ)
+    in_window = (now_mx.weekday() == 4 and (now_mx.hour, now_mx.minute) >= (15, 30))
+    if not in_window:
+        try:
+            from backend.services.holidayService import isHolidayEveClosingWindow
+            in_window = isHolidayEveClosingWindow(now_mx)
+        except Exception:
+            in_window = False
+    if not in_window:
         return False
     if always_close_friday:
         return True
@@ -799,7 +807,7 @@ def manage_open_trade_live(
         return False
 
     # 1. Cierre de viernes
-    if is_friday_close_window(timeframe, always_close_friday=always_close_friday):
+    if is_friday_close_window(timeframe, always_close_friday=always_close_friday, symbol=symbol):
         logger.info(f"🗓️ [{strategy_name}] Cierre de viernes #{idCuenta} {symbol} @ {cur_px:.5f}")
         full_tr = db.execute(text("SELECT * FROM trades WHERE idTrade = :idt AND status = 'OPEN'"), {"idt": id_trade}).mappings().first()
         if full_tr:
@@ -889,6 +897,15 @@ def open_single_asset_trade_with_margin(
     now_str = datetime.now(CDMX_TZ).strftime("%Y-%m-%d %H:%M")
     if not is_market_open_at(symbol, now_str):
         return False
+
+    try:
+        from backend.services.holidayService import isHolidayEntryBlocked
+        is_hol_blk, hol_dtl = isHolidayEntryBlocked()
+        if is_hol_blk:
+            logger.debug(f"⏸️ [{strategy_name}] Entrada bloqueada por festivo en #{idCuenta} {symbol}: {hol_dtl}")
+            return False
+    except Exception:
+        pass
 
     if direction.upper() == "CORTO":
         is_div, _ = isDividendShortRestricted(db, symbol)

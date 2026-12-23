@@ -3655,6 +3655,16 @@
                         </svg>
                     </p:commandLink>
 
+                    <!-- Botón VISTA POR EMISORA (Todas las Estrategias en 1 Gráfica) -->
+                    <p:commandLink id="btnEmisoraDash" title="VISTA POR EMISORA (Todas las Estrategias)"
+                        process="@this" update=":emisoraDashForm:emisoraDashHeaderSync"
+                        oncomplete="openEmisoraDashboard();"
+                        styleClass="strategy-btn-circle"
+                        style="background: var(--bg-surface); padding: 0; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);">
+                        <img src="#{request.contextPath}/resources/images/emisora.png" alt="Emisoras"
+                            style="width: 34px; height: 34px; object-fit: contain; display: block; pointer-events: none; border-radius: 50%;" />
+                    </p:commandLink>
+
                     <!-- RUBRO C: RATIOS -->
                     <p:commandLink id="btnStratRatios" action="#{dashboardBean.selectStrategy('RATIOS')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
@@ -5441,6 +5451,9 @@
 
         <!-- MODAL: MATRIZ DE RENDIMIENTO (componente separado) -->
         <ui:include src="matrizRendimiento.xhtml" />
+
+        <!-- MODAL: VISTA POR EMISORA (componente separado) -->
+        <ui:include src="dashboardEmisora.xhtml" />
 
         <!-- ======================================================= -->
         <!-- MODAL: CONCILIACIÓN DE POSICIONES (ATALAia vs BRÓKER)   -->

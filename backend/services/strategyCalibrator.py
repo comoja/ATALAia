@@ -996,6 +996,7 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
 
     tested = 0
     best_item = None
+    top_cores = []
     for ef, es in ((7, 18), (9, 21), (12, 26)):
         for min_adx in (18.0, 20.0, 25.0):
             for min_rr in (1.5, 2.0, 2.5):
@@ -1005,7 +1006,7 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
                         res = calculateVwapAnalysis(
                             df=df, symbol=symbol, timeframe=tf,
                             emaFast=ef, emaSlow=es, adxPeriod=14,
-                            minAdx=min_adx, minRr=min_rr, maxCrossAge=12,
+                            minAdx=min_adx, minRr=min_rr, maxCrossAge=8,
                             usarBreakEven=use_be, usarTSL=use_tsl,
                             initialCapital=capital, riskPct=1.0,
                         )
@@ -1015,6 +1016,7 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
                             continue
                         pnl = float(m.get("netProfit") or 0.0)
                         pf = float(m.get("profitFactor") or 0.0)
+                        top_cores.append((pnl, pf, trades, ef, es, min_adx, min_rr, use_be, use_tsl))
                         if best_item is None or _is_better_candidate(
                             pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
                         ):
@@ -1031,11 +1033,51 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
                                     "adxPeriod": 14,
                                     "minAdx": min_adx,
                                     "minRr": min_rr,
-                                    "maxCrossAge": 12,
+                                    "maxCrossAge": 8,
                                     "usarBreakEven": use_be,
                                     "usarTSL": use_tsl,
                                 },
                             }
+
+    # Fase 2: refinar ventana de cruce (4, 6, 8, 12 velas) sobre los 6 mejores núcleos
+    top_cores.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    for _, _, _, ef, es, min_adx, min_rr, use_be, use_tsl in top_cores[:6]:
+        for mca in (4, 6, 12):
+            tested += 1
+            res = calculateVwapAnalysis(
+                df=df, symbol=symbol, timeframe=tf,
+                emaFast=ef, emaSlow=es, adxPeriod=14,
+                minAdx=min_adx, minRr=min_rr, maxCrossAge=mca,
+                usarBreakEven=use_be, usarTSL=use_tsl,
+                initialCapital=capital, riskPct=1.0,
+            )
+            m = res.get("backtestMetrics") or {}
+            trades = int(m.get("totalTrades") or 0)
+            if trades < 3:
+                continue
+            pnl = float(m.get("netProfit") or 0.0)
+            pf = float(m.get("profitFactor") or 0.0)
+            if best_item is None or _is_better_candidate(
+                pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+            ):
+                best_item = {
+                    "pnl": pnl,
+                    "trades": trades,
+                    "pf": pf,
+                    "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                    "cfg": {
+                        "temporalidad": tf,
+                        "periodo": days,
+                        "emaFast": ef,
+                        "emaSlow": es,
+                        "adxPeriod": 14,
+                        "minAdx": min_adx,
+                        "minRr": min_rr,
+                        "maxCrossAge": mca,
+                        "usarBreakEven": use_be,
+                        "usarTSL": use_tsl,
+                    },
+                }
     return tested, best_item
 
 

@@ -1,0 +1,1213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="http://xmlns.jcp.org/jsf/html"
+      xmlns:f="http://xmlns.jcp.org/jsf/core"
+      xmlns:p="http://primefaces.org/ui"
+      xmlns:ui="http://xmlns.jcp.org/jsf/facelets">
+
+<ui:composition>
+    <style>
+        #emisoraDashDlg, #emisoraDashDlg input, #emisoraDashDlg select, #emisoraDashDlg button, #emisoraDashDlg label {
+            font-family: inherit !important;
+        }
+        #emisoraDashDlg .ui-dialog-content,
+        #emisoraDashDlg .ui-dialog-content label,
+        #emisoraDashDlg .ui-dialog-content input,
+        #emisoraDashDlg .ui-dialog-content select,
+        #emisoraDashDlg .ui-dialog-content button,
+        #emisoraDashDlg .ui-dialog-content span,
+        #emisoraDashDlg .ui-dialog-content div {
+            font-size: 1.24rem !important;
+            line-height: 1.22;
+        }
+        #emisoraDashDlg .ui-dialog-titlebar { padding: 8px 14px !important; display: flex; align-items: center; justify-content: space-between; }
+        #emisoraDashDlg .ui-dialog-title { flex: 1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-right: 12px; font-size: 1.50rem !important; font-weight: 900 !important; }
+        #emisoraDashDlg .ui-dialog-title .em-main-title-txt { font-size: 1.50rem !important; font-weight: 900 !important; letter-spacing: 0.3px; }
+        #emisoraDashDlg .ui-dialog-title .em-hdr-badge { font-size: 1.50rem !important; font-weight: 800 !important; }
+        #emisoraDashDlg .ui-dialog-content { padding: 6px 8px !important; }
+        .em-layout {
+            display: grid;
+            grid-template-columns: 460px 1fr;
+            gap: 8px;
+            height: 80vh;
+            min-height: 540px;
+        }
+        @media (max-width: 1024px) {
+            .em-layout {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+        }
+        .em-left-pane {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+        .em-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 6px 8px;
+        }
+        .em-card-title {
+            font-size: 1.04rem;
+            font-weight: 800;
+            color: #0f172a;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .em-sym-list {
+            max-height: 205px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .em-sym-head {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 1.25fr 0.90fr 0.85fr;
+            gap: 4px;
+            padding: 6px 8px;
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: #ffffff;
+            background: #0f172a;
+            border-radius: 5px;
+            margin-bottom: 2px;
+            box-sizing: border-box;
+        }
+        .em-sym-row {
+            display: grid;
+            grid-template-columns: 1.25fr 0.90fr 0.85fr;
+            gap: 4px;
+            align-items: center;
+            padding: 6px 8px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+            font-size: 1.04rem;
+            background: #f8fafc;
+            box-sizing: border-box;
+            transition: background 0.12s ease, border-color 0.12s ease;
+        }
+        .em-sym-row:hover { background: #eef2ff; border-color: #818cf8; }
+        .em-sym-row.active { background: #e0f2fe; border-color: #0284c7; font-weight: 800; }
+        .em-sub-head {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            display: grid;
+            gap: 4px;
+            padding: 5px 8px;
+            font-weight: 800;
+            color: #ffffff;
+            background: #0f172a;
+            border-radius: 5px;
+            margin-bottom: 4px;
+            box-sizing: border-box;
+        }
+        .em-open-head { grid-template-columns: 1.35fr 0.90fr 0.75fr; }
+        .em-closed-head { grid-template-columns: 1.25fr 0.95fr 0.80fr; }
+        .em-closed-row {
+            display: grid;
+            grid-template-columns: 1.25fr 0.95fr 0.80fr;
+            gap: 4px;
+            align-items: center;
+            padding: 5px 8px;
+            border-bottom: 1px solid #e2e8f0;
+            box-sizing: border-box;
+        }
+        .em-open-card {
+            border-left: 4px solid #0284c7;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+            border-right: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 7px 9px;
+            margin-bottom: 6px;
+            font-size: 0.90rem;
+        }
+        .em-strat-link {
+            cursor: pointer;
+            transition: opacity 0.12s ease;
+        }
+        .em-strat-link:hover {
+            text-decoration: underline;
+            opacity: 0.82;
+        }
+        .em-preset-btn {
+            font-size: 1.12rem;
+            font-weight: 700;
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #334155;
+            cursor: pointer;
+        }
+        .em-preset-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #0369a1;
+        }
+        .em-chart-pane {
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 6px 8px;
+            min-height: 460px;
+        }
+        .em-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 6px;
+            padding: 7px 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+        }
+        .em-toolbar-dates {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 9px;
+        }
+        .em-date-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+        }
+        .em-date-wrap input[type="text"] {
+            width: 132px;
+            padding: 4px 28px 4px 9px !important;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-weight: 700;
+            background: #ffffff;
+        }
+        .em-date-cal-btn {
+            position: absolute;
+            right: 4px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            padding: 0 3px;
+            line-height: 1;
+            font-size: 0.95rem !important;
+            color: #475569;
+        }
+        .em-date-native-hidden {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+            width: 1px;
+            height: 1px;
+            right: 0;
+            bottom: 0;
+        }
+        .em-toolbar-presets {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+        }
+        .em-mobile-tabs {
+            display: none;
+        }
+        .em-mob-tab-btn {
+            font-weight: 800;
+            padding: 8px 10px;
+            border-radius: 7px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            cursor: pointer;
+            text-align: center;
+            transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+        }
+        .em-mob-tab-btn.active {
+            background: #0369a1;
+            color: #ffffff;
+            border-color: #0369a1;
+            box-shadow: 0 2px 6px rgba(3, 105, 161, 0.25);
+        }
+
+        /* ================= OPTIMIZACIÓN MÓVIL (max-width 900px) ================= */
+        @media (max-width: 900px) {
+            #emisoraDashDlg {
+                width: 100vw !important;
+                max-width: 100vw !important;
+                left: 0 !important;
+                top: 0 !important;
+                margin: 0 !important;
+                border-radius: 0 !important;
+            }
+            #emisoraDashDlg .ui-dialog-titlebar {
+                padding: 7px 10px !important;
+                align-items: flex-start !important;
+            }
+            #emisoraDashDlg .ui-dialog-title {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 6px !important;
+                margin-right: 26px !important;
+                font-size: 1.05rem !important;
+            }
+            #emisoraDashDlg .ui-dialog-title .em-hdr-brand img {
+                width: 24px !important;
+                height: 24px !important;
+            }
+            #emisoraDashDlg .ui-dialog-title .em-main-title-txt {
+                font-size: 1.08rem !important;
+                letter-spacing: 0.2px !important;
+            }
+            #emisoraDashDlg .ui-dialog-title .em-hdr-badges {
+                justify-content: flex-start !important;
+                gap: 5px !important;
+            }
+            #emisoraDashDlg .ui-dialog-title .em-hdr-badge {
+                font-size: 0.84rem !important;
+                padding: 2px 7px !important;
+            }
+            #emisoraDashDlg .ui-dialog-title .em-hdr-spacer {
+                display: none !important;
+            }
+            #emisoraDashDlg .ui-dialog-content {
+                padding: 6px !important;
+                max-height: calc(100dvh - 88px) !important;
+                overflow-y: auto !important;
+            }
+            #emisoraDashDlg .ui-dialog-content,
+            #emisoraDashDlg .ui-dialog-content label,
+            #emisoraDashDlg .ui-dialog-content input,
+            #emisoraDashDlg .ui-dialog-content select,
+            #emisoraDashDlg .ui-dialog-content button,
+            #emisoraDashDlg .ui-dialog-content span,
+            #emisoraDashDlg .ui-dialog-content div {
+                font-size: 0.94rem !important;
+                line-height: 1.24;
+            }
+            .em-toolbar {
+                flex-direction: column-reverse;
+                align-items: stretch;
+                gap: 6px;
+                padding: 6px 8px;
+                margin-bottom: 6px;
+            }
+            .em-toolbar-presets {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 4px;
+            }
+            .em-preset-btn {
+                padding: 6px 4px !important;
+                font-size: 0.86rem !important;
+                text-align: center;
+                white-space: nowrap;
+            }
+            .em-toolbar-dates {
+                display: grid;
+                grid-template-columns: auto 1fr auto 1fr;
+                gap: 5px 6px;
+                align-items: center;
+            }
+            .em-toolbar-dates .em-date-wrap {
+                width: 100%;
+                min-width: 0;
+            }
+            .em-toolbar-dates .em-date-wrap input[type="text"],
+            .em-toolbar-dates select {
+                width: 100%;
+                min-width: 0;
+                padding: 4px 24px 4px 5px !important;
+                font-size: 0.86rem !important;
+                box-sizing: border-box;
+            }
+            .em-toolbar-dates .em-btn-consultar {
+                grid-column: span 2;
+                width: 100%;
+                padding: 6px 10px !important;
+                font-size: 0.90rem !important;
+            }
+            .em-mobile-tabs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px;
+                margin-bottom: 6px;
+            }
+            .em-layout {
+                grid-template-columns: 1fr !important;
+                height: auto !important;
+                min-height: 0 !important;
+                gap: 6px;
+            }
+            .em-layout.mob-view-data .em-left-pane { display: flex !important; }
+            .em-layout.mob-view-data .em-chart-pane { display: none !important; }
+            .em-layout.mob-view-chart .em-left-pane { display: none !important; }
+            .em-layout.mob-view-chart .em-chart-pane {
+                display: flex !important;
+                min-height: 62dvh !important;
+                height: 64dvh !important;
+            }
+            .em-left-pane {
+                overflow-y: visible !important;
+                padding-right: 0 !important;
+            }
+            .em-sym-list {
+                max-height: 190px;
+            }
+            #emChartHeader {
+                gap: 5px !important;
+            }
+            #emChartSymTitle {
+                font-size: 1.05rem !important;
+            }
+            .em-chart-canvas-wrap {
+                min-height: 300px !important;
+            }
+        }
+    </style>
+
+    <!-- =========================================================== -->
+    <!-- MODAL: VISTA CONSOLIDADA POR EMISORA (TODAS LAS ESTRATEGIAS) -->
+    <!-- =========================================================== -->
+    <p:dialog id="emisoraDashDlg" widgetVar="emisoraDashDlg" modal="true" responsive="true" width="98%"
+        maxWidth="1780" header="📈 VISTA POR EMISORA (TODAS LAS ESTRATEGIAS)" closable="true"
+        closeOnEscape="true" appendTo="@(body)" styleClass="aether-dialog">
+        <h:form id="emisoraDashForm">
+            <p:outputPanel id="emisoraDashHeaderSync" layout="block" style="display:none;">
+                <input type="hidden" id="emSyncAccId" value="#{dashboardBean.selectedAccountId}" />
+                <input type="hidden" id="emSyncAccName" value="#{dashboardBean.selectedAccountName}" />
+            </p:outputPanel>
+
+            <!-- Barra superior de controles de periodo + temporalidad -->
+            <div class="em-toolbar">
+                <div class="em-toolbar-dates">
+                    <label style="font-size:1.14rem;font-weight:700;color:#475569;">Desde:</label>
+                    <span class="em-date-wrap">
+                        <input type="text" id="emStartDate" placeholder="dd/MM/yyyy" maxlength="10" onchange="emSyncPickerFromDmy('emStartDate','emStartPicker');" />
+                        <button type="button" class="em-date-cal-btn" onclick="emOpenNativePicker('emStartPicker');" title="Elegir fecha">📅</button>
+                        <input type="date" id="emStartPicker" class="em-date-native-hidden" onchange="emSyncDmyFromPicker('emStartPicker','emStartDate');" />
+                    </span>
+                    <label style="font-size:1.14rem;font-weight:700;color:#475569;">Hasta:</label>
+                    <span class="em-date-wrap">
+                        <input type="text" id="emEndDate" placeholder="dd/MM/yyyy" maxlength="10" onchange="emSyncPickerFromDmy('emEndDate','emEndPicker');" />
+                        <button type="button" class="em-date-cal-btn" onclick="emOpenNativePicker('emEndPicker');" title="Elegir fecha">📅</button>
+                        <input type="date" id="emEndPicker" class="em-date-native-hidden" onchange="emSyncDmyFromPicker('emEndPicker','emEndDate');" />
+                    </span>
+                    <label style="font-size:1.14rem;font-weight:700;color:#475569;margin-left:4px;">TF:</label>
+                    <select id="emTfSelect" onchange="emReloadOverview();" style="font-size:1.14rem;padding:4px 9px;border:1px solid #cbd5e1;border-radius:6px;font-weight:700;">
+                        <option value="auto" selected="selected">Auto</option>
+                        <option value="15min">15m</option>
+                        <option value="30min">30m</option>
+                        <option value="1h">1h</option>
+                        <option value="4h">4h</option>
+                        <option value="1d">1d</option>
+                    </select>
+                    <button type="button" class="em-btn-consultar" onclick="emReloadAll();"
+                        style="font-size:1.12rem;font-weight:700;padding:6px 15px;border-radius:6px;border:1px solid #0284c7;background:#0284c7;color:#ffffff;cursor:pointer;">
+                        Consultar
+                    </button>
+                </div>
+                <div class="em-toolbar-presets">
+                    <button type="button" id="emBtnToday" class="em-preset-btn" onclick="emSetPreset('today');">Hoy</button>
+                    <button type="button" id="emBtnWeek" class="em-preset-btn active" onclick="emSetPreset('week');">Semana</button>
+                    <button type="button" id="emBtn2w" class="em-preset-btn" onclick="emSetPreset('2w');">2 Semanas</button>
+                    <button type="button" id="emBtnMonth" class="em-preset-btn" onclick="emSetPreset('month');">Mes</button>
+                </div>
+            </div>
+
+            <!-- Switch móvil: alternar entre Datos y Gráfica -->
+            <div class="em-mobile-tabs">
+                <button type="button" id="emMobTabData" class="em-mob-tab-btn active" onclick="emSetMobileView('data');">
+                    📋 Datos
+                </button>
+                <button type="button" id="emMobTabChart" class="em-mob-tab-btn" onclick="emSetMobileView('chart');">
+                    📈 Gráfica <span id="emMobChartSym"></span>
+                </button>
+            </div>
+
+            <!-- Cuerpo 2 columnas: Izquierda (Emisoras + Estrategias abiertas + Resumen) | Derecha (Gráfica unificada) -->
+            <div id="emMainLayout" class="em-layout mob-view-data">
+                <!-- PANEL IZQUIERDO -->
+                <div class="em-left-pane">
+                    <!-- 1. Emisoras de la Cuenta (estilo Sección 1) -->
+                    <div class="em-card">
+                        <div class="em-card-title">
+                            <span>1. Emisoras <span id="emSymCountBadge" style="color:#0284c7;">(0)</span></span>
+                            <input type="text" id="emSymSearch" placeholder="Filtrar..." oninput="emRenderSymbolList();"
+                                style="width:120px;font-size:0.94rem;padding:3px 7px;border:1px solid #cbd5e1;border-radius:5px;" />
+                        </div>
+                        <div id="emSymListContainer" class="em-sym-list">
+                            <div style="padding:10px;text-align:center;color:#94a3b8;font-size:0.86rem;">Cargando emisoras...</div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Posiciones Abiertas por Estrategia (estilo Sección 3) -->
+                    <div class="em-card" style="flex:1;">
+                        <div class="em-card-title" style="background:#0369a1;color:#ffffff;padding:5px 10px;border-radius:6px;margin-bottom:6px;">
+                            <span>Posiciones Abiertas</span>
+                            <span id="emOpenCountBadge" style="background:#ffffff;color:#0369a1;padding:1px 9px;border-radius:10px;font-weight:900;">0</span>
+                        </div>
+                        <div id="emOpenTradesContainer" style="max-height:340px;overflow-y:auto;">
+                            <div style="padding:8px;text-align:center;color:#94a3b8;">Sin posiciones abiertas en esta emisora.</div>
+                        </div>
+                        <div style="margin-top:10px;">
+                            <div class="em-card-title" style="background:#0369a1;color:#ffffff;padding:5px 10px;border-radius:6px;margin-bottom:6px;">
+                                <span>Posiciones Cerradas</span>
+                                <span id="emClosedTotBadge" style="background:#ffffff;color:#0369a1;padding:1px 9px;border-radius:10px;font-weight:900;">—</span>
+                            </div>
+                            <div id="emStratSummaryContainer" style="max-height:240px;overflow-y:auto;">
+                                <div style="padding:6px;text-align:center;color:#94a3b8;">Sin operaciones cerradas en este periodo.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL DERECHO: GRÁFICA UNIFICADA -->
+                <div class="em-chart-pane">
+                    <div id="emChartHeader" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid #e2e8f0;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span id="emChartSymTitle" style="font-size:1.20rem;font-weight:900;color:#0f172a;">—</span>
+                            <span id="emChartPxBadge" style="font-size:1.02rem;font-weight:800;color:#0284c7;background:#f0f9ff;padding:2px 9px;border-radius:5px;border:1px solid #bae6fd;">—</span>
+                            <span id="emChartPeriodBadge" style="font-size:0.88rem;font-weight:700;color:#475569;background:#f1f5f9;padding:2px 8px;border-radius:5px;">—</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <button type="button" onclick="if(window._emChartInst &amp;&amp; window._emChartInst.resetZoom){window._emChartInst.resetZoom();}"
+                                style="font-size:0.84rem;font-weight:700;padding:4px 10px;border-radius:5px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;cursor:pointer;">
+                                Reset Zoom
+                            </button>
+                        </div>
+                    </div>
+                    <div class="em-chart-canvas-wrap" style="position:relative;flex:1;min-height:420px;width:100%;">
+                        <canvas id="emUnifiedChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </h:form>
+    </p:dialog>
+
+    <script type="text/javascript">
+    //<![CDATA[
+    (function () {
+        var EM_API_BASE = '#{request.contextPath}/api/proxy/backend/api/v1/emisora';
+        var EM_STRAT_COLORS = {
+            'RATIO':        '#0284c7', 'RATIOS': '#0284c7',
+            'RIDER':        '#0d9488', 'CART':   '#0d9488',
+            'SILVERBULLET': '#475569',
+            'QTREND':       '#7c3aed',
+            'ICHIMOKU':     '#0891b2',
+            'VWAP':         '#4f46e5',
+            'PATRON4H':     '#059669',
+            'SNIPER':       '#b47b2b',
+            'SPEEDBOT':     '#e11d48',
+            'BREAKOUT':     '#ea580c',
+            'CONCILIACION': '#64748b'
+        };
+        var EM_CTX = '#{request.contextPath}';
+        var EM_STRAT_ICONS = {
+            'RATIO':        '<span style="display:inline-block;width:18px;height:18px;flex-shrink:0;-webkit-mask:url(' + EM_CTX + '/resources/images/ratio.png) no-repeat center/contain;mask:url(' + EM_CTX + '/resources/images/ratio.png) no-repeat center/contain;background-color:#0284c7;"></span>',
+            'RATIOS':       '<span style="display:inline-block;width:18px;height:18px;flex-shrink:0;-webkit-mask:url(' + EM_CTX + '/resources/images/ratio.png) no-repeat center/contain;mask:url(' + EM_CTX + '/resources/images/ratio.png) no-repeat center/contain;background-color:#0284c7;"></span>',
+            'RIDER':        '<svg width="18" height="18" viewBox="130 200 720 580" fill="#0d9488" style="flex-shrink:0;"><path d="M148,390h21v88h-21Z M148,501h21v88h-21Z M236,257h21v221h-21Z M236,501h21v221h-21Z M369,290h21v188h-21Z M369,501h21v188h-21Z M501,224h21v254h-21Z M501,501h21v254h-21Z M633,423h21v55h-21Z M633,501h21v55h-21Z M766,323h21v155h-21Z M766,501h21v155h-21Z"/></svg>',
+            'CART':         '<svg width="18" height="18" viewBox="130 200 720 580" fill="#0d9488" style="flex-shrink:0;"><path d="M148,390h21v88h-21Z M148,501h21v88h-21Z M236,257h21v221h-21Z M236,501h21v221h-21Z M369,290h21v188h-21Z M369,501h21v188h-21Z M501,224h21v254h-21Z M501,501h21v254h-21Z M633,423h21v55h-21Z M633,501h21v55h-21Z M766,323h21v155h-21Z M766,501h21v155h-21Z"/></svg>',
+            'SILVERBULLET': '<img src="' + EM_CTX + '/resources/images/silverbullet.png" style="width:18px;height:18px;object-fit:contain;flex-shrink:0;" />',
+            'QTREND':       '<img src="' + EM_CTX + '/resources/images/qtrend.png" style="width:18px;height:18px;object-fit:contain;flex-shrink:0;" />',
+            'ICHIMOKU':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" style="flex-shrink:0;"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="#0891b2" fill-opacity="0.15"/></svg>',
+            'VWAP':         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2" style="flex-shrink:0;"><polyline points="3 17 9 11 13 15 21 7"/><circle cx="21" cy="7" r="1.5" fill="#4f46e5"/></svg>',
+            'PATRON4H':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" style="flex-shrink:0;"><rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.12"/><path d="M7 15l4-4 3 3 4-5"/></svg>',
+            'SNIPER':       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b47b2b" stroke-width="2" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><line x1="3" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="21"/></svg>',
+            'SPEEDBOT':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2" style="flex-shrink:0;"><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="#e11d48" fill-opacity="0.15"/><circle cx="15" cy="9" r="1.2" fill="#e11d48"/></svg>',
+            'BREAKOUT':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.2" style="flex-shrink:0;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+        };
+        function getEmStratIcon(st, col) {
+            return EM_STRAT_ICONS[st] || ('<span style="width:10px;height:10px;border-radius:50%;background:' + col + ';display:inline-block;flex-shrink:0;"></span>');
+        }
+        var _emSymbols = [];
+        var _emSelectedSymbol = '';
+        var _emLastOverview = null;
+        var _emHiddenTradeIds = {};
+        window._emChartInst = null;
+
+        function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+        function fmtDateYmd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+        function fmtDateDmy(d) { return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(); }
+        function ymdToDmy(s) {
+            var m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+            return m ? (m[3] + '/' + m[2] + '/' + m[1] + (m[4] || '')) : String(s || '');
+        }
+        function dmyToYmd(s) {
+            var str = String(s || '').trim();
+            var m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+            if (m) return m[3] + '-' + pad2(Number(m[2])) + '-' + pad2(Number(m[1]));
+            var m2 = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            return m2 ? str : '';
+        }
+        window.emOpenNativePicker = function (pickerId) {
+            var p = document.getElementById(pickerId);
+            if (!p) return;
+            try { if (typeof p.showPicker === 'function') { p.showPicker(); return; } } catch (e) {}
+            p.focus();
+            p.click();
+        };
+        window.emSyncDmyFromPicker = function (pickerId, textId) {
+            var p = document.getElementById(pickerId);
+            var t = document.getElementById(textId);
+            if (p && t && p.value) t.value = ymdToDmy(p.value);
+        };
+        window.emSyncPickerFromDmy = function (textId, pickerId) {
+            var t = document.getElementById(textId);
+            var p = document.getElementById(pickerId);
+            if (!t) return;
+            var ymd = dmyToYmd(t.value);
+            if (ymd) {
+                t.value = ymdToDmy(ymd);
+                if (p) p.value = ymd;
+            }
+        };
+        function fmtUsd(v) {
+            var n = Number(v || 0);
+            return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2);
+        }
+        function getDec(sym) {
+            var u = String(sym || '').toUpperCase();
+            if (u.indexOf('JPY') !== -1 || u.indexOf('XAG') !== -1) return 3;
+            if (/BTC|ETH|XAU|SPX|NAS|US30|SPY|XTI|XBR|APPLE|NVIDIA|GOOGLE|AMAZON|TESLA|MSFT|AMD/.test(u)) return 2;
+            return 5;
+        }
+        function getAccId() {
+            var el = document.getElementById('emSyncAccId');
+            return el && el.value ? el.value : '';
+        }
+        function getAccName() {
+            var el = document.getElementById('emSyncAccName');
+            return el && el.value ? el.value : '';
+        }
+
+        function setPresetDates(preset) {
+            var now = new Date();
+            var start = new Date(now);
+            if (preset === 'today') {
+                // hoy -> hoy
+            } else if (preset === 'week') {
+                start.setDate(now.getDate() - now.getDay()); // domingo actual
+            } else if (preset === '2w') {
+                start.setDate(now.getDate() - now.getDay() - 7);
+            } else if (preset === 'month') {
+                start.setDate(now.getDate() - 30);
+            }
+            var elS = document.getElementById('emStartDate');
+            var elE = document.getElementById('emEndDate');
+            var pS = document.getElementById('emStartPicker');
+            var pE = document.getElementById('emEndPicker');
+            if (elS) elS.value = fmtDateDmy(start);
+            if (elE) elE.value = fmtDateDmy(now);
+            if (pS) pS.value = fmtDateYmd(start);
+            if (pE) pE.value = fmtDateYmd(now);
+
+            ['emBtnToday', 'emBtnWeek', 'emBtn2w', 'emBtnMonth'].forEach(function (id) {
+                var b = document.getElementById(id);
+                if (b) b.classList.remove('active');
+            });
+            var mapBtn = { today: 'emBtnToday', week: 'emBtnWeek', '2w': 'emBtn2w', month: 'emBtnMonth' };
+            var activeB = document.getElementById(mapBtn[preset]);
+            if (activeB) activeB.classList.add('active');
+        }
+
+        function fmtPnlBadge(label, val, tip) {
+            var n = Number(val || 0);
+            var col = n > 0.004 ? '#15803d' : (n < -0.004 ? '#dc2626' : '#475569');
+            var bg = n > 0.004 ? '#dcfce7' : (n < -0.004 ? '#fee2e2' : '#f1f5f9');
+            var txt = (val !== undefined && val !== null) ? fmtUsd(n) : '—';
+            var titleAttr = tip ? (' title="' + tip + '"') : '';
+            return '<span class="em-hdr-badge"' + titleAttr + ' style="background:' + bg + ';color:' + col + ';border:1px solid #cbd5e1;padding:3px 10px;border-radius:6px;white-space:nowrap;">' + label + ': ' + txt + '</span>';
+        }
+
+        function updateEmDialogHeader(capVal, openPnlVal, byBucket) {
+            var dlgTitle = document.getElementById('emisoraDashDlg_title');
+            if (!dlgTitle) return;
+            var accName = getAccName();
+            var iconUrl = '#{request.contextPath}/resources/images/emisora.png';
+            var capTxt = (capVal !== undefined && capVal !== null)
+                ? ('$' + Number(capVal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+                : '—';
+            var bk = byBucket || {};
+            var cVal = (bk.ratio !== undefined || bk.conservador !== undefined)
+                ? (Number(bk.ratio || 0) + Number(bk.conservador || 0))
+                : null;
+            var accSuffix = accName ? (' (' + accName + ')') : '';
+            dlgTitle.innerHTML =
+                '<span class="em-hdr-brand" style="display:inline-flex;align-items:center;gap:10px;white-space:nowrap;">' +
+                    '<img src="' + iconUrl + '" style="width:34px;height:34px;border-radius:50%;object-fit:contain;display:block;" />' +
+                    '<span class="em-main-title-txt">VISTA POR EMISORA' + accSuffix + '</span>' +
+                '</span>' +
+                '<span class="em-hdr-badges" style="display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;">' +
+                    '<span class="em-hdr-badge" style="background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;padding:3px 11px;border-radius:6px;white-space:nowrap;">Capital: ' + capTxt + '</span>' +
+                    fmtPnlBadge('C', cVal, 'Conservador (RATIOS)') +
+                    fmtPnlBadge('M', bk.media, 'Media (RIDER, SILVERBULLET, QTREND, ICHIMOKU, VWAP, PATRON4H)') +
+                    fmtPnlBadge('A', bk.agresiva, 'Agresivo (SNIPER, SPEEDBOT, BREAKOUT)') +
+                '</span>' +
+                '<span class="em-hdr-spacer" style="width:1px;"></span>';
+        }
+
+        window.emSetMobileView = function (mode) {
+            var lay = document.getElementById('emMainLayout');
+            var bData = document.getElementById('emMobTabData');
+            var bChart = document.getElementById('emMobTabChart');
+            var isChart = (mode === 'chart');
+            if (lay) {
+                lay.classList.remove('mob-view-data', 'mob-view-chart');
+                lay.classList.add(isChart ? 'mob-view-chart' : 'mob-view-data');
+            }
+            if (bData) bData.classList.toggle('active', !isChart);
+            if (bChart) bChart.classList.toggle('active', isChart);
+            if (isChart) {
+                setTimeout(function () {
+                    if (_emLastOverview) {
+                        renderEmChart(_emLastOverview);
+                    } else if (window._emChartInst && window._emChartInst.resize) {
+                        window._emChartInst.resize();
+                    }
+                }, 40);
+            }
+        };
+
+        window.openEmisoraDashboard = function () {
+            updateEmDialogHeader(null, null, null);
+            setPresetDates('week');
+            window.emSetMobileView('data');
+            try { PF('emisoraDashDlg').show(); } catch (e) {}
+            setTimeout(window.emReloadAll, 140);
+        };
+
+        window.emSetPreset = function (preset) {
+            setPresetDates(preset);
+            window.emReloadAll();
+        };
+
+        window.emReloadAll = function () {
+            var sDate = dmyToYmd((document.getElementById('emStartDate') || {}).value || '');
+            var eDate = dmyToYmd((document.getElementById('emEndDate') || {}).value || '');
+            var accId = getAccId();
+            var url = EM_API_BASE + '/symbols?startDate=' + encodeURIComponent(sDate) + '&endDate=' + encodeURIComponent(eDate);
+            if (accId) url += '&idCuenta=' + encodeURIComponent(accId);
+
+            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                .then(function (r) {
+                    if (r.status === 401) {
+                        var wrap = document.getElementById('emSymListContainer');
+                        if (wrap) wrap.innerHTML = '<div style="padding:12px;text-align:center;color:#dc2626;font-weight:700;">Sesión expirada. Recarga la página (F5) e inicia sesión.</div>';
+                        return null;
+                    }
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (!data) return;
+                    if (data) {
+                        updateEmDialogHeader(data.accountCapital, data.totalOpenPnl, data.openPnlByBucket);
+                    }
+                    _emSymbols = (data && Array.isArray(data.symbols)) ? data.symbols : [];
+                    if (!_emSelectedSymbol || !_emSymbols.some(function (x) { return x.symbol === _emSelectedSymbol; })) {
+                        _emSelectedSymbol = _emSymbols.length ? _emSymbols[0].symbol : '';
+                    }
+                    window.emRenderSymbolList();
+                    if (_emSelectedSymbol) {
+                        window.emReloadOverview();
+                    }
+                })
+                .catch(function (err) {
+                    console.error('Error cargando emisoras:', err);
+                });
+        };
+
+        window.emRenderSymbolList = function () {
+            var wrap = document.getElementById('emSymListContainer');
+            if (!wrap) return;
+            var cntB = document.getElementById('emSymCountBadge');
+            if (cntB) cntB.textContent = '(' + _emSymbols.length + ')';
+            var q = String((document.getElementById('emSymSearch') || {}).value || '').trim().toUpperCase();
+            var list = _emSymbols.filter(function (x) { return !q || x.symbol.toUpperCase().indexOf(q) !== -1; });
+            if (!list.length) {
+                wrap.innerHTML = '<div style="padding:10px;text-align:center;color:#94a3b8;font-size:0.86rem;">Sin emisoras</div>';
+                return;
+            }
+            var html = '<div class="em-sym-head">' +
+                '<span>Emisora</span>' +
+                '<span style="text-align:right;">$W</span>' +
+                '<span style="text-align:right;">PnL</span>' +
+            '</div>';
+            for (var i = 0; i < list.length; i++) {
+                var it = list[i];
+                var isAct = (it.symbol === _emSelectedSymbol);
+                var openBadge = it.openCount > 0
+                    ? '<span style="background:#0284c7;color:#fff;padding:1px 6px;border-radius:8px;font-size:0.82rem;font-weight:800;margin-left:5px;" title="Posiciones abiertas">' + it.openCount + '</span>'
+                    : '';
+                var wCol = it.closedPnl > 0.004 ? '#047857' : (it.closedPnl < -0.004 ? '#dc2626' : '#64748b');
+                var wTxt = it.closedCount > 0 ? fmtUsd(it.closedPnl) : '—';
+                var opVal = Number(it.openPnl || 0);
+                var opCol = opVal > 0.004 ? '#047857' : (opVal < -0.004 ? '#dc2626' : '#64748b');
+                var opTxt = it.openCount > 0 ? fmtUsd(opVal) : '—';
+                var safeSym = it.symbol.replace(/'/g, '');
+                html += '<div class="em-sym-row' + (isAct ? ' active' : '') + '" onclick="emSelectSymbol(\'' + safeSym + '\');">' +
+                    '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.symbol + openBadge + '</span>' +
+                    '<span style="text-align:right;font-size:0.96rem;font-weight:700;color:' + wCol + ';">' + wTxt + '</span>' +
+                    '<span style="text-align:right;font-size:0.96rem;font-weight:800;color:' + opCol + ';">' + opTxt + '</span>' +
+                '</div>';
+            }
+            wrap.innerHTML = html;
+        };
+
+        window.emSelectSymbol = function (sym) {
+            _emSelectedSymbol = sym;
+            _emHiddenTradeIds = {};
+            window.emRenderSymbolList();
+            window.emReloadOverview();
+        };
+
+        window.emToggleTradeBox = function (idTrade) {
+            if (_emHiddenTradeIds[idTrade]) delete _emHiddenTradeIds[idTrade];
+            else _emHiddenTradeIds[idTrade] = true;
+            if (_emLastOverview) renderEmChart(_emLastOverview);
+        };
+
+        window.emNavigateToStrategy = function (strat, sym) {
+            if (!strat) return;
+            try { PF('emisoraDashDlg').hide(); } catch (e) {}
+            if (typeof openFromPerfMatrix === 'function') {
+                openFromPerfMatrix(strat, sym || _emSelectedSymbol || '');
+            }
+        };
+
+        window.emReloadOverview = function () {
+            if (!_emSelectedSymbol) return;
+            var mobSym = document.getElementById('emMobChartSym');
+            if (mobSym) mobSym.textContent = '(' + _emSelectedSymbol + ')';
+            var sDate = dmyToYmd((document.getElementById('emStartDate') || {}).value || '');
+            var eDate = dmyToYmd((document.getElementById('emEndDate') || {}).value || '');
+            var tf = (document.getElementById('emTfSelect') || {}).value || 'auto';
+            var accId = getAccId();
+            var url = EM_API_BASE + '/overview?symbol=' + encodeURIComponent(_emSelectedSymbol) +
+                '&startDate=' + encodeURIComponent(sDate) +
+                '&endDate=' + encodeURIComponent(eDate) +
+                '&timeframe=' + encodeURIComponent(tf);
+            if (accId) url += '&idCuenta=' + encodeURIComponent(accId);
+
+            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                .then(function (r) {
+                    if (r.status === 401) {
+                        var wrap = document.getElementById('emSymListContainer');
+                        if (wrap) wrap.innerHTML = '<div style="padding:12px;text-align:center;color:#dc2626;font-weight:700;">Sesión expirada. Recarga la página (F5) e inicia sesión.</div>';
+                        return null;
+                    }
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (!data) return;
+                    _emLastOverview = data;
+                    renderEmLeftPanels(data);
+                    requestAnimationFrame(function () {
+                        renderEmChart(data);
+                        setTimeout(function () {
+                            if (window._emChartInst) {
+                                window._emChartInst.resize();
+                                window._emChartInst.update('none');
+                            }
+                        }, 120);
+                    });
+                })
+                .catch(function (err) {
+                    console.error('Error cargando overview emisora:', err);
+                });
+        };
+
+        function renderEmLeftPanels(data) {
+            var dec = getDec(data.symbol);
+            var opens = Array.isArray(data.openTrades) ? data.openTrades : [];
+            var summary = Array.isArray(data.strategySummary) ? data.strategySummary : [];
+            var closed = Array.isArray(data.closedTrades) ? data.closedTrades : [];
+
+            var tSym = document.getElementById('emChartSymTitle');
+            var tPx = document.getElementById('emChartPxBadge');
+            var tPer = document.getElementById('emChartPeriodBadge');
+            if (tSym) tSym.textContent = data.symbol || '—';
+            if (tPx) tPx.textContent = data.currentPrice ? Number(data.currentPrice).toFixed(dec) : '—';
+            if (tPer) tPer.textContent = ymdToDmy(data.startDate || '') + ' → ' + ymdToDmy(data.endDate || '') + ' · ' + (data.timeframe || '');
+
+            var totOpenPnl = opens.reduce(function (a, b) { return a + Number(b.pnl || 0); }, 0);
+            var openBadge = document.getElementById('emOpenCountBadge');
+            if (openBadge) {
+                openBadge.textContent = opens.length ? (fmtUsd(totOpenPnl) + ' (' + opens.length + ' ops)') : '0 ops';
+                openBadge.style.color = totOpenPnl > 0.004 ? '#047857' : (totOpenPnl < -0.004 ? '#dc2626' : '#64748b');
+            }
+
+            var openWrap = document.getElementById('emOpenTradesContainer');
+            if (openWrap) {
+                if (!opens.length) {
+                    openWrap.innerHTML = '<div style="padding:8px;text-align:center;color:#94a3b8;font-size:0.79rem;">Sin posiciones abiertas en esta emisora.</div>';
+                } else {
+                    var oHtml = '<div class="em-sub-head em-open-head">' +
+                        '<span>Estrategia</span>' +
+                        '<span style="text-align:center;">Entrada</span>' +
+                        '<span style="text-align:right;">PnL</span>' +
+                    '</div>';
+                    for (var i = 0; i < opens.length; i++) {
+                        var t = opens[i];
+                        var col = EM_STRAT_COLORS[t.strategy] || '#334155';
+                        var pnlCol = t.pnl >= 0 ? '#15803d' : '#dc2626';
+                        var dirBg = t.isLong ? '#16a34a' : '#dc2626';
+                        var checked = !_emHiddenTradeIds[t.idTrade] ? 'checked="checked"' : '';
+                        var tpLine = t.takeProfit ? (Number(t.takeProfit).toFixed(dec) + (t.tpPnlUsd != null ? (' (' + fmtUsd(t.tpPnlUsd) + ')') : '')) : '—';
+                        var slLine = t.stopLoss ? (Number(t.stopLoss).toFixed(dec) + (t.slPnlUsd != null ? (' (' + fmtUsd(t.slPnlUsd) + ')') : '')) : '—';
+                        var stEsc = String(t.strategy || '').replace(/'/g, "\\'");
+                        var symEsc = String(data.symbol || _emSelectedSymbol || '').replace(/'/g, "\\'");
+                        oHtml += '<div class="em-open-card" style="border-left-color:' + col + ';">' +
+                            '<div style="display:grid;grid-template-columns:1.35fr 0.90fr 0.75fr;gap:4px;align-items:center;margin-bottom:3px;">' +
+                                '<div style="display:flex;align-items:center;gap:5px;min-width:0;">' +
+                                    '<input type="checkbox" ' + checked + ' onchange="emToggleTradeBox(' + t.idTrade + ');" title="Mostrar/ocultar cajón TP/SL en gráfica" />' +
+                                    getEmStratIcon(t.strategy, col) +
+                                    '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + stEsc + '\', \'' + symEsc + '\');" style="font-weight:900;color:' + col + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + t.strategy + (t.timeframe ? (' (' + t.timeframe + ')') : '') + '</span>' +
+                                '</div>' +
+                                '<div style="text-align:center;white-space:nowrap;">' +
+                                    '<span style="background:' + dirBg + ';color:#fff;padding:0 5px;border-radius:4px;font-weight:800;margin-right:4px;">' + (t.isLong ? 'C' : 'V') + '</span>' +
+                                    '<span>' + Number(t.entryPrice).toFixed(dec) + '</span>' +
+                                '</div>' +
+                                '<span style="text-align:right;font-weight:900;color:' + pnlCol + ';white-space:nowrap;">' + fmtUsd(t.pnl) + '</span>' +
+                            '</div>' +
+                            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;color:#334155;">' +
+                                '<div style="color:#059669;"><b>TP:</b> ' + tpLine + '</div>' +
+                                '<div style="color:#dc2626;"><b>SL:</b> ' + slLine + '</div>' +
+                            '</div>' +
+                        '</div>';
+                    }
+                    openWrap.innerHTML = oHtml;
+                }
+            }
+
+            var totClosedPnl = closed.reduce(function (a, b) { return a + Number(b.pnl || 0); }, 0);
+            var cBadge = document.getElementById('emClosedTotBadge');
+            if (cBadge) {
+                cBadge.textContent = closed.length ? (fmtUsd(totClosedPnl) + ' (' + closed.length + ' ops)') : '0 ops';
+                cBadge.style.color = totClosedPnl > 0.004 ? '#047857' : (totClosedPnl < -0.004 ? '#dc2626' : '#64748b');
+            }
+
+            var sumWrap = document.getElementById('emStratSummaryContainer');
+            if (sumWrap) {
+                if (!summary.length) {
+                    sumWrap.innerHTML = '<div style="padding:8px;text-align:center;color:#94a3b8;">Sin operaciones cerradas en este periodo.</div>';
+                } else {
+                    var sHtml = '<div class="em-sub-head em-closed-head">' +
+                        '<span>Estrategia</span>' +
+                        '<span style="text-align:center;">O/W · WR</span>' +
+                        '<span style="text-align:right;">$</span>' +
+                    '</div>';
+                    for (var j = 0; j < summary.length; j++) {
+                        var s = summary[j];
+                        var scol = EM_STRAT_COLORS[s.strategy] || '#334155';
+                        var pcol = s.pnl > 0.004 ? '#047857' : (s.pnl < -0.004 ? '#dc2626' : '#64748b');
+                        var sStEsc = String(s.strategy || '').replace(/'/g, "\\'");
+                        var sSymEsc = String(data.symbol || _emSelectedSymbol || '').replace(/'/g, "\\'");
+                        sHtml += '<div class="em-closed-row">' +
+                            '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + sStEsc + '\', \'' + sSymEsc + '\');" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;color:' + scol + ';min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                                getEmStratIcon(s.strategy, scol) + '<span>' + s.strategy + '</span>' +
+                            '</span>' +
+                            '<span style="text-align:center;color:#475569;white-space:nowrap;">' + s.ops + '/' + s.wins + ' · ' + Number(s.wr).toFixed(0) + '%</span>' +
+                            '<span style="text-align:right;font-weight:800;color:' + pcol + ';white-space:nowrap;">' + fmtUsd(s.pnl) + '</span>' +
+                        '</div>';
+                    }
+                    sumWrap.innerHTML = sHtml;
+                }
+            }
+        }
+
+        function renderEmChart(data) {
+            var canvas = document.getElementById('emUnifiedChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            var hist = Array.isArray(data.history) ? data.history : [];
+            var opens = Array.isArray(data.openTrades) ? data.openTrades : [];
+            var closed = Array.isArray(data.closedTrades) ? data.closedTrades : [];
+            var dec = getDec(data.symbol);
+
+            if (!hist.length) {
+                if (window._emChartInst) { window._emChartInst.destroy(); window._emChartInst = null; }
+                return;
+            }
+
+            // Volumen térmico (percentiles 5%-95%)
+            var vols = hist.map(function (c) { return Number(c.volume || 0); }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+            var vMin = vols.length ? vols[Math.floor(vols.length * 0.05)] : 0;
+            var vMax = vols.length ? vols[Math.floor(vols.length * 0.95)] : 1;
+            if (vMax <= vMin) vMax = vMin + 1;
+
+            var pricePts = [];
+            for (var i = 0; i < hist.length; i++) {
+                var c = hist[i];
+                var vr = Math.max(0, Math.min(1, (Number(c.volume || 0) - vMin) / (vMax - vMin)));
+                var vc = (typeof window.getPriceTemperatureColor === 'function') ? window.getPriceTemperatureColor(vr) : '#0284c7';
+                pricePts.push({
+                    x: Number(c.timeMs), y: Number(c.close),
+                    open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close),
+                    volume: Number(c.volume || 0), volRatio: vr, volColor: vc
+                });
+            }
+            var minTs = pricePts[0].x;
+            var maxTs = pricePts[pricePts.length - 1].x;
+            var barStep = 15 * 60 * 1000;
+            if (pricePts.length >= 2) {
+                var minDiff = Infinity;
+                for (var si = 1; si < Math.min(pricePts.length, 40); si++) {
+                    var d = pricePts[si].x - pricePts[si - 1].x;
+                    if (d > 0 && d < minDiff) minDiff = d;
+                }
+                if (isFinite(minDiff) && minDiff > 0) barStep = minDiff;
+            }
+            var xMinPad = minTs - (barStep * 2);
+            var xMaxPad = maxTs + barStep;
+
+            var buyEntries = [], sellEntries = [], exits = [], connectors = [], boxes = [];
+
+            // Posiciones abiertas -> cajones TP/SL por estrategia + marcador de entrada
+            for (var oi = 0; oi < opens.length; oi++) {
+                var ot = opens[oi];
+                if (_emHiddenTradeIds[ot.idTrade]) continue;
+                var oStart = ot.openTimeMs ? Math.max(minTs, Number(ot.openTimeMs)) : minTs;
+                var oCol = EM_STRAT_COLORS[ot.strategy] || '#0284c7';
+                var ptO = {
+                    x: oStart, y: Number(ot.entryPrice), isMarker: true,
+                    stratColor: oCol,
+                    label: '[' + ot.strategy + '] ' + (ot.isLong ? '▲ COMPRA' : '▼ VENTA') + ' (Abierta #' + ot.ticketId + ') @ ' + Number(ot.entryPrice).toFixed(dec) + ' · PnL: ' + fmtUsd(ot.pnl)
+                };
+                if (ot.isLong) buyEntries.push(ptO); else sellEntries.push(ptO);
+                if (ot.takeProfit || ot.stopLoss) {
+                    boxes.push({
+                        idx: boxes.length,
+                        strategy: ot.strategy,
+                        color: oCol,
+                        isLong: ot.isLong,
+                        entry: Number(ot.entryPrice),
+                        currentPrice: Number(ot.currentPrice || ot.entryPrice),
+                        tp: ot.takeProfit ? Number(ot.takeProfit) : null,
+                        sl: ot.stopLoss ? Number(ot.stopLoss) : null,
+                        tpPnlUsd: ot.tpPnlUsd,
+                        slPnlUsd: ot.slPnlUsd,
+                        pnl: Number(ot.pnl || 0),
+                        progressPct: Number(ot.progressPct || 0),
+                        startTs: oStart,
+                        endTs: maxTs
+                    });
+                }
+            }
+
+            // Operaciones cerradas en el periodo -> entrada + conector + salida con tooltip de estrategia
+            for (var ci = 0; ci < closed.length; ci++) {
+                var ct = closed[ci];
+                if (!ct.openTimeMs || !ct.closeTimeMs) continue;
+                var cCol = EM_STRAT_COLORS[ct.strategy] || '#334155';
+                var oX = Math.max(minTs, Number(ct.openTimeMs));
+                var cX = Math.min(maxTs, Number(ct.closeTimeMs));
+                var ptE = {
+                    x: oX, y: Number(ct.entryPrice), isMarker: true, stratColor: cCol,
+                    label: '[' + ct.strategy + '] ' + (ct.isLong ? '▲ COMPRA' : '▼ VENTA') + ' #' + ct.ticketId + ' @ ' + Number(ct.entryPrice).toFixed(dec) + ' (' + ymdToDmy(ct.openTime) + ')'
+                };
+                if (ct.isLong) buyEntries.push(ptE); else sellEntries.push(ptE);
+                exits.push({
+                    x: cX, y: Number(ct.exitPrice), isMarker: true, isWin: Boolean(ct.isWin), stratColor: cCol,
+                    label: '[' + ct.strategy + '] ◆ Salida #' + ct.ticketId + ' @ ' + Number(ct.exitPrice).toFixed(dec) + ' · ' + fmtUsd(ct.pnl) + ' (' + ymdToDmy(ct.closeTime) + ')'
+                });
+                connectors.push({ x1: oX, y1: Number(ct.entryPrice), x2: cX, y2: Number(ct.exitPrice), isWin: Boolean(ct.isWin) });
+            }
+
+            var datasets = [{
+                label: 'Precio',
+                data: pricePts,
+                borderColor: '#0284c7',
+                segment: {
+                    borderColor: function (ctx) {
+                        var idx = (ctx.p1DataIndex !== undefined) ? ctx.p1DataIndex : ctx.p0DataIndex;
+                        return (pricePts[idx] && pricePts[idx].volColor) ? pricePts[idx].volColor : '#0284c7';
+                    }
+                },
+                backgroundColor: 'transparent',
+                borderWidth: 2.6,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                fill: false,
+                tension: 0.08,
+                order: 5
+            }];
+            if (buyEntries.length) {
+                datasets.push({
+                    label: '▲ Entradas Compra', data: buyEntries,
+                    borderColor: function (c) { return (c.raw && c.raw.stratColor) ? c.raw.stratColor : '#15803d'; },
+                    backgroundColor: '#22c55e', pointBorderWidth: 2.2, pointStyle: 'triangle', pointRadius: 8, showLine: false, order: -5
+                });
+            }
+            if (sellEntries.length) {
+                datasets.push({
+                    label: '▼ Entradas Venta', data: sellEntries,
+                    borderColor: function (c) { return (c.raw && c.raw.stratColor) ? c.raw.stratColor : '#b91c1c'; },
+                    backgroundColor: '#ef4444', pointBorderWidth: 2.2, pointStyle: 'triangle', pointRotation: 180, pointRadius: 8, showLine: false, order: -5
+                });
+            }
+            if (exits.length) {
+                datasets.push({
+                    label: '◆ Salidas', data: exits,
+                    borderColor: function (c) { return (c.raw && c.raw.stratColor) ? c.raw.stratColor : '#334155'; },
+                    backgroundColor: function (c) { return (c.raw && c.raw.isWin) ? '#22c55e' : '#ef4444'; },
+                    pointBorderWidth: 2.0, pointStyle: 'rectRot', pointRadius: 7.5, showLine: false, order: -5
+                });
+            }
+
+            var emPlugin = {
+                id: 'emUnifiedDrawPlugin',
+                afterDatasetsDraw: function (chart) {
+                    var ctx = chart.ctx, xScale = chart.scales.x, yScale = chart.scales.y;
+                    ctx.save();
+                    try {
+                        ctx.beginPath();
+                        ctx.rect(xScale.left, yScale.top, xScale.right - xScale.left, yScale.bottom - yScale.top);
+                        ctx.clip();
+
+                        // 1. Velas tenues al fondo
+                        var bodyW = Math.max(2, Math.min(5, Math.floor((xScale.width / Math.max(1, pricePts.length)) * 0.6)));
+                        for (var k = 0; k < pricePts.length; k++) {
+                            var p = pricePts[k];
+                            var cx = xScale.getPixelForValue(p.x);
+                            if (isNaN(cx) || cx < xScale.left - 10 || cx > xScale.right + 10) continue;
+                            var col = p.close >= p.open ? 'rgba(22, 163, 74, 0.15)' : 'rgba(220, 38, 38, 0.15)';
+                            ctx.strokeStyle = col; ctx.lineWidth = 1.1;
+                            ctx.beginPath(); ctx.moveTo(cx, yScale.getPixelForValue(p.high)); ctx.lineTo(cx, yScale.getPixelForValue(p.low)); ctx.stroke();
+                            ctx.fillStyle = col;
+                            var yO = yScale.getPixelForValue(p.open), yC = yScale.getPixelForValue(p.close);
+                            ctx.fillRect(cx - bodyW / 2, Math.min(yO, yC), bodyW, Math.max(1.5, Math.abs(yC - yO)));
+                        }
+
+                        // 2. Cajones TP y SL/TSL de CADA estrategia abierta
+                        for (var bi = 0; bi < boxes.length; bi++) {
+                            var tb = boxes[bi];
+                            var xS = Math.max(xScale.left, xScale.getPixelForValue(tb.startTs));
+                            var xE = Math.min(xScale.right, xScale.getPixelForValue(tb.endTs));
+                            if (isNaN(xS) || isNaN(xE)) continue;
+                            if (xE < xS + 32) xS = Math.max(xScale.left, xE - 120);
+                            var bw = Math.max(24, xE - xS);
+                            var yEnt = yScale.getPixelForValue(tb.entry);
+                            var yOffset = bi * 15; // escalonar etiquetas si hay varias estrategias
+
+                            if (tb.tp !== null) {
+                                var yTp = yScale.getPixelForValue(tb.tp);
+                                var topTp = Math.min(yEnt, yTp), hTp = Math.max(4, Math.abs(yEnt - yTp));
+                                ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+                                ctx.fillRect(xS, topTp, bw, hTp);
+                                ctx.strokeStyle = tb.color; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+                                ctx.strokeRect(xS, topTp, bw, hTp); ctx.setLineDash([]);
+                                var tpUsd = tb.tpPnlUsd != null ? (' · ' + fmtUsd(tb.tpPnlUsd)) : '';
+                                ctx.fillStyle = '#047857'; ctx.font = 'bold 11px sans-serif';
+                                ctx.fillText('[' + tb.strategy + '] TP (' + tb.tp.toFixed(dec) + ')' + tpUsd, xS + 6, Math.max(yScale.top + 14 + yOffset, topTp + 14 + yOffset));
+                            }
+                            if (tb.sl !== null) {
+                                var ySl = yScale.getPixelForValue(tb.sl);
+                                var topSl = Math.min(yEnt, ySl), hSl = Math.max(4, Math.abs(yEnt - ySl));
+                                ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+                                ctx.fillRect(xS, topSl, bw, hSl);
+                                ctx.strokeStyle = tb.color; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+                                ctx.strokeRect(xS, topSl, bw, hSl); ctx.setLineDash([]);
+                                var slUsd = tb.slPnlUsd != null ? (' · ' + fmtUsd(tb.slPnlUsd)) : '';
+                                ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 11px sans-serif';
+                                ctx.fillText('[' + tb.strategy + '] SL (' + tb.sl.toFixed(dec) + ')' + slUsd, xS + 6, Math.min(yScale.bottom - 6 - yOffset, topSl + 14 + yOffset));
+                            }
+                            // Línea entrada + badge PnL en vivo
+                            ctx.strokeStyle = tb.color; ctx.lineWidth = 2.0; ctx.setLineDash([3, 2]);
+                            ctx.beginPath(); ctx.moveTo(xS, yEnt); ctx.lineTo(xE, yEnt); ctx.stroke(); ctx.setLineDash([]);
+                            var yCur = yScale.getPixelForValue(tb.currentPrice);
+                            var bTxt = '[' + tb.strategy + '] ' + fmtUsd(tb.pnl);
+                            ctx.font = 'bold 10.5px sans-serif';
+                            var tw = ctx.measureText(bTxt).width + 10;
+                            var bx = Math.max(xScale.left + 4, xE - tw - 4);
+                            var by = Math.max(yScale.top + 4, Math.min(yScale.bottom - 20, yCur - 9 + (bi * 19)));
+                            ctx.fillStyle = tb.pnl >= 0 ? 'rgba(22, 163, 74, 0.92)' : 'rgba(220, 38, 38, 0.92)';
+                            ctx.fillRect(bx, by, tw, 17);
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillText(bTxt, bx + 5, by + 12);
+                        }
+
+                        // 3. Conectores cerrados Entrada -> Salida
+                        for (var ci2 = 0; ci2 < connectors.length; ci2++) {
+                            var cn = connectors[ci2];
+                            ctx.beginPath(); ctx.setLineDash([4, 3]); ctx.lineWidth = 1.8;
+                            ctx.strokeStyle = cn.isWin ? 'rgba(22, 163, 74, 0.85)' : 'rgba(220, 38, 38, 0.85)';
+                            ctx.moveTo(xScale.getPixelForValue(cn.x1), yScale.getPixelForValue(cn.y1));
+                            ctx.lineTo(xScale.getPixelForValue(cn.x2), yScale.getPixelForValue(cn.y2));
+                            ctx.stroke(); ctx.setLineDash([]);
+                        }
+                    } finally {
+                        ctx.restore();
+                    }
+                }
+            };
+
+            if (window._emChartInst) { window._emChartInst.destroy(); window._emChartInst = null; }
+            window._emChartInst = new Chart(canvas, {
+                type: 'line',
+                data: { datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'nearest', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        zoom: { pan: { enabled: true, mode: 'x' }, zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: 'x' } },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    var pt = ctx.raw;
+                                    if (!pt) return '';
+                                    if (pt.isMarker && pt.label) return pt.label;
+                                    if (pt.open !== undefined) {
+                                        return 'O:' + pt.open.toFixed(dec) + ' H:' + pt.high.toFixed(dec) + ' L:' + pt.low.toFixed(dec) + ' C:' + pt.close.toFixed(dec);
+                                    }
+                                    return (ctx.dataset.label || '') + ': ' + Number(pt.y).toFixed(dec);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            min: xMinPad,
+                            max: xMaxPad,
+                            time: { displayFormats: { minute: 'dd/MM HH:mm', hour: 'dd/MM HH:mm', day: 'dd/MM' } },
+                            grid: { color: 'rgba(0,0,0,0.04)' },
+                            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, color: '#334155', font: { size: 10, weight: '700' } }
+                        },
+                        y: {
+                            position: 'right',
+                            grace: '6%',
+                            grid: { color: 'rgba(0,0,0,0.06)' },
+                            ticks: { callback: function (v) { return Number(v).toFixed(dec); } }
+                        }
+                    }
+                },
+                plugins: [emPlugin]
+            });
+        }
+    })();
+    //]]>
+    </script>
+</ui:composition>
+</html>
