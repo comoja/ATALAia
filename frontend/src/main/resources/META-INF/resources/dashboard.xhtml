@@ -2705,6 +2705,14 @@
                 flex-shrink: 0;
             }
 
+            .atalaia-bmv-text-inv {
+                display: inline-block;
+                padding: 3px 10px;
+                border-radius: 5px;
+                color: #ffffff !important;
+                line-height: 1.05;
+            }
+
             .atalaia-bmv-flag {
                 display: inline-flex;
                 align-items: center;
@@ -5831,14 +5839,20 @@
                         var it = items[i];
                         var impColor = it.impacto || '#16a34a';
                         var txtColor = getTextColorForImpact(impColor);
-                        var flagHtml = getFlagHtml(it.pais);
                         var msgUpper = String(it.mensaje || '').toUpperCase();
                         var tip = 'Vigencia: ' + (it.fechaInicio || '') + ' a ' + (it.fechaFin || '') + ' | Autor: ' + (it.usuario || 'automatico') + (it.pais ? (' | País: ' + it.pais) : '');
+                        var isInv = Boolean(it.estiloInverso || String(it.usuario || '') === 'RiskGuard');
+                        var flagHtml = isInv
+                            ? '<span class="atalaia-bmv-flag" style="width:24px;height:24px;border:none;box-shadow:none;background:transparent;" title="ATALA.ia"><img src="' + CTX_PATH + '/resources/images/atalaia_icon_sm.png" alt="ATALA.ia" style="width:24px;height:24px;object-fit:contain;display:block;" /></span>'
+                            : getFlagHtml(it.pais);
+                        var textSpan = isInv
+                            ? ('<span class="atalaia-bmv-text-inv" style="background: ' + escapeHtml(impColor) + ';">' + escapeHtml(msgUpper) + '</span>')
+                            : ('<span>' + escapeHtml(msgUpper) + '</span>');
                         chunks.push(
                             '<span class="atalaia-bmv-item" style="color: ' + txtColor + ';" title="' + escapeHtml(tip) + '">' +
                             '<span class="atalaia-bmv-swatch" style="background: ' + escapeHtml(impColor) + ';"></span>' +
                             flagHtml +
-                            '<span>' + escapeHtml(msgUpper) + '</span>' +
+                            textSpan +
                             '</span>'
                         );
                     }
@@ -5950,7 +5964,8 @@
                 function fetchAnunciosVigentes(force) {
                     if (_fetching && !force) return;
                     _fetching = true;
-                    fetch(API_BASE + '/vigentes', { credentials: 'same-origin', cache: 'no-store' })
+                    var vigUrl = API_BASE + '/vigentes' + (CURRENT_USER ? ('?username=' + encodeURIComponent(CURRENT_USER)) : '');
+                    fetch(vigUrl, { credentials: 'same-origin', cache: 'no-store' })
                         .then(function (r) { return r.ok ? r.json() : null; })
                         .then(function (data) {
                             if (data && Array.isArray(data.anuncios)) {

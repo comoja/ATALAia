@@ -714,7 +714,7 @@
                     <label style="display: block; font-weight: 700; margin-bottom: 6px; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase;">
                         Fecha del Movimiento:
                     </label>
-                    <p:datePicker value="#{reportesBean.nuevaFecha}" pattern="yyyy-MM-dd"
+                    <p:datePicker value="#{reportesBean.nuevaFecha}" pattern="dd/MM/yyyy"
                                   showIcon="true" style="width: 100%;" inputStyle="width: 100%;" />
                 </div>
 
@@ -741,6 +741,7 @@
                     <p:commandButton value="Guardar Movimiento" icon="pi pi-check"
                                      actionListener="#{reportesBean.registrarMovimiento}"
                                      update=":filterForm:comboCuenta :kpiPanel :tablePanel :filterForm:growl :dlgMovForm"
+                                     oncomplete="if (args &amp;&amp; args.movGuardado) { try { PF('dlgMovimiento').hide(); } catch(e) {} }"
                                      styleClass="ui-button-success" style="font-weight: 700; background: #10b981; border-color: #059669;" />
                 </div>
             </div>

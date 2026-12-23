@@ -626,7 +626,7 @@ def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
 _regimeScanCache = {"ts": 0.0, "syms": []}
 
 
-def getActiveGuardModeTickerItems(dbSession=None) -> list:
+def getActiveGuardModeTickerItems(dbSession=None, idUsuario: Optional[int] = None) -> list:
     """
     Devuelve la lista de modos de protección actualmente ACTIVOS en formato compatible
     con `anunciosService.getVigentesAnuncios()` para mostrarse de forma persistente
@@ -653,6 +653,7 @@ def getActiveGuardModeTickerItems(dbSession=None) -> list:
             "impactoLabel": lbl,
             "pais": "ALL",
             "esAutomatico": True,
+            "estiloInverso": True,
         }
 
     # 1. Módulo 4: Modo Festivo / Baja Liquidez (Rojo)
@@ -668,11 +669,60 @@ def getActiveGuardModeTickerItems(dbSession=None) -> list:
     except Exception:
         pass
 
-    # 2. Módulo 2: Modo Horarios Muertos (Naranja)
+    # 1b. Aviso de cierre preventivo de fin de semana o víspera de festivo (2 horas antes)
+    try:
+        from datetime import timedelta as _td
+        from backend.services.holidayService import _loadHolidaysMap
+        wd_mx = now_cst.weekday()
+        hm_mx = (now_cst.hour, now_cst.minute)
+        hol_map = _loadHolidaysMap()
+        tomorrow_is_hol_fri = (wd_mx == 3 and (now_cst.date() + _td(days=1)) in hol_map)
+
+        if tomorrow_is_hol_fri:
+            if (12, 30) <= hm_mx < (14, 30):
+                items.append(_mk_item(
+                    -9007,
+                    "⏰ Aviso de cierre preventivo por festivo (14:30 CDMX): en menos de 2 horas se cerrarán posiciones intradía y agresivas antes del puente.",
+                    "#dc2626",
+                    end_day_str,
+                ))
+            elif (14, 30) <= hm_mx < (18, 0):
+                items.append(_mk_item(
+                    -9007,
+                    "🔒 Cierre preventivo por festivo activo: posiciones intradía y agresivas cerradas y nuevas entradas en pausa por día inhábil.",
+                    "#dc2626",
+                    end_day_str,
+                ))
+        elif wd_mx == 4 and now_cst.date() not in hol_map:
+            if (13, 30) <= hm_mx < (15, 30):
+                items.append(_mk_item(
+                    -9007,
+                    "⏰ Aviso de cierre de fin de semana (15:30 CDMX): en menos de 2 horas se cerrarán posiciones intradía y agresivas para evitar gaps.",
+                    "#dc2626",
+                    end_day_str,
+                ))
+            elif (15, 30) <= hm_mx < (18, 0):
+                items.append(_mk_item(
+                    -9007,
+                    "🔒 Cierre de fin de semana activo: posiciones intradía y agresivas cerradas hasta la apertura del domingo.",
+                    "#dc2626",
+                    end_day_str,
+                ))
+    except Exception:
+        pass
+
+    # 2. Módulo 2: Modo Horarios Muertos y Fin de Semana (Naranja)
     try:
         tz_ny = pytz.timezone("America/New_York")
         dt_ny = datetime.now(tz_ny)
         wd, hr = dt_ny.weekday(), dt_ny.hour
+        if wd == 5 or (wd == 6 and hr < 17):
+            items.append(_mk_item(
+                -9008,
+                "🔒 Operación bloqueada por fin de semana: Forex, metales e índices en pausa hasta la apertura del domingo (17:00 NY).",
+                "#ea580c",
+                end_day_str,
+            ))
         if wd in (5, 6):
             items.append(_mk_item(
                 -9002,
@@ -708,59 +758,69 @@ def getActiveGuardModeTickerItems(dbSession=None) -> list:
         own_session = True
 
     try:
-        # 3. Daily Loss Limit activo por cuenta (Rojo)
-        try:
-            accs = db.execute(text("""
-                SELECT idCuenta, Nombre
-                FROM cuenta
-                WHERE Activo = 1 AND COALESCE(Concentradora, 0) = 0 AND idCuenta > 1
-                ORDER BY idCuenta
-            """)).fetchall()
-            dl_accs = []
-            for cid, cname in accs:
-                blk, _ = isDailyLossLimitBlocked(int(cid), dbSession=db)
-                if blk:
-                    dl_accs.append(str(cname))
-            if dl_accs:
-                items.append(_mk_item(
-                    -9005,
-                    f"🛑 Protección diaria activa hasta medianoche en {', '.join(dl_accs)}: nuevas entradas pausadas por límite de pérdida del día.",
-                    "#dc2626",
-                    end_day_str,
-                ))
-        except Exception:
-            pass
+        # 3. Daily Loss Limit activo por cuenta (Rojo — restringido a las cuentas del usuario firmado)
+        if idUsuario is not None and int(idUsuario) > 0:
+            try:
+                accs = db.execute(text("""
+                    SELECT c.idCuenta, c.Nombre
+                    FROM cuenta c
+                    JOIN usuarioCuenta uc ON uc.idCuenta = c.idCuenta
+                    WHERE uc.idUsuario = :uid
+                      AND uc.activo = 1
+                      AND c.Activo = 1
+                      AND COALESCE(c.Concentradora, 0) = 0
+                      AND c.idCuenta > 1
+                    ORDER BY c.idCuenta
+                """), {"uid": int(idUsuario)}).fetchall()
+                dl_accs = []
+                for cid, cname in accs:
+                    blk, _ = isDailyLossLimitBlocked(int(cid), dbSession=db)
+                    if blk:
+                        dl_accs.append(str(cname))
+                if dl_accs:
+                    items.append(_mk_item(
+                        -9005,
+                        f"🛑 Protección diaria activa hasta medianoche en {', '.join(dl_accs)}: nuevas entradas pausadas por límite de pérdida del día.",
+                        "#dc2626",
+                        end_day_str,
+                    ))
+            except Exception:
+                pass
 
-        # 4. Módulo 3: Cooldown por racha perdedora hoy (Naranja)
-        try:
-            cd_rows = db.execute(text("""
-                SELECT t.idCuenta, c.Nombre, t.strategy, t.symbol, t.pnl
-                FROM trades t
-                JOIN cuenta c ON c.idCuenta = t.idCuenta
-                WHERE t.status = 'CLOSED'
-                  AND DATE(t.closeTime) = CURDATE()
-                  AND c.Activo = 1 AND COALESCE(c.Concentradora, 0) = 0
-                  AND UPPER(COALESCE(t.strategy, '')) NOT IN ('RATIO', 'RATIOS', 'CONCILIACION', 'DEPÓSITO', 'RETIRO', 'DEPOSITO')
-                ORDER BY t.idCuenta, t.strategy, t.symbol, t.closeTime DESC, t.idTrade DESC
-            """)).fetchall()
-            grouped = {}
-            for cid, cname, st, sym, pnl in cd_rows:
-                key = (str(cname), str(st).upper(), str(sym).upper())
-                grouped.setdefault(key, []).append(float(pnl or 0.0))
-            in_cd = []
-            for (cname, st, sym), pnls in grouped.items():
-                if len(pnls) >= MAX_CONSECUTIVE_DAILY_LOSSES and all(p < 0.0 for p in pnls[:MAX_CONSECUTIVE_DAILY_LOSSES]):
-                    in_cd.append(f"{cname} ({st} {sym})")
-            if in_cd:
-                shown = ", ".join(in_cd[:3]) + (f" y {len(in_cd)-3} más" if len(in_cd) > 3 else "")
-                items.append(_mk_item(
-                    -9006,
-                    f"🧊 Pausa preventiva hasta medianoche por 2 pérdidas seguidas hoy en: {shown}.",
-                    "#ea580c",
-                    end_day_str,
-                ))
-        except Exception:
-            pass
+        # 4. Módulo 3: Cooldown por racha perdedora hoy (Naranja — restringido a las cuentas del usuario firmado)
+        if idUsuario is not None and int(idUsuario) > 0:
+            try:
+                cd_rows = db.execute(text("""
+                    SELECT t.idCuenta, c.Nombre, t.strategy, t.symbol, t.pnl
+                    FROM trades t
+                    JOIN cuenta c ON c.idCuenta = t.idCuenta
+                    JOIN usuarioCuenta uc ON uc.idCuenta = c.idCuenta
+                    WHERE uc.idUsuario = :uid
+                      AND uc.activo = 1
+                      AND t.status = 'CLOSED'
+                      AND DATE(t.closeTime) = CURDATE()
+                      AND c.Activo = 1 AND COALESCE(c.Concentradora, 0) = 0
+                      AND UPPER(COALESCE(t.strategy, '')) NOT IN ('RATIO', 'RATIOS', 'CONCILIACION', 'DEPÓSITO', 'RETIRO', 'DEPOSITO')
+                    ORDER BY t.idCuenta, t.strategy, t.symbol, t.closeTime DESC, t.idTrade DESC
+                """), {"uid": int(idUsuario)}).fetchall()
+                grouped = {}
+                for cid, cname, st, sym, pnl in cd_rows:
+                    key = (str(cname), str(st).upper(), str(sym).upper())
+                    grouped.setdefault(key, []).append(float(pnl or 0.0))
+                in_cd = []
+                for (cname, st, sym), pnls in grouped.items():
+                    if len(pnls) >= MAX_CONSECUTIVE_DAILY_LOSSES and all(p < 0.0 for p in pnls[:MAX_CONSECUTIVE_DAILY_LOSSES]):
+                        in_cd.append(f"{cname} ({st} {sym})")
+                if in_cd:
+                    shown = ", ".join(in_cd[:3]) + (f" y {len(in_cd)-3} más" if len(in_cd) > 3 else "")
+                    items.append(_mk_item(
+                        -9006,
+                        f"🧊 Pausa preventiva hasta medianoche por 2 pérdidas seguidas hoy en: {shown}.",
+                        "#ea580c",
+                        end_day_str,
+                    ))
+            except Exception:
+                pass
 
         # 5. Módulo 1: Régimen de Mercado (Rango Muerto / Sin Liquidez) con caché 120s (Naranja)
         try:
@@ -790,7 +850,7 @@ def getActiveGuardModeTickerItems(dbSession=None) -> list:
             if dead_list:
                 shown_r = ", ".join(dead_list[:5]) + (f" y {len(dead_list)-5} más" if len(dead_list) > 5 else "")
                 items.append(_mk_item(
-                    -9007,
+                    -9009,
                     f"📉 Mercado sin tendencia clara o con bajo volumen en {shown_r}: entradas en pausa hasta que regrese la liquidez.",
                     "#ea580c",
                     end_day_str,

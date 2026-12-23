@@ -14688,11 +14688,11 @@ class AnuncioCreateRequest(BaseModel):
 
 
 @router.get("/anuncios/vigentes")
-def getAnunciosVigentesEndpoint():
-    """Devuelve los anuncios vigentes en la fecha y hora actuales para la barra deslizante BMV."""
+def getAnunciosVigentesEndpoint(username: Optional[str] = None, idUsuario: Optional[int] = None):
+    """Devuelve los anuncios vigentes en la fecha y hora actuales (avisos por cuenta filtrados por usuario firmado)."""
     try:
         from backend.services.anunciosService import getVigentesAnuncios
-        items = getVigentesAnuncios()
+        items = getVigentesAnuncios(idUsuario=idUsuario, username=username)
         return {"status": "success", "count": len(items), "anuncios": items}
     except Exception as e:
         logger.error(f"Error consultando anuncios vigentes: {e}")

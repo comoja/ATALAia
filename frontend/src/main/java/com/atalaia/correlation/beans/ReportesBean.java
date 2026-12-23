@@ -456,11 +456,16 @@ public class ReportesBean implements Serializable {
                 this.nuevoFolio = "";
                 this.nuevaFecha = LocalDate.now();
 
-                DashboardBean.invalidateUserAccountsCache(null);
-                loadUserAccounts();
-                consultarEstadoCuenta();
+                org.primefaces.PrimeFaces.current().ajax().addCallbackParam("movGuardado", true);
+                org.primefaces.PrimeFaces.current().executeScript("try { PF('dlgMovimiento').hide(); } catch(e) {}");
 
-                org.primefaces.PrimeFaces.current().executeScript("PF('dlgMovimiento').hide();");
+                try {
+                    DashboardBean.invalidateUserAccountsCache(null);
+                    loadUserAccounts();
+                    consultarEstadoCuenta();
+                } catch (Exception exRefresh) {
+                    log.warn("Movimiento aplicado, error parcial al refrescar vista: {}", exRefresh.getMessage());
+                }
             } else {
                 javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
                         new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR,

@@ -21,7 +21,7 @@ import time
 import logging
 import threading
 from datetime import date, datetime, time as dt_time, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pytz
 from sqlalchemy import text
@@ -312,8 +312,7 @@ def inferPaisFromAnuncio(pais: Optional[str], mensaje: str = "", sourceKey: Opti
 
 
 _anunciosCacheLock = threading.Lock()
-_vigentesCache: Optional[List[Dict[str, Any]]] = None
-_vigentesCacheTs: float = 0.0
+_vigentesCacheByUser: Dict[int, Tuple[float, List[Dict[str, Any]]]] = {}
 _VIGENTES_CACHE_TTL_SEC = 15.0
 
 
@@ -348,9 +347,8 @@ def truncateMensaje(msg: str, maxLen: int = MAX_MENSAJE_LEN) -> str:
 
 
 def invalidateAnunciosCache() -> None:
-    global _vigentesCacheTs
     with _anunciosCacheLock:
-        _vigentesCacheTs = 0.0
+        _vigentesCacheByUser.clear()
 
 
 def ensureAnunciosTable(dbSession=None) -> None:
@@ -717,19 +715,36 @@ def registrarAnuncioEmisora(symbol: str, estrategia: str = "", usuario: str = "a
         return None
 
 
-def getVigentesAnuncios(forceRefresh: bool = False) -> List[Dict[str, Any]]:
-    """Retorna todos los anuncios vigentes en la fecha y hora actuales (ordenados por impacto: rojo > naranja > verde)."""
-    global _vigentesCache, _vigentesCacheTs
+def getVigentesAnuncios(
+    forceRefresh: bool = False,
+    idUsuario: Optional[int] = None,
+    username: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Retorna los anuncios vigentes en la fecha y hora actuales, filtrando avisos por cuenta al usuario firmado."""
     nowTs = time.time()
-    if not forceRefresh:
-        with _anunciosCacheLock:
-            if _vigentesCache is not None and (nowTs - _vigentesCacheTs < _VIGENTES_CACHE_TTL_SEC):
-                return list(_vigentesCache)
-
     from backend.database.models import SessionLocal
 
     db = SessionLocal()
     try:
+        uid = int(idUsuario) if (idUsuario is not None and int(idUsuario) > 0) else None
+        if uid is None and username:
+            u_clean = str(username).strip()
+            if u_clean:
+                u_row = db.execute(text("""
+                    SELECT idUsuario FROM usuario
+                    WHERE UPPER(username) = UPPER(:u) OR UPPER(email) = UPPER(:u)
+                    LIMIT 1
+                """), {"u": u_clean}).fetchone()
+                if u_row and u_row[0]:
+                    uid = int(u_row[0])
+
+        cache_key = uid or 0
+        if not forceRefresh:
+            with _anunciosCacheLock:
+                cached = _vigentesCacheByUser.get(cache_key)
+                if cached is not None and (nowTs - cached[0] < _VIGENTES_CACHE_TTL_SEC):
+                    return list(cached[1])
+
         ensureAnunciosTable(db)
         nowStr = datetime.now(CST_TZ).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         rows = db.execute(text("""
@@ -747,10 +762,10 @@ def getVigentesAnuncios(forceRefresh: bool = False) -> List[Dict[str, Any]]:
         """), {"nowDt": nowStr}).fetchall()
 
         items = []
-        # Inyectar en tiempo real los modos activos de RiskGuard (persisten mientras estén activos)
+        # Inyectar en tiempo real los modos activos de RiskGuard (globales + cuentas del usuario firmado)
         try:
             from backend.services.riskGuardService import getActiveGuardModeTickerItems
-            guard_items = getActiveGuardModeTickerItems(dbSession=db)
+            guard_items = getActiveGuardModeTickerItems(dbSession=db, idUsuario=uid)
             if guard_items:
                 items.extend(guard_items)
         except Exception as _eGuard:
@@ -769,11 +784,11 @@ def getVigentesAnuncios(forceRefresh: bool = False) -> List[Dict[str, Any]]:
                 "impactoLabel": impactLabelFromColor(impColor),
                 "pais": paisCode,
                 "esAutomatico": str(r[4] or "").lower() == "automatico",
+                "estiloInverso": str(r[7] or "").strip().upper().startswith("HOLIDAY:"),
             })
 
         with _anunciosCacheLock:
-            _vigentesCache = items
-            _vigentesCacheTs = nowTs
+            _vigentesCacheByUser[cache_key] = (nowTs, items)
         return list(items)
     finally:
         db.close()
