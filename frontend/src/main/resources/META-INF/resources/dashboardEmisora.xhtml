@@ -938,7 +938,7 @@
                                 '<div style="display:flex;align-items:center;gap:5px;min-width:0;">' +
                                     '<input type="checkbox" ' + checked + ' onchange="emToggleTradeBox(' + t.idTrade + ');" title="Mostrar/ocultar cajón TP/SL en gráfica" />' +
                                     getEmStratIcon(t.strategy, col) +
-                                    '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + stEsc + '\', \'' + symEsc + '\');" style="font-weight:900;color:' + col + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + t.strategy + (t.timeframe ? (' (' + t.timeframe + ')') : '') + '</span>' +
+                                    '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + stEsc + '\', \'' + symEsc + '\');" style="font-weight:900;color:' + col + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + t.strategy + (t.strategyConfigId ? (' ' + t.strategyConfigId) : '') + (t.timeframe ? (' (' + t.timeframe + ')') : '') + '</span>' +
                                 '</div>' +
                                 '<div style="text-align:center;white-space:nowrap;">' +
                                     '<span style="background:' + dirBg + ';color:#fff;padding:0 5px;border-radius:4px;font-weight:800;margin-right:4px;">' + (t.isLong ? 'C' : 'V') + '</span>' +
@@ -991,7 +991,7 @@
                         var sSymEsc = String(data.symbol || _emSelectedSymbol || '').replace(/'/g, "\\'");
                         sHtml += '<div class="em-closed-row">' +
                             '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + sStEsc + '\', \'' + sSymEsc + '\');" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;color:' + scol + ';min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-                                getEmStratIcon(s.strategy, scol) + '<span>' + s.strategy + '</span>' +
+                                getEmStratIcon(s.strategy, scol) + '<span>' + s.strategy + (s.strategyConfigId ? (' ' + s.strategyConfigId) : '') + '</span>' +
                             '</span>' +
                             '<span style="text-align:center;color:#475569;white-space:nowrap;">' + s.ops + '/' + s.wins + ' · ' + fmtWrUsdPill(s.wr) + '</span>' +
                             '<span style="text-align:right;font-weight:800;color:' + pcol + ';white-space:nowrap;">' + fmtUsd(s.pnl) + '</span>' +

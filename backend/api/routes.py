@@ -16614,9 +16614,62 @@ def getEmisoraDashboardOverview(
         if idCuenta and int(idCuenta) > 0:
             q_params["idc"] = int(idCuenta)
 
+        # 1b. Mapa de IDs de configuración por estrategia para esta (idCuenta, symbol)
+        cfg_id_map: Dict[str, Optional[int]] = {}
+        if idCuenta and int(idCuenta) > 0:
+            _tbl_map = {
+                "RIDER": "userCART",
+                "SNIPER": "userSNIPER",
+                "BREAKOUT": "userBREAKOUT",
+                "SILVERBULLET": "userSILVERBULLET",
+                "QTREND": "userQTREND",
+                "ICHIMOKU": "userICHIMOKU",
+                "VWAP": "userVWAP",
+                "PATRON4H": "userPATRON4H",
+                "SPEEDBOT": "userSPEEDBOT",
+            }
+            for _st_k, _tbl in _tbl_map.items():
+                try:
+                    _rid = db.execute(text(f"""
+                        SELECT id FROM `{_tbl}`
+                        WHERE idCuenta = :idc
+                          AND UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                        ORDER BY COALESCE(borrado, 0) ASC, operar DESC, id DESC
+                        LIMIT 1
+                    """), {"idc": int(idCuenta), "sym": sym}).scalar()
+                    if _rid is not None:
+                        cfg_id_map[_st_k] = int(_rid)
+                except Exception:
+                    pass
+        ratio_setup_id_map: Dict[str, int] = {}
+        if idCuenta and int(idCuenta) > 0:
+            try:
+                _r_rows = db.execute(text("""
+                    SELECT id, numerador, denominador FROM user_ratios
+                    WHERE idCuenta = :idc
+                      AND (UPPER(REPLACE(numerador, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                           OR UPPER(REPLACE(denominador, '/', '')) = UPPER(REPLACE(:sym, '/', '')))
+                    ORDER BY COALESCE(borrado, 0) ASC, operar DESC, id ASC
+                """), {"idc": int(idCuenta), "sym": sym}).fetchall()
+                for _rid_r, _num_r, _den_r in _r_rows:
+                    _k1 = f"{str(_num_r or '').strip().upper()}-{str(_den_r or '').strip().upper()}"
+                    _k2 = f"{str(_den_r or '').strip().upper()}-{str(_num_r or '').strip().upper()}"
+                    ratio_setup_id_map[_k1] = int(_rid_r)
+                    ratio_setup_id_map.setdefault(_k2, int(_rid_r))
+                    cfg_id_map.setdefault("RATIO", int(_rid_r))
+            except Exception:
+                pass
+
+        def _resolve_cfg_id(st_key: str, setup_raw: Any = None) -> Optional[int]:
+            if st_key == "RATIO" and setup_raw:
+                _sn = "-".join(p.strip().upper() for p in str(setup_raw).split("-") if p.strip())
+                if _sn in ratio_setup_id_map:
+                    return ratio_setup_id_map[_sn]
+            return cfg_id_map.get(st_key)
+
         # 2. Posiciones OPEN de esta emisora en todas las estrategias
         open_db = db.execute(text(f"""
-            SELECT idTrade, idCuenta, strategy, symbol, direction, intervalo, size, entryPrice,
+            SELECT idTrade, idCuenta, strategy, setup, symbol, direction, intervalo, size, entryPrice,
                    stopLoss, takeProfit, isBreakEven, margin_used, ticketId, openTime, candleTime
             FROM trades
             WHERE status = 'OPEN'
@@ -16665,6 +16718,7 @@ def getEmisoraDashboardOverview(
             open_trades.append({
                 "idTrade": int(r["idTrade"]),
                 "strategy": st_u,
+                "strategyConfigId": _resolve_cfg_id(st_u, r.get("setup")),
                 "timeframe": str(r.get("intervalo") or "").strip(),
                 "symbol": sym,
                 "direction": "LARGO" if is_long else "CORTO",
@@ -16690,7 +16744,7 @@ def getEmisoraDashboardOverview(
 
         # 3. Operaciones CLOSED de esta emisora en el periodo [startDate, endDate]
         closed_db = db.execute(text(f"""
-            SELECT idTrade, strategy, symbol, direction, size, entryPrice, exitPrice,
+            SELECT idTrade, strategy, setup, symbol, direction, size, entryPrice, exitPrice,
                    COALESCE(pnl, 0) AS pnl, ticketId, openTime, closeTime
             FROM trades
             WHERE status = 'CLOSED'
@@ -16740,7 +16794,9 @@ def getEmisoraDashboardOverview(
                 "closeTime": c_txt,
                 "closeTimeMs": c_ms,
             })
-            ss = strat_sum.setdefault(st_u, {"strategy": st_u, "ops": 0, "wins": 0, "grossWin": 0.0, "grossLoss": 0.0, "pnl": 0.0})
+            _c_id = _resolve_cfg_id(st_u, r.get("setup"))
+            _ss_key = f"{st_u}:{_c_id}" if (st_u == "RATIO" and _c_id) else st_u
+            ss = strat_sum.setdefault(_ss_key, {"strategy": st_u, "strategyConfigId": _c_id, "ops": 0, "wins": 0, "grossWin": 0.0, "grossLoss": 0.0, "pnl": 0.0})
             ss["ops"] += 1
             if pnl_v > 0:
                 ss["wins"] += 1
@@ -16754,6 +16810,8 @@ def getEmisoraDashboardOverview(
             gw_s, gl_s = float(ss["grossWin"]), float(ss["grossLoss"])
             ss["wrCount"] = round((ss["wins"] / ss["ops"]) * 100.0, 1) if ss["ops"] > 0 else 0.0
             ss["wr"] = round((gw_s / (gw_s + gl_s)) * 100.0, 1) if (gw_s + gl_s) > 0 else 0.0
+            if ss.get("strategyConfigId") is None:
+                ss["strategyConfigId"] = cfg_id_map.get(ss["strategy"])
             summary_list.append(ss)
 
         return {
