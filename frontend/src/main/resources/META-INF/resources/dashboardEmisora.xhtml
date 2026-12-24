@@ -75,7 +75,7 @@
             top: 0;
             z-index: 2;
             display: grid;
-            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
+            grid-template-columns: 1.12fr 0.56fr 0.56fr 0.78fr 0.74fr;
             gap: 4px;
             padding: 6px 8px;
             font-size: 1.02rem;
@@ -91,7 +91,7 @@
             bottom: 0;
             z-index: 2;
             display: grid;
-            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
+            grid-template-columns: 1.12fr 0.56fr 0.56fr 0.78fr 0.74fr;
             gap: 4px;
             align-items: center;
             padding: 6px 8px;
@@ -106,7 +106,7 @@
         }
         .em-sym-row {
             display: grid;
-            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
+            grid-template-columns: 1.12fr 0.56fr 0.56fr 0.78fr 0.74fr;
             gap: 4px;
             align-items: center;
             padding: 6px 8px;
@@ -767,23 +767,26 @@
             }
             var html = '<div class="em-sym-head">' +
                 '<span>Emisora</span>' +
+                '<span style="text-align:center;">O/W</span>' +
                 '<span style="text-align:center;">WR$</span>' +
                 '<span style="text-align:right;">$W</span>' +
                 '<span style="text-align:right;">PnL</span>' +
             '</div>';
-            var totClosed = 0.0, totOpen = 0.0, totOpenCnt = 0, totClosedCnt = 0, totGw = 0.0, totGl = 0.0;
+            var totClosed = 0.0, totOpen = 0.0, totOpenCnt = 0, totClosedCnt = 0, totClosedWins = 0, totGw = 0.0, totGl = 0.0;
             for (var i = 0; i < list.length; i++) {
                 var it = list[i];
                 totClosed += Number(it.closedPnl || 0);
                 totOpen += Number(it.openPnl || 0);
                 totOpenCnt += Number(it.openCount || 0);
                 totClosedCnt += Number(it.closedCount || 0);
+                totClosedWins += Number(it.closedWins || 0);
                 totGw += Number(it.closedGrossWin || 0);
                 totGl += Number(it.closedGrossLoss || 0);
                 var isAct = (it.symbol === _emSelectedSymbol);
                 var openBadge = it.openCount > 0
                     ? '<span style="background:#0284c7;color:#fff;padding:1px 6px;border-radius:8px;font-size:0.82rem;font-weight:800;margin-left:5px;" title="Posiciones abiertas">' + it.openCount + '</span>'
                     : '';
+                var owTxt = it.closedCount > 0 ? (it.closedCount + '/' + Number(it.closedWins || 0)) : '—';
                 var wCol = it.closedPnl > 0.004 ? '#047857' : (it.closedPnl < -0.004 ? '#dc2626' : '#64748b');
                 var wTxt = it.closedCount > 0 ? fmtUsd(it.closedPnl) : '—';
                 var wrHtml = '<span style="color:#94a3b8;">—</span>';
@@ -803,6 +806,7 @@
                 var safeSym = it.symbol.replace(/'/g, '');
                 html += '<div class="em-sym-row' + (isAct ? ' active' : '') + '" onclick="emSelectSymbol(\'' + safeSym + '\');">' +
                     '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.symbol + openBadge + '</span>' +
+                    '<span style="text-align:center;color:#475569;font-weight:700;white-space:nowrap;">' + owTxt + '</span>' +
                     '<span style="text-align:center;">' + wrHtml + '</span>' +
                     '<span style="text-align:right;font-size:0.96rem;font-weight:700;color:' + wCol + ';">' + wTxt + '</span>' +
                     '<span style="text-align:right;font-size:0.96rem;font-weight:800;color:' + opCol + ';">' + opTxt + '</span>' +
@@ -821,8 +825,10 @@
             var totWCol = totClosed > 0.004 ? '#047857' : (totClosed < -0.004 ? '#dc2626' : '#475569');
             var totOpCol = totOpen > 0.004 ? '#047857' : (totOpen < -0.004 ? '#dc2626' : '#475569');
             var totOpenBdg = totOpenCnt > 0 ? ' <span style="background:#0284c7;color:#fff;padding:1px 6px;border-radius:8px;font-size:0.80rem;font-weight:800;">' + totOpenCnt + '</span>' : '';
+            var totOwTxt = totClosedCnt > 0 ? (totClosedCnt + '/' + totClosedWins) : '—';
             html += '<div class="em-sym-foot">' +
                 '<span>TOTAL' + totOpenBdg + '</span>' +
+                '<span style="text-align:center;color:#334155;white-space:nowrap;">' + totOwTxt + '</span>' +
                 '<span style="text-align:center;">' + totWrHtml + '</span>' +
                 '<span style="text-align:right;color:' + totWCol + ';">' + (totClosedCnt > 0 ? fmtUsd(totClosed) : '—') + '</span>' +
                 '<span style="text-align:right;color:' + totOpCol + ';">' + (totOpenCnt > 0 ? fmtUsd(totOpen) : '—') + '</span>' +

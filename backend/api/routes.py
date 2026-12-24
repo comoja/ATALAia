@@ -16445,7 +16445,11 @@ def getEmisoraDashboardSymbols(
             gl_v = float(v.get("closedGrossLoss") or 0.0)
             v["closedWrUsd"] = round((gw_v / (gw_v + gl_v)) * 100.0, 1) if (gw_v + gl_v) > 0 else None
         items = sorted(
-            [v for v in sym_map.values() if str(v.get("symbol", "")).strip().upper() != "CASH"],
+            [
+                v for v in sym_map.values()
+                if str(v.get("symbol", "")).strip().upper() != "CASH"
+                and (int(v.get("closedCount", 0) or 0) > 0 or int(v.get("openCount", 0) or 0) > 0)
+            ],
             key=lambda x: (-float(x["closedPnl"]), -float(x.get("openPnl", 0.0)), str(x["symbol"]).upper()),
         )
         return {
