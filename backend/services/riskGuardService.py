@@ -374,10 +374,29 @@ def isMarketRegimeBlocked(
         if adx is None:
             return False, ""
 
-        if adx < REGIME_MIN_ADX and atr_ratio < REGIME_MIN_ATR_RATIO:
+        # Régimen estacional dinámico (Normal / Transición Verano / Baja Liquidez Festivo)
+        smode = getSeasonalRegimeMode()
+        eff_min_adx = float(smode.get("min_adx", REGIME_MIN_ADX))
+        is_low_liq = (smode.get("mode") == "LOW_LIQ")
+
+        # Confirmación de 2 velas cerradas en modo Baja Liquidez (evita mechas aisladas de apertura)
+        adx_prev = adx
+        if is_low_liq and len(highs) >= 36:
+            _p_adx, _, _ = _compute_adx_atr_series(highs[:-1], lows[:-1], closes[:-1], period=14)
+            if _p_adx is not None:
+                adx_prev = _p_adx
+
+        if is_low_liq and strat_u in FAST_BREAKOUT_STRATS:
+            if min(adx, adx_prev) < 26.0 or atr_ratio < 0.85:
+                return True, (
+                    f"📉 [REGIME GUARD · BAJA LIQUIDEZ] {symbol} ({strategy} {tf}) sin expansión sostenida: "
+                    f"ADX={adx:.1f}/{adx_prev:.1f} (<26) o ATR={atr_ratio*100:.0f}% (<85%). Entrada omitida."
+                )
+
+        if (adx < eff_min_adx or (is_low_liq and adx_prev < eff_min_adx)) and atr_ratio < (0.80 if is_low_liq else REGIME_MIN_ATR_RATIO):
             return True, (
-                f"📉 [REGIME GUARD] {symbol} ({tf}) en rango muerto: ADX={adx:.1f} (<{REGIME_MIN_ADX:.0f}) "
-                f"y ATR={atr_ratio*100:.0f}% de su media (<{REGIME_MIN_ATR_RATIO*100:.0f}%). Entrada omitida."
+                f"📉 [REGIME GUARD] {symbol} ({tf}) en rango muerto: ADX={adx:.1f} (<{eff_min_adx:.0f}) "
+                f"y ATR={atr_ratio*100:.0f}% de su media. Entrada omitida."
             )
 
         if len(vols) >= 21:
@@ -456,18 +475,21 @@ def isDeadSessionBlocked(
                 )
             return False, ""
 
-        # 2. Apertura dominical (Dom >= 17:00 NY) o madrugada del lunes antes de Londres (< 02:00 NY)
-        if (wd == 6 and hr >= 17) or (wd == 0 and hr < 2):
+        smode_ds = getSeasonalRegimeMode(now_ny=dt)
+        london_hr = int(smode_ds.get("london_open_ny_hour", 2))
+
+        # 2. Apertura dominical (Dom >= 17:00 NY) o madrugada del lunes antes de Londres
+        if (wd == 6 and hr >= 17) or (wd == 0 and hr < london_hr):
             return True, (
                 f"🕒 [DEAD SESSION] {symbol} ({strategy}): apertura dominical/pre-Londres "
-                f"({dt.strftime('%a %H:%M')} NY). Esperando liquidez de Londres (02:00 NY)."
+                f"({dt.strftime('%a %H:%M')} NY). Esperando liquidez de Londres ({london_hr:02d}:00 NY)."
             )
 
-        # 3. Sesión asiática muerta (17:00-01:59 NY) para activos de Londres/NY (no JPY/AUD/NZD)
-        if not is_asia_pair and (hr >= 17 or hr < 2):
+        # 3. Sesión asiática muerta (en baja liquidez retrasa 60m hasta 03:00 NY)
+        if not is_asia_pair and (hr >= 17 or hr < london_hr):
             return True, (
                 f"🕒 [DEAD SESSION] {symbol} ({strategy}): fuera de sesión activa Londres+NY "
-                f"({dt.strftime('%H:%M')} NY; ventana activa 02:00-17:00 NY)."
+                f"({dt.strftime('%H:%M')} NY; ventana activa {london_hr:02d}:00-17:00 NY)."
             )
 
         return False, ""
@@ -547,9 +569,14 @@ def isLossStreakCooldownBlocked(
 
 
 # =============================================================================
-# MÓDULO 4: MODO AUTOMÁTICO FESTIVOS / BAJA LIQUIDEZ (RIESGO AL 50%)
+# MÓDULO 4: MODOS ESTACIONALES (NORMAL / VERANO LENTO / BAJA LIQUIDEZ) + SL ANTI-BARRIDO
 # =============================================================================
 HOLIDAY_RISK_MULTIPLIER = 0.50
+TRANSITION_RISK_MULTIPLIER = 0.75
+FAST_BREAKOUT_STRATS = {"VWAP", "BREAKOUT", "SILVERBULLET", "PATRON4H"}
+SL_MIN_PCT_FOREX = 0.0018
+SL_MIN_PCT_INDEX = 0.0035
+SL_MIN_PCT_CRYPTO = 0.0060
 
 
 def _easter_sunday(year: int):
@@ -572,15 +599,23 @@ def _easter_sunday(year: int):
     return date(year, month, day)
 
 
-def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
+def getSeasonalRegimeMode(now_ny=None) -> dict:
     """
-    Detecta ventanas anuales de baja liquidez institucional (hora NY):
-      - Navidad / Año Nuevo: 21 dic – 3 ene
-      - Semana Santa (Jueves y Viernes Santo)
-      - Independencia EEUU: 3 – 5 jul
-      - Thanksgiving EEUU (4o jueves y viernes de noviembre)
-    Retorna (is_holiday_mode, risk_multiplier, reason).
+    Determina el modo estacional del mercado (hora NY):
+      - LOW_LIQ (50% riesgo, ADX>=23 en 2 velas, Londres 03:00 NY, rupturas rápidas ultra-selectivas):
+          Navidad/Año Nuevo (21 dic – 5 ene), Semana Santa, 3–5 jul, Thanksgiving.
+      - TRANSITION (75% riesgo, ADX>=21, Londres 02:00 NY):
+          Verano lento (julio y agosto fuera de 3–5 jul).
+      - NORMAL (100% riesgo, ADX>=18, Londres 02:00 NY):
+          Resto del año.
     """
+    default_normal = {
+        "mode": "NORMAL",
+        "risk_mult": 1.0,
+        "min_adx": REGIME_MIN_ADX,
+        "london_open_ny_hour": 2,
+        "reason": "",
+    }
     try:
         from datetime import datetime, date, timedelta
         import pytz
@@ -594,30 +629,165 @@ def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
         d = dt.date()
         y, mo, dy = d.year, d.month, d.day
 
-        # 1. Navidad y Año Nuevo (21 dic – 3 ene)
-        if (mo == 12 and dy >= 21) or (mo == 1 and dy <= 3):
-            return True, HOLIDAY_RISK_MULTIPLIER, "🎄 Periodo festivo (Navidad y Año Nuevo, 21 dic al 3 ene): operamos a mitad de riesgo por baja liquidez"
-
-        # 2. Independencia EEUU (3 – 5 jul)
+        if (mo == 12 and dy >= 21) or (mo == 1 and dy <= 5):
+            return {
+                "mode": "LOW_LIQ",
+                "risk_mult": HOLIDAY_RISK_MULTIPLIER,
+                "min_adx": 23.0,
+                "london_open_ny_hour": 3,
+                "reason": "🎄 Modo Baja Liquidez (Navidad y Año Nuevo, 21 dic al 5 ene): riesgo al 50%, filtro estricto y Londres 03:00 NY",
+            }
         if mo == 7 and 3 <= dy <= 5:
-            return True, HOLIDAY_RISK_MULTIPLIER, "🎆 Periodo festivo (Independencia de EE. UU.): operamos a mitad de riesgo por baja liquidez"
-
-        # 3. Semana Santa (Jueves y Viernes Santo)
+            return {
+                "mode": "LOW_LIQ",
+                "risk_mult": HOLIDAY_RISK_MULTIPLIER,
+                "min_adx": 23.0,
+                "london_open_ny_hour": 3,
+                "reason": "🎆 Modo Baja Liquidez (Independencia de EE. UU.): riesgo al 50% y filtro estricto",
+            }
         easter = _easter_sunday(y)
         if d in (easter - timedelta(days=3), easter - timedelta(days=2)):
-            return True, HOLIDAY_RISK_MULTIPLIER, "⛪ Periodo festivo (Semana Santa): operamos a mitad de riesgo por baja liquidez"
-
-        # 4. Thanksgiving EEUU (4o jueves de noviembre y viernes siguiente)
+            return {
+                "mode": "LOW_LIQ",
+                "risk_mult": HOLIDAY_RISK_MULTIPLIER,
+                "min_adx": 23.0,
+                "london_open_ny_hour": 3,
+                "reason": "⛪ Modo Baja Liquidez (Semana Santa): riesgo al 50% y filtro estricto",
+            }
         nov1 = date(y, 11, 1)
         first_thu = nov1 + timedelta(days=(3 - nov1.weekday()) % 7)
         thanksgiving = first_thu + timedelta(weeks=3)
         if d in (thanksgiving, thanksgiving + timedelta(days=1)):
-            return True, HOLIDAY_RISK_MULTIPLIER, "🦃 Periodo festivo (Acción de Gracias en EE. UU.): operamos a mitad de riesgo por baja liquidez"
+            return {
+                "mode": "LOW_LIQ",
+                "risk_mult": HOLIDAY_RISK_MULTIPLIER,
+                "min_adx": 23.0,
+                "london_open_ny_hour": 3,
+                "reason": "🦃 Modo Baja Liquidez (Acción de Gracias EE. UU.): riesgo al 50% y filtro estricto",
+            }
+        if mo in (7, 8):
+            return {
+                "mode": "TRANSITION",
+                "risk_mult": TRANSITION_RISK_MULTIPLIER,
+                "min_adx": 21.0,
+                "london_open_ny_hour": 2,
+                "reason": "☀️ Modo Verano Lento (julio–agosto): riesgo al 75% y filtro de tendencia moderado",
+            }
 
-        return False, 1.0, ""
+        # 6. Domingo completo (baja liquidez de fin de semana en cripto y apertura dominical)
+        wd_ny = dt.weekday()
+        if wd_ny == 6:
+            return {
+                "mode": "TRANSITION",
+                "risk_mult": HOLIDAY_RISK_MULTIPLIER,
+                "min_adx": 22.0,
+                "london_open_ny_hour": 2,
+                "reason": "📉 Modo Domingo (baja liquidez de fin de semana): riesgo reducido al 50% y filtro más selectivo",
+            }
+
+        # 7. Tarde de Viernes (>= 12:00 NY / 11:00 CDMX): cierre de libros institucional antes del fin de semana
+        if wd_ny == 4 and dt.hour >= 12:
+            return {
+                "mode": "TRANSITION",
+                "risk_mult": TRANSITION_RISK_MULTIPLIER,
+                "min_adx": 22.0,
+                "london_open_ny_hour": 2,
+                "reason": "📉 Tarde de viernes: riesgo reducido al 75% y filtro más selectivo antes del cierre semanal",
+            }
+
+        return default_normal
     except Exception as exc:
-        logger.debug(f"getHolidayLowLiquidityMode omitido: {exc}")
-        return False, 1.0, ""
+        logger.debug(f"getSeasonalRegimeMode omitido: {exc}")
+        return default_normal
+
+
+def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
+    """Wrapper retrocompatible sobre getSeasonalRegimeMode()."""
+    sm = getSeasonalRegimeMode(now_ny=now_ny)
+    is_active = sm.get("mode") in ("LOW_LIQ", "TRANSITION")
+    return is_active, float(sm.get("risk_mult", 1.0)), str(sm.get("reason", ""))
+
+
+def isStopLossTooTightBlocked(
+    symbol: str,
+    entryPrice: float,
+    slPrice: Optional[float],
+    strategy: str = "",
+    timeframe: str = "15min",
+    dbSession=None,
+) -> Tuple[bool, str]:
+    """
+    Protección anti-barrido de Stop Loss en baja volatilidad:
+    Impide abrir posiciones cuyo SL esté demasiado pegado al precio de entrada frente
+    al spread/ruido estructural del activo o al ATR promedio de 60 velas.
+    """
+    strat_u = str(strategy or "").strip().upper()
+    if not symbol or strat_u in ("RATIO", "RATIOS", "CONCILIACION"):
+        return False, ""
+    if slPrice is None or float(slPrice or 0) <= 0 or float(entryPrice or 0) <= 0:
+        return False, ""
+
+    ep = float(entryPrice)
+    sl = float(slPrice)
+    sl_dist = abs(ep - sl)
+    sl_pct = sl_dist / ep
+
+    sym_u = str(symbol).upper().strip()
+    is_crypto = any(tok in sym_u for tok in CRYPTO_TOKENS)
+    is_forex = ("/" in sym_u and not is_crypto and not any(m in sym_u for m in ("XAU", "XAG", "XTI", "XBR")))
+
+    min_pct = SL_MIN_PCT_CRYPTO if is_crypto else (SL_MIN_PCT_FOREX if is_forex else SL_MIN_PCT_INDEX)
+    sm = getSeasonalRegimeMode()
+    if sm.get("mode") == "LOW_LIQ":
+        min_pct *= 1.15
+
+    if sl_pct < min_pct:
+        return True, (
+            f"🛡️ [SL ANTI-BARRIDO] {symbol} ({strategy}): SL a {sl_pct*100:.2f}% (< piso mínimo {min_pct*100:.2f}%). "
+            f"Demasiado pegado al spread/ruido actual; entrada omitida."
+        )
+
+    own_session = False
+    db = dbSession
+    if db is None:
+        try:
+            from backend.database.models import SessionLocal
+        except Exception:
+            from database.models import SessionLocal
+        db = SessionLocal()
+        own_session = True
+    try:
+        tf_norm = str(timeframe or "15min").strip().lower()
+        rows = db.execute(text("""
+            SELECT high, low, close FROM candles
+            WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+              AND timeframe = :tf
+            ORDER BY timestamp DESC LIMIT 60
+        """), {"sym": symbol, "tf": tf_norm}).fetchall()
+        if len(rows) >= 25:
+            rows = list(reversed(rows))
+            hi = [float(r[0]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+            lo = [float(r[1]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+            cl = [float(r[2]) for r in rows if r[0] is not None and r[1] is not None and r[2] is not None]
+            _, atr_now, atr_ratio = _compute_adx_atr_series(hi, lo, cl, period=14)
+            if atr_now and atr_now > 0 and atr_ratio and atr_ratio > 0:
+                atr_mean = atr_now / atr_ratio
+                atr_mult = 1.20 if sm.get("mode") == "LOW_LIQ" else 1.05
+                min_atr_sl = atr_mean * atr_mult
+                if sl_dist < min_atr_sl:
+                    return True, (
+                        f"🛡️ [SL ANTI-BARRIDO] {symbol} ({strategy}): distancia SL ({sl_dist:.5f}) < "
+                        f"{atr_mult:.2f}x ATR medio ({min_atr_sl:.5f}). Entrada omitida."
+                    )
+    except Exception as exc:
+        logger.debug(f"isStopLossTooTightBlocked ATR check omitido para {symbol}: {exc}")
+    finally:
+        if own_session:
+            try:
+                db.close()
+            except Exception:
+                pass
+    return False, ""
 
 
 # =============================================================================
@@ -656,16 +826,15 @@ def getActiveGuardModeTickerItems(dbSession=None, idUsuario: Optional[int] = Non
             "estiloInverso": True,
         }
 
-    # 1. Módulo 4: Modo Festivo / Baja Liquidez (Rojo)
+    # 1. Módulo 4: Modos Estacionales Automáticos (Rojo en Baja Liquidez, Naranja en Verano Lento)
     try:
-        hol_on, hol_mult, hol_rsn = getHolidayLowLiquidityMode()
-        if hol_on:
-            items.append(_mk_item(
-                -9001,
-                f"{hol_rsn} para cuidar tu capital.",
-                "#dc2626",
-                end_day_str,
-            ))
+        sm_live = getSeasonalRegimeMode()
+        sm_mode = sm_live.get("mode", "NORMAL")
+        sm_rsn = str(sm_live.get("reason") or "").strip()
+        if sm_mode == "LOW_LIQ" and sm_rsn:
+            items.append(_mk_item(-9001, f"{sm_rsn}.", "#dc2626", end_day_str))
+        elif sm_mode == "TRANSITION" and sm_rsn:
+            items.append(_mk_item(-9001, f"{sm_rsn}.", "#ea580c", end_day_str))
     except Exception:
         pass
 
@@ -730,17 +899,19 @@ def getActiveGuardModeTickerItems(dbSession=None, idUsuario: Optional[int] = Non
                 "#ea580c",
                 end_day_str,
             ))
-        if (wd == 6 and hr >= 17) or (wd == 0 and hr < 2):
+        _sm_tk = getSeasonalRegimeMode(now_ny=dt_ny)
+        _lon_tk = int(_sm_tk.get("london_open_ny_hour", 2))
+        if (wd == 6 and hr >= 17) or (wd == 0 and hr < _lon_tk):
             items.append(_mk_item(
                 -9003,
-                "🕒 Apertura de semana con poca liquidez: nuevas entradas en pausa hasta la apertura de Londres (02:00 NY).",
+                f"🕒 Apertura de semana con poca liquidez: nuevas entradas en pausa hasta las {_lon_tk:02d}:00 NY.",
                 "#ea580c",
                 end_day_str,
             ))
-        elif wd < 5 and (hr >= 17 or hr < 2):
+        elif wd < 5 and (hr >= 17 or hr < _lon_tk):
             items.append(_mk_item(
                 -9004,
-                "🕒 Horario asiático: activos de Europa y América en pausa hasta las 02:00 NY (siguen activos pares de Asia y cripto).",
+                f"🕒 Horario asiático: activos de Europa y América en pausa hasta las {_lon_tk:02d}:00 NY (siguen activos pares de Asia y cripto).",
                 "#ea580c",
                 end_day_str,
             ))

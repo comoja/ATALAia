@@ -544,7 +544,8 @@ def calculateSilverBulletAnalysis(
             exitReason = "EN_CURSO"
             curSl = slPx
             beTriggered = False
-            beLevel = entryPx + (tpPx - entryPx) * 0.50 if direction == "LARGO" else entryPx - (entryPx - tpPx) * 0.50
+            _sb_bed = max(abs(entryPx - slPx) * 0.85, abs(tpPx - entryPx) * 0.55)
+            beLevel = entryPx + _sb_bed if direction == "LARGO" else entryPx - _sb_bed
 
             for tsE in df_after.index:
                 posE = tsToPos[tsE]

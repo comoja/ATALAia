@@ -16348,7 +16348,8 @@ def getEmisoraDashboardSymbols(
             SELECT symbol, strategy, direction, entryPrice, size
             FROM trades
             WHERE status = 'OPEN'
-              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO', 'CONCILIACION')
+              AND UPPER(TRIM(COALESCE(symbol, ''))) != 'CASH'
               {acc_filter}
         """), params).fetchall()
         px_cache: Dict[str, float] = {}
@@ -16400,7 +16401,8 @@ def getEmisoraDashboardSymbols(
             FROM trades
             WHERE status = 'CLOSED'
               AND closeTime >= :dt_s AND closeTime <= :dt_e
-              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO')
+              AND UPPER(COALESCE(strategy, '')) NOT IN ('DEPÓSITO', 'RETIRO', 'DEPOSITO', 'CONCILIACION')
+              AND UPPER(TRIM(COALESCE(symbol, ''))) != 'CASH'
               {acc_filter}
             GROUP BY symbol
         """), params).fetchall()
@@ -16435,7 +16437,7 @@ def getEmisoraDashboardSymbols(
                     pass
 
         items = sorted(
-            sym_map.values(),
+            [v for v in sym_map.values() if str(v.get("symbol", "")).strip().upper() != "CASH"],
             key=lambda x: (-float(x["closedPnl"]), -float(x.get("openPnl", 0.0)), str(x["symbol"]).upper()),
         )
         return {
@@ -16621,6 +16623,8 @@ def getEmisoraDashboardOverview(
             st_u = str(r["strategy"] or "").strip().upper()
             if st_u == "CART":
                 st_u = "RIDER"
+            elif st_u in ("RATIOS", "COBERTURA", "COBERTURA INICIAL"):
+                st_u = "RATIO"
             d_str = str(r["direction"] or "LARGO").upper()
             is_long = ("LARG" in d_str or "BUY" in d_str or "COMP" in d_str)
             ep = float(r["entryPrice"] or 0.0)
@@ -16695,6 +16699,8 @@ def getEmisoraDashboardOverview(
             st_u = str(r["strategy"] or "").strip().upper()
             if st_u == "CART":
                 st_u = "RIDER"
+            elif st_u in ("RATIOS", "COBERTURA", "COBERTURA INICIAL"):
+                st_u = "RATIO"
             d_str = str(r["direction"] or "LARGO").upper()
             is_long = ("LARG" in d_str or "BUY" in d_str or "COMP" in d_str)
             pnl_v = round(float(r["pnl"] or 0.0), 2)

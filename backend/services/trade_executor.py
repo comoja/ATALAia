@@ -659,6 +659,23 @@ def _execute_single_asset_entry_impl(
     except Exception as _e_hol:
         logger.debug(f"getHolidayLowLiquidityMode omitido: {_e_hol}")
 
+    # 1.45 Piso mínimo de Stop Loss anti-barrido (evita SL demasiado pegado al spread/ruido en baja volatilidad)
+    try:
+        from backend.services.riskGuardService import isStopLossTooTightBlocked
+        _sl_blk, _sl_rsn = isStopLossTooTightBlocked(
+            symbol=symbol,
+            entryPrice=price,
+            slPrice=sl,
+            strategy=strategy,
+            timeframe=intervalo or "15min",
+            dbSession=dbSession,
+        )
+        if _sl_blk:
+            logger.warning(f"⛔ [{strategy}] Cuenta #{idCuenta} {symbol}: {_sl_rsn}")
+            return {"success": False, "error": _sl_rsn, "sl_too_tight": True}
+    except Exception as _e_sl:
+        logger.debug(f"isStopLossTooTightBlocked omitido: {_e_sl}")
+
     # 1.5 Guardia de Riesgo Máximo en Dólares al Stop Loss
     try:
         from backend.services.riskGuardService import isTradeRiskUsdBlocked

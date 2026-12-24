@@ -224,13 +224,14 @@ def calculateVwapAnalysis(
             exitReason = None
 
             if isL:
+                _r_u = abs(ep - float(activeSim.get("origSl", curSl)))
+                _be_d = max(_r_u * 0.85, abs(tp - ep) * 0.55)
                 if usarBreakEven and not activeSim["beDone"]:
-                    beTrig = ep + (tp - ep) * 0.50
-                    if hi >= beTrig:
+                    if hi >= ep + _be_d:
                         curSl = max(curSl, ep)
                         activeSim["sl"] = curSl
                         activeSim["beDone"] = True
-                if usarTSL and (activeSim["beDone"] or not usarBreakEven):
+                if usarTSL and (activeSim["beDone"] or (_r_u > 0 and (hi - ep) >= _r_u * 0.85)):
                     if es > curSl and es < tp:
                         curSl = es
                         activeSim["sl"] = curSl
@@ -241,13 +242,14 @@ def calculateVwapAnalysis(
                     exitPx = tp
                     exitReason = "TAKE_PROFIT"
             else:
+                _r_u = abs(ep - float(activeSim.get("origSl", curSl)))
+                _be_d = max(_r_u * 0.85, abs(ep - tp) * 0.55)
                 if usarBreakEven and not activeSim["beDone"]:
-                    beTrig = ep - (ep - tp) * 0.50
-                    if lo <= beTrig:
+                    if lo <= ep - _be_d:
                         curSl = min(curSl, ep)
                         activeSim["sl"] = curSl
                         activeSim["beDone"] = True
-                if usarTSL and (activeSim["beDone"] or not usarBreakEven):
+                if usarTSL and (activeSim["beDone"] or (_r_u > 0 and (ep - lo) >= _r_u * 0.85)):
                     if es < curSl and es > tp:
                         curSl = es
                         activeSim["sl"] = curSl
@@ -623,15 +625,19 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
         exitReason = ""
         exitFillPx = currentPx
 
-        if usarBreakEven and not isBe and tpPx and entryPx:
-            beTrigger = entryPx + (tpPx - entryPx) * 0.50 if isLong else entryPx - (entryPx - tpPx) * 0.50
-            if (highVal >= beTrigger) if isLong else (lowVal <= beTrigger):
+        _vw_ru = abs(entryPx - slPx) if (entryPx and slPx and not isBe) else 0.0
+        _vw_tpd = abs(tpPx - entryPx) if (entryPx and tpPx) else 0.0
+        _vw_bed = max(_vw_ru * 0.85, _vw_tpd * 0.55) if _vw_tpd > 0 else (_vw_ru * 0.85)
+        _vw_fav = (highVal - entryPx) if isLong else (entryPx - lowVal)
+
+        if usarBreakEven and not isBe and entryPx and _vw_bed > 0:
+            if _vw_fav >= _vw_bed:
                 dbSession.execute(text("UPDATE trades SET isBreakEven = 1, stopLoss = :nsl WHERE idTrade = :idt"), {"nsl": entryPx, "idt": firstTr["idTrade"]})
                 dbSession.commit()
                 isBe = True
                 slPx = entryPx
 
-        if usarTSL and slPx and (isBe or not usarBreakEven):
+        if usarTSL and slPx and (isBe or (_vw_ru > 0 and _vw_fav >= _vw_ru * 0.85)):
             emaSlowPer = int(rec.get("emaSlow") or 21)
             emaSlowS = df["close"].astype(float).ewm(span=max(3, emaSlowPer), adjust=False).mean()
             cand = float(emaSlowS.iloc[-1]) if not pd.isna(emaSlowS.iloc[-1]) else slPx

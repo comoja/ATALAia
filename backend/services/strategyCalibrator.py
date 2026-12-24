@@ -99,10 +99,54 @@ def _is_better_candidate(
     return False
 
 
+def _compute_recency_weighted_pnl(trades_list: Any, fallback_pnl: float) -> float:
+    """
+    Pondera los trades simulados por recencia:
+      - 50% últimos 14 días
+      - 30% días 15–30
+      - 20% días 31+
+    Evita sobreajustar a 5 días mientras prioriza el régimen reciente del mercado.
+    """
+    if not isinstance(trades_list, list) or len(trades_list) < 3:
+        return round(float(fallback_pnl or 0.0), 2)
+    try:
+        from datetime import datetime as _dt
+        parsed = []
+        for t in trades_list:
+            if not isinstance(t, dict):
+                continue
+            pnl_v = float(t.get("pnl", t.get("netPnl", 0.0)) or 0.0)
+            ts_raw = t.get("exitTime") or t.get("closeTime") or t.get("entryTime") or t.get("openTime") or t.get("time")
+            ts_dt = None
+            if isinstance(ts_raw, _dt):
+                ts_dt = ts_raw.replace(tzinfo=None)
+            elif ts_raw:
+                s_ts = str(ts_raw).strip()[:19].replace("T", " ")
+                for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+                    try:
+                        ts_dt = _dt.strptime(s_ts[:len(fmt) + 2 if fmt == "%Y-%m-%d" else 19], fmt)
+                        break
+                    except Exception:
+                        pass
+            if ts_dt is not None:
+                parsed.append((ts_dt, pnl_v))
+        if len(parsed) < 3:
+            return round(float(fallback_pnl or 0.0), 2)
+        max_dt = max(x[0] for x in parsed)
+        b0 = sum(p for d, p in parsed if (max_dt - d).days <= 14)
+        b1 = sum(p for d, p in parsed if 14 < (max_dt - d).days <= 30)
+        b2 = sum(p for d, p in parsed if (max_dt - d).days > 30)
+        w_pnl = 0.50 * b0 + 0.30 * b1 + 0.20 * b2
+        return round(w_pnl * 3.0, 2)  # escala equivalente a 3 bloques
+    except Exception:
+        return round(float(fallback_pnl or 0.0), 2)
+
+
 def _extract_metrics_summary(m: Dict[str, Any], initial_capital: float = 1000.0) -> Dict[str, Any]:
     net_pnl = float(m.get("netProfit", m.get("totalPnl", 0.0)) or 0.0)
     wr = float(m.get("winRate", 0.0) or 0.0)
     pf = float(m.get("profitFactor", 0.0) or 0.0)
+    wr_usd = round((pf / (pf + 1.0)) * 100.0, 1) if pf > 0 else 0.0
     tr = int(m.get("totalTrades", 0) or 0)
     dd = float(m.get("maxDrawdownPct", m.get("maxDrawdown", 0.0)) or 0.0)
     ret_pct = m.get("totalReturnPct")
@@ -110,9 +154,12 @@ def _extract_metrics_summary(m: Dict[str, Any], initial_capital: float = 1000.0)
         ret_pct = round((net_pnl / initial_capital * 100.0), 2) if initial_capital > 0 else 0.0
     else:
         ret_pct = float(ret_pct or 0.0)
+    recency_pnl = _compute_recency_weighted_pnl(m.get("trades"), net_pnl)
     return {
         "netProfit": round(net_pnl, 2),
+        "recencyWeightedPnl": recency_pnl,
         "winRate": round(wr, 2),
+        "wrUsd": wr_usd,
         "profitFactor": round(pf, 2),
         "totalTrades": tr,
         "maxDrawdownPct": round(dd, 2),
@@ -1645,13 +1692,21 @@ def meets_quality_activation_gate(
         if rr <= 0.2:
             rr = 1.5
         wr_req = round((100.0 / (1.0 + rr)) + 5.0, 1)
+    wr_usd = float(m.get("wrUsd") or (round((pf / (pf + 1.0)) * 100.0, 1) if pf > 0 else 0.0))
+    wr_usd_min = 55.0
+    try:
+        from backend.services.riskGuardService import getSeasonalRegimeMode
+        if getSeasonalRegimeMode().get("mode") in ("LOW_LIQ", "TRANSITION"):
+            wr_usd_min = 58.0
+    except Exception:
+        pass
     if pnl <= 0.0:
         return False, f"PnL <= 0 (${pnl:,.2f})"
+    if wr_usd < wr_usd_min:
+        return False, f"WR$ {wr_usd:.1f}% < {wr_usd_min:.1f}% (objetivo por dinero)"
     if pf < DISCOVER_MIN_PF:
         return False, f"PF {pf:.2f} < {DISCOVER_MIN_PF:.2f}"
-    if wr < wr_req:
-        return False, f"WR {wr:.1f}% < {wr_req:.1f}% (eq+5%)"
-    return True, f"OK (PF={pf:.2f}, WR={wr:.1f}% >= {wr_req:.1f}%)"
+    return True, f"OK (WR$={wr_usd:.1f}% >= {wr_usd_min:.1f}%, PF={pf:.2f}, WR={wr:.1f}%)"
 
 
 def discover_and_add_winning_symbols_for_accounts(

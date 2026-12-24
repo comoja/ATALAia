@@ -821,23 +821,23 @@ def manage_open_trade_live(
             )
         return True
 
-    # 2. Break-Even al 50% de recorrido hacia TP
-    if usar_be and not is_be and ep > 0 and tp > 0:
-        if is_long and cur_px >= ep + (tp - ep) * 0.50:
-            new_sl = max(sl, ep)
-            db.execute(text("UPDATE trades SET stopLoss = :sl, isBreakEven = 1 WHERE idTrade = :idt"), {"sl": new_sl, "idt": id_trade})
-            db.commit()
-            sl = new_sl
-            is_be = True
-        elif (not is_long) and cur_px <= ep - (ep - tp) * 0.50:
-            new_sl = min(sl, ep) if sl > 0 else ep
+    # 2. Break-Even protegido: requiere al menos +0.85R (y >=55% hacia TP) para no estrangular ganadoras
+    risk_unit = abs(ep - sl) if (ep > 0 and sl > 0 and not is_be) else 0.0
+    tp_dist = abs(tp - ep) if (ep > 0 and tp > 0) else 0.0
+    be_dist = max(risk_unit * 0.85, tp_dist * 0.55) if tp_dist > 0 else (risk_unit * 0.85)
+    fav_move = (cur_px - ep) if is_long else (ep - cur_px)
+
+    if usar_be and not is_be and ep > 0 and be_dist > 0:
+        if fav_move >= be_dist:
+            new_sl = max(sl, ep) if is_long else (min(sl, ep) if sl > 0 else ep)
             db.execute(text("UPDATE trades SET stopLoss = :sl, isBreakEven = 1 WHERE idTrade = :idt"), {"sl": new_sl, "idt": id_trade})
             db.commit()
             sl = new_sl
             is_be = True
 
-    # 3. Trailing SL estructural
-    if usar_tsl and trailing_ref is not None and (is_be or not usar_be):
+    # 3. Trailing SL estructural (solo activo tras superar +0.85R o BreakEven)
+    tsl_unlocked = is_be or (risk_unit > 0 and fav_move >= risk_unit * 0.85)
+    if usar_tsl and trailing_ref is not None and tsl_unlocked:
         if is_long and trailing_ref > sl and (tp <= 0 or trailing_ref < tp):
             db.execute(text("UPDATE trades SET stopLoss = :sl WHERE idTrade = :idt"), {"sl": float(trailing_ref), "idt": id_trade})
             db.commit()

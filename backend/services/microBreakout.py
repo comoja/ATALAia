@@ -625,7 +625,7 @@ def calculateBreakoutRangeAndSignals(
                     simBestHigh = aHigh
                 if tpSpan > 0:
                     prog = (simBestHigh - entryPx) / tpSpan
-                    if usarBreakEven and not simBe and prog >= 0.50:
+                    if usarBreakEven and not simBe and prog >= 0.55 and (simBestHigh - entryPx) >= abs(entryPx - simSl) * 0.85:
                         simSl = max(simSl, entryPx)
                         simBe = True
                     if effectiveTsl and prog >= BREAKOUT_TSL_TP_TRIGGER_PCT:
@@ -648,7 +648,7 @@ def calculateBreakoutRangeAndSignals(
                     simBestLow = aLow
                 if tpSpan > 0:
                     prog = (entryPx - simBestLow) / tpSpan
-                    if usarBreakEven and not simBe and prog >= 0.50:
+                    if usarBreakEven and not simBe and prog >= 0.55 and (entryPx - simBestLow) >= abs(entryPx - simSl) * 0.85:
                         simSl = min(simSl, entryPx)
                         simBe = True
                     if effectiveTsl and prog >= BREAKOUT_TSL_TP_TRIGGER_PCT:
@@ -1017,9 +1017,11 @@ def evaluateSingleBreakout(dbSession, breakoutRecord: Dict[str, Any]) -> None:
         exitReason = ""
         exitFillPx = currentPx
 
-        # A. BreakEven Adaptativo: asegura posición a precio de entrada al avanzar 50% hacia TP
+        # A. BreakEven Protegido: requiere al menos +0.85R y >=55% hacia TP para proteger R:R real
         if usarBreakEven and not isBe and tpPx and entryPx:
-            beTrigger = entryPx + (tpPx - entryPx) * 0.50 if isLong else entryPx - (entryPx - tpPx) * 0.50
+            _bo_ru = abs(entryPx - slPx) if slPx else 0.0
+            _bo_bed = max(_bo_ru * 0.85, abs(tpPx - entryPx) * 0.55)
+            beTrigger = entryPx + _bo_bed if isLong else entryPx - _bo_bed
             hitBe = (highVal >= beTrigger) if isLong else (lowVal <= beTrigger)
             if hitBe:
                 newSl = entryPx
