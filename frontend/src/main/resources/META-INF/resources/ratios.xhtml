@@ -92,12 +92,6 @@
                                         <p:ajax process="@this" update=":aetherForm" oncomplete="renderAetherChart()"
                                             listener="#{dashboardBean.onCuentaChange}" />
                                     </p:selectOneMenu>
-                                    <p:commandButton icon="pi pi-plus" action="#{dashboardBean.prepararNuevaCuenta}"
-                                        rendered="#{securityBean.canCreateAccount}" disabled="#{dashboardBean.readOnly}"
-                                        process="@this" update=":nuevaCuentaForm:nuevaCuentaDlg"
-                                        oncomplete="PF('nuevaCuentaDlg').show();" styleClass="aether-btn-primary"
-                                        style="width: 32px !important; height: 32px !important; min-width: 32px !important; padding: 0 !important; border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;"
-                                        title="#{dashboardBean.readOnly ? 'Modo solo lectura: No puedes dar de alta cuentas para otro usuario' : 'Dar de Alta Nueva Cuenta'}" />
                                     <p:commandButton icon="pi pi-refresh" action="#{dashboardBean.refreshDashboard}"
                                         process="@this" update=":aetherForm"
                                         oncomplete="renderAetherChart(); renderSignalComparisonChart(); renderRealTradesEquityChart();"

@@ -86,6 +86,24 @@
             margin-bottom: 2px;
             box-sizing: border-box;
         }
+        .em-sym-foot {
+            position: sticky;
+            bottom: 0;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
+            gap: 4px;
+            align-items: center;
+            padding: 6px 8px;
+            font-size: 1.02rem;
+            font-weight: 900;
+            color: #0f172a;
+            background: #cbd5e1;
+            border-top: 2px solid #64748b;
+            border-radius: 5px;
+            margin-top: 2px;
+            box-sizing: border-box;
+        }
         .em-sym-row {
             display: grid;
             grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
@@ -753,8 +771,15 @@
                 '<span style="text-align:right;">$W</span>' +
                 '<span style="text-align:right;">PnL</span>' +
             '</div>';
+            var totClosed = 0.0, totOpen = 0.0, totOpenCnt = 0, totClosedCnt = 0, totGw = 0.0, totGl = 0.0;
             for (var i = 0; i < list.length; i++) {
                 var it = list[i];
+                totClosed += Number(it.closedPnl || 0);
+                totOpen += Number(it.openPnl || 0);
+                totOpenCnt += Number(it.openCount || 0);
+                totClosedCnt += Number(it.closedCount || 0);
+                totGw += Number(it.closedGrossWin || 0);
+                totGl += Number(it.closedGrossLoss || 0);
                 var isAct = (it.symbol === _emSelectedSymbol);
                 var openBadge = it.openCount > 0
                     ? '<span style="background:#0284c7;color:#fff;padding:1px 6px;border-radius:8px;font-size:0.82rem;font-weight:800;margin-left:5px;" title="Posiciones abiertas">' + it.openCount + '</span>'
@@ -783,6 +808,25 @@
                     '<span style="text-align:right;font-size:0.96rem;font-weight:800;color:' + opCol + ';">' + opTxt + '</span>' +
                 '</div>';
             }
+            var totWrHtml = '<span style="color:#94a3b8;">—</span>';
+            if ((totGw + totGl) > 0) {
+                var twv = (totGw / (totGw + totGl)) * 100.0;
+                var twst = 'color:#dc2626;background:#fee2e2;';
+                if (twv > 70) twst = 'color:#ffffff;background:#047857;';
+                else if (twv >= 60) twst = 'color:#15803d;background:#dcfce7;';
+                else if (twv >= 55) twst = 'color:#a16207;background:#fef9c3;';
+                else if (twv >= 50) twst = 'color:#ea580c;background:#ffedd5;';
+                totWrHtml = '<span style="' + twst + 'font-weight:800;padding:1px 5px;border-radius:4px;display:inline-block;">' + twv.toFixed(0) + '%</span>';
+            }
+            var totWCol = totClosed > 0.004 ? '#047857' : (totClosed < -0.004 ? '#dc2626' : '#475569');
+            var totOpCol = totOpen > 0.004 ? '#047857' : (totOpen < -0.004 ? '#dc2626' : '#475569');
+            var totOpenBdg = totOpenCnt > 0 ? ' <span style="background:#0284c7;color:#fff;padding:1px 6px;border-radius:8px;font-size:0.80rem;font-weight:800;">' + totOpenCnt + '</span>' : '';
+            html += '<div class="em-sym-foot">' +
+                '<span>TOTAL' + totOpenBdg + '</span>' +
+                '<span style="text-align:center;">' + totWrHtml + '</span>' +
+                '<span style="text-align:right;color:' + totWCol + ';">' + (totClosedCnt > 0 ? fmtUsd(totClosed) : '—') + '</span>' +
+                '<span style="text-align:right;color:' + totOpCol + ';">' + (totOpenCnt > 0 ? fmtUsd(totOpen) : '—') + '</span>' +
+            '</div>';
             wrap.innerHTML = html;
         };
 
