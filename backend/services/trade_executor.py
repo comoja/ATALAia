@@ -590,6 +590,13 @@ def _execute_single_asset_entry_impl(
     now = datetime.now()
     candleDt = candleDt or now
 
+    # 0.0 Veto estricto de temporalidades <= 5min (solo >= 15min permitido)
+    _tf_chk = str(intervalo or "").strip().lower()
+    if _tf_chk in ("1m", "1min", "2m", "2min", "3m", "3min", "5m", "5min"):
+        msg = f"⛔ [{strategy}] Apertura VETADA para {symbol}: temporalidad {_tf_chk} <= 5min está deshabilitada."
+        logger.warning(msg)
+        return {"success": False, "error": msg}
+
     # 0. Validar mercado abierto
     if not is_crypto_symbol(symbol) and is_market_closed():
         msg = f"⏸️ [MERCADO CERRADO] Mercado para {symbol} cerrado actualmente (fin de semana/rollover). Se suspende apertura de orden."

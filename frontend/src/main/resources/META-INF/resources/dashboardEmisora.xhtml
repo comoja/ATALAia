@@ -75,7 +75,7 @@
             top: 0;
             z-index: 2;
             display: grid;
-            grid-template-columns: 1.25fr 0.90fr 0.85fr;
+            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
             gap: 4px;
             padding: 6px 8px;
             font-size: 1.02rem;
@@ -88,7 +88,7 @@
         }
         .em-sym-row {
             display: grid;
-            grid-template-columns: 1.25fr 0.90fr 0.85fr;
+            grid-template-columns: 1.15fr 0.65fr 0.82fr 0.78fr;
             gap: 4px;
             align-items: center;
             padding: 6px 8px;
@@ -749,6 +749,7 @@
             }
             var html = '<div class="em-sym-head">' +
                 '<span>Emisora</span>' +
+                '<span style="text-align:center;">WR$</span>' +
                 '<span style="text-align:right;">$W</span>' +
                 '<span style="text-align:right;">PnL</span>' +
             '</div>';
@@ -760,12 +761,24 @@
                     : '';
                 var wCol = it.closedPnl > 0.004 ? '#047857' : (it.closedPnl < -0.004 ? '#dc2626' : '#64748b');
                 var wTxt = it.closedCount > 0 ? fmtUsd(it.closedPnl) : '—';
+                var wrHtml = '<span style="color:#94a3b8;">—</span>';
+                if (it.closedCount > 0 && it.closedWrUsd !== null && it.closedWrUsd !== undefined) {
+                    var wv = Number(it.closedWrUsd);
+                    var wst = 'color:#dc2626;background:#fee2e2;';
+                    var wlb = 'Perdedor (<50%)';
+                    if (wv > 70) { wst = 'color:#ffffff;background:#047857;'; wlb = 'Excelente (>70%)'; }
+                    else if (wv >= 60) { wst = 'color:#15803d;background:#dcfce7;'; wlb = 'Sólido (60-70%)'; }
+                    else if (wv >= 55) { wst = 'color:#a16207;background:#fef9c3;'; wlb = 'Aceptable (55-60%)'; }
+                    else if (wv >= 50) { wst = 'color:#ea580c;background:#ffedd5;'; wlb = 'Frágil (50-55%)'; }
+                    wrHtml = '<span title="WR$ ' + wv.toFixed(1) + '% · ' + wlb + '" style="' + wst + 'font-weight:800;padding:1px 5px;border-radius:4px;display:inline-block;">' + wv.toFixed(0) + '%</span>';
+                }
                 var opVal = Number(it.openPnl || 0);
                 var opCol = opVal > 0.004 ? '#047857' : (opVal < -0.004 ? '#dc2626' : '#64748b');
                 var opTxt = it.openCount > 0 ? fmtUsd(opVal) : '—';
                 var safeSym = it.symbol.replace(/'/g, '');
                 html += '<div class="em-sym-row' + (isAct ? ' active' : '') + '" onclick="emSelectSymbol(\'' + safeSym + '\');">' +
                     '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + it.symbol + openBadge + '</span>' +
+                    '<span style="text-align:center;">' + wrHtml + '</span>' +
                     '<span style="text-align:right;font-size:0.96rem;font-weight:700;color:' + wCol + ';">' + wTxt + '</span>' +
                     '<span style="text-align:right;font-size:0.96rem;font-weight:800;color:' + opCol + ';">' + opTxt + '</span>' +
                 '</div>';

@@ -16397,7 +16397,9 @@ def getEmisoraDashboardSymbols(
         closed_rows = db.execute(text(f"""
             SELECT symbol, COUNT(*) AS ops,
                    SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                   ROUND(SUM(COALESCE(pnl, 0)), 2) AS net_pnl
+                   ROUND(SUM(COALESCE(pnl, 0)), 2) AS net_pnl,
+                   ROUND(SUM(CASE WHEN COALESCE(pnl, 0) > 0 THEN pnl ELSE 0 END), 2) AS g_win,
+                   ROUND(SUM(CASE WHEN COALESCE(pnl, 0) < 0 THEN ABS(pnl) ELSE 0 END), 2) AS g_loss
             FROM trades
             WHERE status = 'CLOSED'
               AND closeTime >= :dt_s AND closeTime <= :dt_e
@@ -16406,14 +16408,16 @@ def getEmisoraDashboardSymbols(
               {acc_filter}
             GROUP BY symbol
         """), params).fetchall()
-        for sym, ops, wins, net_pnl in closed_rows:
+        for sym, ops, wins, net_pnl, g_win, g_loss in closed_rows:
             su = str(sym or "").strip()
             if not su:
                 continue
-            item = sym_map.setdefault(su, {"symbol": su, "openCount": 0, "openPnl": 0.0, "openStrategies": [], "closedCount": 0, "closedWins": 0, "closedPnl": 0.0, "configuredCount": 0})
+            item = sym_map.setdefault(su, {"symbol": su, "openCount": 0, "openPnl": 0.0, "openStrategies": [], "closedCount": 0, "closedWins": 0, "closedPnl": 0.0, "closedGrossWin": 0.0, "closedGrossLoss": 0.0, "configuredCount": 0})
             item["closedCount"] += int(ops or 0)
             item["closedWins"] += int(wins or 0)
             item["closedPnl"] = round(item["closedPnl"] + float(net_pnl or 0.0), 2)
+            item["closedGrossWin"] = round(float(item.get("closedGrossWin", 0.0)) + float(g_win or 0.0), 2)
+            item["closedGrossLoss"] = round(float(item.get("closedGrossLoss", 0.0)) + float(g_loss or 0.0), 2)
 
         # 3. Emisoras configuradas en la cuenta (para que también aparezcan si aún no han cerrado hoy)
         if idCuenta and int(idCuenta) > 0:
@@ -16436,6 +16440,10 @@ def getEmisoraDashboardSymbols(
                 except Exception:
                     pass
 
+        for v in sym_map.values():
+            gw_v = float(v.get("closedGrossWin") or 0.0)
+            gl_v = float(v.get("closedGrossLoss") or 0.0)
+            v["closedWrUsd"] = round((gw_v / (gw_v + gl_v)) * 100.0, 1) if (gw_v + gl_v) > 0 else None
         items = sorted(
             [v for v in sym_map.values() if str(v.get("symbol", "")).strip().upper() != "CASH"],
             key=lambda x: (-float(x["closedPnl"]), -float(x.get("openPnl", 0.0)), str(x["symbol"]).upper()),
