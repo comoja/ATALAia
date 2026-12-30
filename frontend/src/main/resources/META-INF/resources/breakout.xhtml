@@ -76,7 +76,11 @@
                                         <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none"
                                             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
                                             style="display: inline-block; vertical-align: middle; flex-shrink: 0;">
-                                            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                                            <path d="M12 3v2" />
+                                            <path d="M6.2 6.2l1.4 1.4" />
+                                            <path d="M17.8 6.2l-1.4 1.4" />
+                                            <path d="M8.5 13a3.5 3.5 0 0 1 7 0" fill="rgba(234, 88, 12, 0.22)" />
+                                            <path d="M2 20l6.5-8.5L13 17l3.5-4.5L22 20H2z" fill="rgba(234, 88, 12, 0.14)" />
                                         </svg>BREAKOUT
                                     </span>
                                 </div>
@@ -214,17 +218,17 @@
                                             <p:inputSwitch value="#{ub.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle(ub)}"
                                                     process="@this"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl" />
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl :aetherForm:breakoutTabView:breakoutLeftAccordion:btnBorrarBreakout" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarBreakoutRow(ub)}"
-                                                disabled="#{dashboardBean.readOnly or ub.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or ub.hasOpenTrades or ub.operar}" process="@this"
                                                 update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{ub.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par BREAKOUT'}">
+                                                title="#{ub.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (ub.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par BREAKOUT')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par BREAKOUT #{ub.numerador} (ID #{ub.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -269,16 +273,16 @@
                                             <p:inputSwitch value="#{dashboardBean.breakoutOperar}"
                                                 disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onBreakoutOperarToggle}"
-                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl" />
+                                                    update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:breakoutTabView:breakoutLeftAccordion:sec1PortfolioPlaBreakout :aetherForm:growl :aetherForm:breakoutTabView:breakoutLeftAccordion:btnBorrarBreakout" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('BREAKOUT')}" title="#{dashboardBean.getSec2WinRateTooltip('BREAKOUT')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('BREAKOUT')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('BREAKOUT')};">#{dashboardBean.getSec2WinRate('BREAKOUT')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('BREAKOUT')}" title="#{dashboardBean.getSec2ReturnTooltip('BREAKOUT')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('BREAKOUT')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('BREAKOUT')};">#{dashboardBean.getSec2Return('BREAKOUT')}</span>
                                             </div>
                                         </div>
@@ -458,13 +462,13 @@
                                             style="background: #f97316; border-color: #f97316; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('BREAKOUT') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros BREAKOUT para maximizar PnL (mín. 3 trades)'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarBreakout" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarBreakout}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('BREAKOUT')}"
                                             rendered="#{dashboardBean.breakoutExistsInDb}" process="@this"
                                             update=":aetherForm:breakoutTabView:breakoutLeftAccordion:userBreakoutTable :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de la estrategia BREAKOUT">
+                                            title="#{dashboardBean.isDeleteDisabled('BREAKOUT') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par BREAKOUT'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par BREAKOUT #{dashboardBean.selectedBreakoutPair}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -505,7 +509,7 @@
 
                             <h:panelGroup id="breakoutChartHeaderTitle" layout="block"
                                 style="font-weight: 900; color: #c2410c; letter-spacing: 0.5px; white-space: nowrap; font-size: 1.25rem; display: flex; align-items: center; gap: 6px;">
-                                <i class="pi pi-bolt" style="color: #ea580c; font-size: 1.25rem;"></i>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2" /><path d="M6.2 6.2l1.4 1.4" /><path d="M17.8 6.2l-1.4 1.4" /><path d="M8.5 13a3.5 3.5 0 0 1 7 0" fill="rgba(234, 88, 12, 0.22)" /><path d="M2 20l6.5-8.5L13 17l3.5-4.5L22 20H2z" fill="rgba(234, 88, 12, 0.14)" /></svg>
                                 <span>BREAKOUT (<span id="breakoutHeaderPairSpan"
                                         style="color: #ea580c; font-weight: 900;">#{dashboardBean.selectedBreakoutPair}</span>
                                     - <span style="color: #64748b; font-weight: 700;">5min</span>)</span>

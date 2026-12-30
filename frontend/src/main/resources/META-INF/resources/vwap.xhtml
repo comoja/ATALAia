@@ -66,7 +66,7 @@
                                             <polyline points="3 17 9 11 13 15 21 7" />
                                             <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
                                         </svg>
-                                        VWAP
+                                        MOMENTUM
                                     </span>
                                 </div>
                                 <div class="aether-cuenta-header-box" onclick="event.stopPropagation();"
@@ -146,7 +146,7 @@
 
                                 <p:dataTable id="userVwapTable" value="#{dashboardBean.userVwapList}" var="uv"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserVwap}"
-                                    rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en VWAP"
+                                    rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en MOMENTUM"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onVwapRowSelect}"
@@ -192,17 +192,17 @@
                                             <p:inputSwitch value="#{uv.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onVwapOperarToggle(uv)}"
                                                     process="@this"
-                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl" />
+                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl :aetherForm:vwapTabView:vwapLeftAccordion:btnBorrarVwap" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.deleteUserVwap(uv)}"
-                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades or uv.operar}" process="@this"
                                                 update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par VWAP'}">
+                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uv.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par VWAP')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par VWAP #{uv.numerador} (ID #{uv.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -242,16 +242,16 @@
                                                 style="color: #{dashboardBean.vwapOperar ? '#4338ca' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.vwapOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onVwapOperarToggle}"
-                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl" />
+                                                    update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl :aetherForm:vwapTabView:vwapLeftAccordion:btnBorrarVwap" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('VWAP')}" title="#{dashboardBean.getSec2WinRateTooltip('VWAP')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('VWAP')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('VWAP')};">#{dashboardBean.getSec2WinRate('VWAP')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('VWAP')}" title="#{dashboardBean.getSec2ReturnTooltip('VWAP')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('VWAP')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('VWAP')};">#{dashboardBean.getSec2Return('VWAP')}</span>
                                             </div>
                                         </div>
@@ -359,10 +359,10 @@
                                             <p:selectOneMenu id="vwCrossAgeSelect" value="#{dashboardBean.vwapMaxCrossAge}"
                                                 disabled="#{dashboardBean.vwapHasActivePosition}"
                                                 styleClass="aether-input" style="width: 108px !important; font-weight: 700; font-size: 0.82rem;">
+                                                <f:selectItem itemLabel="2 velas" itemValue="2" />
+                                                <f:selectItem itemLabel="3 velas" itemValue="3" />
                                                 <f:selectItem itemLabel="4 velas" itemValue="4" />
                                                 <f:selectItem itemLabel="6 velas" itemValue="6" />
-                                                <f:selectItem itemLabel="8 velas" itemValue="8" />
-                                                <f:selectItem itemLabel="12 velas" itemValue="12" />
                                                 <p:ajax listener="#{dashboardBean.analyzeVwapPair}" process="@this"
                                                     update=":aetherForm:vwapHistoryJsonData :aetherForm:vwapSignalsJsonData :aetherForm:vwapTabView:vwBtInnerTabs:vwBtTradesTable :aetherForm:vwapTabView:vwBtTradesJsonData"
                                                     oncomplete="renderVwapChart(false);" />
@@ -417,13 +417,13 @@
                                             style="background: #6366f1; border-color: #4f46e5; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('VWAP') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente temporalidades y parámetros VWAP (EMA/ADX/RR/BE/TSL) para maximizar PnL'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarVwap" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarCurrentVwap}"
-                                            disabled="#{dashboardBean.readOnly or dashboardBean.vwapHasActivePosition}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('VWAP')}"
                                             rendered="#{dashboardBean.vwapExistsInDb}" process="@this"
                                             update=":aetherForm:vwapTabView:vwapLeftAccordion:userVwapTable :aetherForm:vwapTabView:vwapLeftAccordion:sec1PortfolioPlaVwap :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de VWAP">
+                                            title="#{dashboardBean.isDeleteDisabled('VWAP') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par MOMENTUM'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par VWAP #{dashboardBean.selectedVwapPair}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -448,7 +448,7 @@
                                         styleClass="ui-button-danger" style="font-size: 0.80rem; padding: 4px 10px; font-weight: 700;" />
                                 </div>
                                 <div id="vwActiveTradesContainer" style="font-size: 0.85rem; color: #64748b; text-align: center; padding: 8px 2px; max-height: 360px; overflow-y: auto;">
-                                    Sin posiciones abiertas en VWAP para esta cuenta.
+                                    Sin posiciones abiertas en MOMENTUM para esta cuenta.
                                 </div>
                             </p:tab>
                         </p:accordionPanel>
@@ -465,7 +465,7 @@
                                     <polyline points="3 17 9 11 13 15 21 7" />
                                     <path d="M3 12c4 1 8-2 18-1" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="3 2" />
                                 </svg>
-                                <span>VWAP (<span id="vwHeaderPairSpan" style="color: #4f46e5; font-weight: 900;">#{dashboardBean.selectedVwapPair}</span>
+                                <span>MOMENTUM (<span id="vwHeaderPairSpan" style="color: #4f46e5; font-weight: 900;">#{dashboardBean.selectedVwapPair}</span>
                                     - <span style="color: #64748b; font-weight: 700;">#{dashboardBean.vwapTimeframe}</span>)</span>
                             </h:panelGroup>
 
@@ -979,7 +979,7 @@
             var sec3Title = document.getElementById('vwSec3Title');
             if (sec3Title) sec3Title.textContent = '3. Posiciones en Curso (' + list.length + ')';
             if (list.length === 0) {
-                container.innerHTML = '<div style="padding: 12px; color: #64748b; font-size: 0.85rem;">Sin posiciones abiertas en VWAP para esta cuenta.</div>';
+                container.innerHTML = '<div style="padding: 12px; color: #64748b; font-size: 0.85rem;">Sin posiciones abiertas en MOMENTUM para esta cuenta.</div>';
                 return;
             }
             var html = '<div style="display: flex; flex-direction: column; gap: 8px; text-align: left;">';

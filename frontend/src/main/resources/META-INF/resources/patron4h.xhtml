@@ -192,17 +192,17 @@
                                             <p:inputSwitch value="#{uv.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onPatron4hOperarToggle(uv)}"
                                                     process="@this"
-                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl" />
+                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl :aetherForm:patron4hTabView:patron4hLeftAccordion:btnBorrarPatron4h" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.deleteUserPatron4h(uv)}"
-                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades or uv.operar}" process="@this"
                                                 update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par PATRON4H'}">
+                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uv.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par PATRON4H')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par PATRON4H #{uv.numerador} (ID #{uv.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -242,16 +242,16 @@
                                                 style="color: #{dashboardBean.patron4hOperar ? '#047857' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.patron4hOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onPatron4hOperarToggle}"
-                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl" />
+                                                    update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl :aetherForm:patron4hTabView:patron4hLeftAccordion:btnBorrarPatron4h" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('PATRON4H')}" title="#{dashboardBean.getSec2WinRateTooltip('PATRON4H')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('PATRON4H')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('PATRON4H')};">#{dashboardBean.getSec2WinRate('PATRON4H')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('PATRON4H')}" title="#{dashboardBean.getSec2ReturnTooltip('PATRON4H')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('PATRON4H')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('PATRON4H')};">#{dashboardBean.getSec2Return('PATRON4H')}</span>
                                             </div>
                                         </div>
@@ -403,13 +403,13 @@
                                             style="background: #10b981; border-color: #059669; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('PATRON4H') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente temporalidades y parámetros PATRON4H (EMA/ADX/RR/BE/TSL) para maximizar PnL'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarPatron4h" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarCurrentPatron4h}"
-                                            disabled="#{dashboardBean.readOnly or dashboardBean.patron4hHasActivePosition}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('PATRON4H')}"
                                             rendered="#{dashboardBean.patron4hExistsInDb}" process="@this"
                                             update=":aetherForm:patron4hTabView:patron4hLeftAccordion:userPatron4hTable :aetherForm:patron4hTabView:patron4hLeftAccordion:sec1PortfolioPlaPatron4h :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de PATRON4H">
+                                            title="#{dashboardBean.isDeleteDisabled('PATRON4H') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par PATRON4H'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par PATRON4H #{dashboardBean.selectedPatron4hPair}?"
                                                 icon="pi pi-exclamation-triangle" />

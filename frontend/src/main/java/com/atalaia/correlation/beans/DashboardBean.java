@@ -3057,6 +3057,12 @@ public class DashboardBean implements Serializable {
                     loadUserPatron4hList();
                 } else if ("SPEEDBOT".equals(strat)) {
                     loadUserSpeedBotList();
+                } else if ("SWING4H".equals(strat)) {
+                    loadUserSwing4hList();
+                } else if ("PENDULUM".equals(strat)) {
+                    loadUserPendulumList();
+                } else if ("SWEEP".equals(strat)) {
+                    loadUserSweepList();
                 }
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('dlgCopiarEstrategia').hide();");
@@ -3780,14 +3786,14 @@ public class DashboardBean implements Serializable {
         }
 
         public String getWeeklyWrStyle() {
-            String base = "font-size: 0.85rem; font-weight: 800; white-space: nowrap; display: inline-block; border-radius: 4px; padding: 1px 5px; ";
-            if (getClosedTrades() <= 0) return "font-size: 0.85rem; font-weight: 800; white-space: nowrap; color: #64748b;";
+            String base = "font-size: 0.84rem; font-weight: 800; white-space: nowrap; display: inline-block; border-radius: 999px; padding: 1px 7px; ";
+            if (getClosedTrades() <= 0) return "font-size: 0.84rem; font-weight: 800; white-space: nowrap; color: #64748b;";
             double wr = getWinRate();
-            if (wr > 70.0) return base + "color: #ffffff; background: #047857;";
-            if (wr >= 60.0) return base + "color: #15803d; background: #dcfce7;";
-            if (wr >= 55.0) return base + "color: #a16207; background: #fef9c3;";
-            if (wr >= 50.0) return base + "color: #ea580c; background: #ffedd5;";
-            return base + "color: #dc2626; background: #fee2e2;";
+            double wrMin = DashboardBean.getActiveWrUsdThreshold();
+            if (wr > 70.0) return base + "color: #ffffff; background: #047857; border: 1px solid #047857;";
+            if (wr >= 60.0) return base + "color: #15803d; background: #dcfce7; border: 1px solid #86efac;";
+            if (wr >= wrMin) return base + "color: #b45309; background: #fef3c7; border: 1px solid #fcd34d;";
+            return base + "color: #b91c1c; background: #fee2e2; border: 1px solid #fca5a5;";
         }
 
         public String getPlaBadgeTooltip() {
@@ -3921,6 +3927,36 @@ public class DashboardBean implements Serializable {
         public void setAtrMult(Double v) { this.atrMult = v; }
         private Double bodyRatio = 0.75;
         private Double confirmRatio = 0.30;
+        private Integer donchianPeriod = 15;
+        private Integer emaPeriod = 50;
+        private Double slAtrMult = 1.8;
+        private Double trailAtrMult = 1.5;
+        private Double maxAdx = 22.0;
+        private Double bbStd = 2.0;
+        private Double rsiLow = 34.0;
+        private Integer lookback = 20;
+        private Double minWickRatio = 0.35;
+        private Double slAtrBuffer = 0.30;
+        public Integer getLookback() { return lookback != null ? lookback : 20; }
+        public void setLookback(Integer v) { this.lookback = v; }
+        public Double getMinWickRatio() { return minWickRatio != null ? minWickRatio : 0.35; }
+        public void setMinWickRatio(Double v) { this.minWickRatio = v; }
+        public Double getSlAtrBuffer() { return slAtrBuffer != null ? slAtrBuffer : 0.30; }
+        public void setSlAtrBuffer(Double v) { this.slAtrBuffer = v; }
+        public Double getMaxAdx() { return maxAdx != null ? maxAdx : 22.0; }
+        public void setMaxAdx(Double v) { this.maxAdx = v; }
+        public Double getBbStd() { return bbStd != null ? bbStd : 2.0; }
+        public void setBbStd(Double v) { this.bbStd = v; }
+        public Double getRsiLow() { return rsiLow != null ? rsiLow : 34.0; }
+        public void setRsiLow(Double v) { this.rsiLow = v; }
+        public Integer getDonchianPeriod() { return donchianPeriod != null ? donchianPeriod : 15; }
+        public void setDonchianPeriod(Integer v) { this.donchianPeriod = v; }
+        public Integer getEmaPeriod() { return emaPeriod != null ? emaPeriod : 50; }
+        public void setEmaPeriod(Integer v) { this.emaPeriod = v; }
+        public Double getSlAtrMult() { return slAtrMult != null ? slAtrMult : 1.8; }
+        public void setSlAtrMult(Double v) { this.slAtrMult = v; }
+        public Double getTrailAtrMult() { return trailAtrMult != null ? trailAtrMult : 1.5; }
+        public void setTrailAtrMult(Double v) { this.trailAtrMult = v; }
         public Double getFvgMinPct() { return fvgMinPct != null ? fvgMinPct : 0.0001; }
         public Double getDisplacementPct() { return displacementPct != null ? displacementPct : 0.0005; }
         public void setDisplacementPct(Double v) { this.displacementPct = v; }
@@ -4374,6 +4410,15 @@ public class DashboardBean implements Serializable {
             case "SPEEDBOT":
                 list = this.userSpeedBotList;
                 break;
+            case "SWING4H":
+                list = this.userSwing4hList;
+                break;
+            case "PENDULUM":
+                list = this.userPendulumList;
+                break;
+            case "SWEEP":
+                list = this.userSweepList;
+                break;
             default:
                 list = java.util.Collections.emptyList();
         }
@@ -4775,6 +4820,12 @@ public class DashboardBean implements Serializable {
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
             initSpeedBotState();
+        } else if ("SWING4H".equals(this.activeStrategy)) {
+            initSwing4hState();
+        } else if ("PENDULUM".equals(this.activeStrategy)) {
+            initPendulumState();
+        } else if ("SWEEP".equals(this.activeStrategy)) {
+            initSweepState();
         }
     }
 
@@ -6179,6 +6230,12 @@ public class DashboardBean implements Serializable {
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
             initSpeedBotState();
+        } else if ("SWING4H".equals(this.activeStrategy)) {
+            initSwing4hState();
+        } else if ("PENDULUM".equals(this.activeStrategy)) {
+            initPendulumState();
+        } else if ("SWEEP".equals(this.activeStrategy)) {
+            initSweepState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -6236,6 +6293,12 @@ public class DashboardBean implements Serializable {
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
             initSpeedBotState();
+        } else if ("SWING4H".equals(this.activeStrategy)) {
+            initSwing4hState();
+        } else if ("PENDULUM".equals(this.activeStrategy)) {
+            initPendulumState();
+        } else if ("SWEEP".equals(this.activeStrategy)) {
+            initSweepState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -8661,6 +8724,12 @@ public class DashboardBean implements Serializable {
             initPatron4hState();
         } else if ("SPEEDBOT".equals(this.activeStrategy)) {
             initSpeedBotState();
+        } else if ("SWING4H".equals(this.activeStrategy)) {
+            initSwing4hState();
+        } else if ("PENDULUM".equals(this.activeStrategy)) {
+            initPendulumState();
+        } else if ("SWEEP".equals(this.activeStrategy)) {
+            initSweepState();
         }
     }
 
@@ -15369,6 +15438,9 @@ public class DashboardBean implements Serializable {
             case "VWAP": return vwapBtMetrics;
             case "PATRON4H": return patron4hBtMetrics;
             case "SPEEDBOT": return speedBotBtMetrics;
+            case "SWING4H": return swing4hBtMetrics;
+            case "PENDULUM": return pendulumBtMetrics;
+            case "SWEEP": return sweepBtMetrics;
             default: return null;
         }
     }
@@ -15390,7 +15462,33 @@ public class DashboardBean implements Serializable {
         if ("VWAP".equals(s)) return vwapMinRr > 0 ? vwapMinRr : 2.0;
         if ("PATRON4H".equals(s)) return patron4hMinRr > 0 ? patron4hMinRr : 1.5;
         if ("SPEEDBOT".equals(s)) return speedBotMinRr > 0 ? speedBotMinRr : 2.0;
+        if ("SWING4H".equals(s)) return swing4hMinRr > 0 ? swing4hMinRr : 3.0;
+        if ("PENDULUM".equals(s)) return pendulumMinRr > 0 ? pendulumMinRr : 1.5;
+        if ("SWEEP".equals(s)) return sweepMinRr > 0 ? sweepMinRr : 2.0;
         return 0.0; // RIDER, RATIO, SNIPER (sin R:R fijo)
+    }
+
+    public static boolean isSeasonalStrictRegime() {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        int m = today.getMonthValue();
+        int d = today.getDayOfMonth();
+        return (m == 12 && d >= 21) || (m == 1 && d <= 3) || (m == 8);
+    }
+
+    public static double getActiveWrUsdThreshold() {
+        return isSeasonalStrictRegime() ? 58.0 : 55.0;
+    }
+
+    public static double getActiveRendThreshold() {
+        return isSeasonalStrictRegime() ? 3.0 : 2.0;
+    }
+
+    private double computeSec2WrUsd(SignalBacktestMetricsDto m) {
+        double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
+        double ret = computeSec2ReturnPct(m);
+        if (pf > 0.0) return (pf / (pf + 1.0)) * 100.0;
+        if (ret > 0.0) return 100.0;
+        return 0.0;
     }
 
     public String getSec2WinRateColor(String strategy) {
@@ -15398,20 +15496,36 @@ public class DashboardBean implements Serializable {
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
             return "#475569";
         }
-        double wr = m.getWinRate();
-        double rr = getSec2ConfiguredRr(strategy);
-        if (rr > 0.2) {
-            double wrEq = 100.0 / (1.0 + rr);
-            if (wr >= wrEq + 5.0) return "#059669"; // Verde: zona sana sobre equilibrio
-            if (wr >= wrEq) return "#d97706";       // Ámbar: zona justa (en equilibrio)
-            return "#dc2626";                       // Rojo: por debajo del equilibrio para su R:R
+        double wrUsd = computeSec2WrUsd(m);
+        double wrMin = getActiveWrUsdThreshold();
+        if (wrUsd >= 60.0) return "#15803d";
+        if (wrUsd >= wrMin) return "#b45309";
+        return "#b91c1c";
+    }
+
+    public String getSec2WinRateBoxStyle(String strategy) {
+        String base = "border-radius: 999px; padding: 2px 9px; ";
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
+            return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
         }
-        // Estrategias sin R:R fijo (RIDER, RATIOS, SNIPER): evaluar PF + Rend + WR
-        double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
-        double ret = computeSec2ReturnPct(m);
-        if (wr >= 50.0 || (pf >= 1.40 && ret > 0.0)) return "#059669";
-        if (ret > 0.0 && pf >= 1.15) return "#d97706";
-        return "#dc2626";
+        double wrUsd = computeSec2WrUsd(m);
+        double wrMin = getActiveWrUsdThreshold();
+        if (wrUsd >= 60.0) return base + "background: #dcfce7; border: 1px solid #86efac;";
+        if (wrUsd >= wrMin) return base + "background: #fef3c7; border: 1px solid #fcd34d;";
+        return base + "background: #fee2e2; border: 1px solid #fca5a5;";
+    }
+
+    public String getSec2WinRateTooltip(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        String modeLbl = isSeasonalStrictRegime() ? "Baja Liquidez/Verano" : "Modo Normal";
+        double wrMin = getActiveWrUsdThreshold();
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
+            return String.format(java.util.Locale.US, "Sin operaciones en backtest (mínimo vigente %s: WR$ >= %.0f%%)", modeLbl, wrMin);
+        }
+        double wrUsd = computeSec2WrUsd(m);
+        return String.format(java.util.Locale.US, "WR por conteo: %.1f%% | WR$ real: %.1f%% (mínimo vigente %s: >= %.0f%%)",
+            m.getWinRate(), wrUsd, modeLbl, wrMin);
     }
 
     private double computeSec2ReturnPct(SignalBacktestMetricsDto m) {
@@ -15439,9 +15553,33 @@ public class DashboardBean implements Serializable {
             return "#475569";
         }
         double val = computeSec2ReturnPct(m);
-        if (val > 0) return "#059669";
-        if (val < 0) return "#dc2626";
-        return "#475569";
+        double rendMin = getActiveRendThreshold();
+        if (val >= rendMin) return "#15803d";
+        return "#b91c1c";
+    }
+
+    public String getSec2ReturnBoxStyle(String strategy) {
+        String base = "border-radius: 999px; padding: 2px 9px; ";
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
+            return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
+        }
+        double val = computeSec2ReturnPct(m);
+        double rendMin = getActiveRendThreshold();
+        if (val >= rendMin) return base + "background: #dcfce7; border: 1px solid #86efac;";
+        return base + "background: #fee2e2; border: 1px solid #fca5a5;";
+    }
+
+    public String getSec2ReturnTooltip(String strategy) {
+        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
+        String modeLbl = isSeasonalStrictRegime() ? "Baja Liquidez/Verano" : "Modo Normal";
+        double rendMin = getActiveRendThreshold();
+        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
+            return String.format(java.util.Locale.US, "Sin operaciones en backtest (mínimo vigente %s: Rend >= %.1f%%)", modeLbl, rendMin);
+        }
+        double val = computeSec2ReturnPct(m);
+        return String.format(java.util.Locale.US, "Rendimiento realista: %s%.2f%% (mínimo vigente %s: >= %.1f%%)",
+            val > 0 ? "+" : "", val, modeLbl, rendMin);
     }
 
     // =========================================================================
@@ -15570,6 +15708,52 @@ public class DashboardBean implements Serializable {
             case "SPEEDBOT":
                 return hasOpenTradeInList(this.userSpeedBotList, this.selectedSpeedBotPair)
                         || hasActiveTradeInJson(this.speedBotActiveTradesJson);
+            case "SWING4H":
+                return hasOpenTradeInList(this.userSwing4hList, this.selectedSwing4hPair)
+                        || hasActiveTradeInJson(this.swing4hActiveTradesJson);
+            case "PENDULUM":
+                return hasOpenTradeInList(this.userPendulumList, this.selectedPendulumPair)
+                        || hasActiveTradeInJson(this.pendulumActiveTradesJson);
+            case "SWEEP":
+                return hasOpenTradeInList(this.userSweepList, this.selectedSweepPair)
+                        || hasActiveTradeInJson(this.sweepActiveTradesJson);
+            default:
+                return false;
+        }
+    }
+
+    public boolean isDeleteDisabled(String strategy) {
+        if (isCalibrateDisabled(strategy)) return true;
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        switch (s) {
+            case "RATIO":
+            case "RATIOS":
+                return !this.ratioExistsInDb || this.operar;
+            case "RIDER":
+            case "CART":
+                return !this.cartExistsInDb || this.cartOperar;
+            case "SNIPER":
+                return this.sniperOperar;
+            case "BREAKOUT":
+                return this.breakoutOperar;
+            case "SILVERBULLET":
+                return this.silverBulletOperar;
+            case "QTREND":
+                return this.qtrendOperar;
+            case "ICHIMOKU":
+                return this.ichimokuOperar;
+            case "VWAP":
+                return this.vwapOperar;
+            case "PATRON4H":
+                return this.patron4hOperar;
+            case "SPEEDBOT":
+                return this.speedBotOperar;
+            case "SWING4H":
+                return this.swing4hOperar;
+            case "PENDULUM":
+                return this.pendulumOperar;
+            case "SWEEP":
+                return this.sweepOperar;
             default:
                 return false;
         }
@@ -15672,6 +15856,24 @@ public class DashboardBean implements Serializable {
                 body.put("days", this.speedBotDaysBack > 0 ? this.speedBotDaysBack : 60);
                 if (this.selectedUserSpeedBot != null && this.selectedUserSpeedBot.getId() != null) {
                     body.put("recordId", this.selectedUserSpeedBot.getId());
+                }
+            } else if ("SWING4H".equals(s)) {
+                body.put("symbol", this.selectedSwing4hPair);
+                body.put("days", this.swing4hDaysBack > 0 ? this.swing4hDaysBack : 180);
+                if (this.selectedUserSwing4h != null && this.selectedUserSwing4h.getId() != null) {
+                    body.put("recordId", this.selectedUserSwing4h.getId());
+                }
+            } else if ("PENDULUM".equals(s)) {
+                body.put("symbol", this.selectedPendulumPair);
+                body.put("days", this.pendulumDaysBack > 0 ? this.pendulumDaysBack : 60);
+                if (this.selectedUserPendulum != null && this.selectedUserPendulum.getId() != null) {
+                    body.put("recordId", this.selectedUserPendulum.getId());
+                }
+            } else if ("SWEEP".equals(s)) {
+                body.put("symbol", this.selectedSweepPair);
+                body.put("days", this.sweepDaysBack > 0 ? this.sweepDaysBack : 90);
+                if (this.selectedUserSweep != null && this.selectedUserSweep.getId() != null) {
+                    body.put("recordId", this.selectedUserSweep.getId());
                 }
             }
 
@@ -15810,6 +16012,42 @@ public class DashboardBean implements Serializable {
                 if (bp.has("usarTSL")) this.speedBotUsarTSL = bp.path("usarTSL").asBoolean(this.speedBotUsarTSL);
                 analyzeSpeedBotPair();
                 if (savedToDb) loadUserSpeedBotList();
+            } else if ("SWING4H".equals(s)) {
+                if (bp.has("temporalidad")) this.swing4hTimeframe = bp.path("temporalidad").asText(this.swing4hTimeframe);
+                if (bp.has("periodo")) this.swing4hDaysBack = bp.path("periodo").asInt(this.swing4hDaysBack);
+                if (bp.has("donchianPeriod")) this.swing4hDonchianPeriod = bp.path("donchianPeriod").asInt(this.swing4hDonchianPeriod);
+                if (bp.has("emaPeriod")) this.swing4hEmaPeriod = bp.path("emaPeriod").asInt(this.swing4hEmaPeriod);
+                if (bp.has("minAdx")) this.swing4hMinAdx = bp.path("minAdx").asDouble(this.swing4hMinAdx);
+                if (bp.has("slAtrMult")) this.swing4hSlAtrMult = bp.path("slAtrMult").asDouble(this.swing4hSlAtrMult);
+                if (bp.has("trailAtrMult")) this.swing4hTrailAtrMult = bp.path("trailAtrMult").asDouble(this.swing4hTrailAtrMult);
+                if (bp.has("minRr")) this.swing4hMinRr = bp.path("minRr").asDouble(this.swing4hMinRr);
+                if (bp.has("usarBreakEven")) this.swing4hUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.swing4hUsarBreakEven);
+                if (bp.has("usarTSL")) this.swing4hUsarTSL = bp.path("usarTSL").asBoolean(this.swing4hUsarTSL);
+                analyzeSwing4hPair();
+                if (savedToDb) loadUserSwing4hList();
+            } else if ("PENDULUM".equals(s)) {
+                if (bp.has("temporalidad")) this.pendulumTimeframe = bp.path("temporalidad").asText(this.pendulumTimeframe);
+                if (bp.has("periodo")) this.pendulumDaysBack = bp.path("periodo").asInt(this.pendulumDaysBack);
+                if (bp.has("maxAdx")) this.pendulumMaxAdx = bp.path("maxAdx").asDouble(this.pendulumMaxAdx);
+                if (bp.has("bbStd")) this.pendulumBbStd = bp.path("bbStd").asDouble(this.pendulumBbStd);
+                if (bp.has("rsiLow")) this.pendulumRsiLow = bp.path("rsiLow").asDouble(this.pendulumRsiLow);
+                if (bp.has("slAtrMult")) this.pendulumSlAtrMult = bp.path("slAtrMult").asDouble(this.pendulumSlAtrMult);
+                if (bp.has("minRr")) this.pendulumMinRr = bp.path("minRr").asDouble(this.pendulumMinRr);
+                if (bp.has("usarBreakEven")) this.pendulumUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.pendulumUsarBreakEven);
+                if (bp.has("usarTSL")) this.pendulumUsarTSL = bp.path("usarTSL").asBoolean(this.pendulumUsarTSL);
+                analyzePendulumPair();
+                if (savedToDb) loadUserPendulumList();
+            } else if ("SWEEP".equals(s)) {
+                if (bp.has("temporalidad")) this.sweepTimeframe = bp.path("temporalidad").asText(this.sweepTimeframe);
+                if (bp.has("periodo")) this.sweepDaysBack = bp.path("periodo").asInt(this.sweepDaysBack);
+                if (bp.has("lookback")) this.sweepLookback = bp.path("lookback").asInt(this.sweepLookback);
+                if (bp.has("minWickRatio")) this.sweepMinWickRatio = bp.path("minWickRatio").asDouble(this.sweepMinWickRatio);
+                if (bp.has("slAtrBuffer")) this.sweepSlAtrBuffer = bp.path("slAtrBuffer").asDouble(this.sweepSlAtrBuffer);
+                if (bp.has("minRr")) this.sweepMinRr = bp.path("minRr").asDouble(this.sweepMinRr);
+                if (bp.has("usarBreakEven")) this.sweepUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.sweepUsarBreakEven);
+                if (bp.has("usarTSL")) this.sweepUsarTSL = bp.path("usarTSL").asBoolean(this.sweepUsarTSL);
+                analyzeSweepPair();
+                if (savedToDb) loadUserSweepList();
             }
 
             String saveNote = savedToDb ? "Guardado automáticamente en BD."
@@ -16404,6 +16642,16 @@ public class DashboardBean implements Serializable {
                         dto.setAtrMult(n.path("atrMult").asDouble(1.5));
                         dto.setBodyRatio(n.path("bodyRatio").asDouble(0.75));
                         dto.setConfirmRatio(n.path("confirmRatio").asDouble(0.30));
+                        dto.setDonchianPeriod(n.path("donchianPeriod").asInt(15));
+                        dto.setEmaPeriod(n.path("emaPeriod").asInt(50));
+                        dto.setSlAtrMult(n.path("slAtrMult").asDouble(1.8));
+                        dto.setTrailAtrMult(n.path("trailAtrMult").asDouble(1.5));
+                        dto.setMaxAdx(n.path("maxAdx").asDouble(22.0));
+                        dto.setBbStd(n.path("bbStd").asDouble(2.0));
+                        dto.setRsiLow(n.path("rsiLow").asDouble(34.0));
+                        dto.setLookback(n.path("lookback").asInt(20));
+                        dto.setMinWickRatio(n.path("minWickRatio").asDouble(0.35));
+                        dto.setSlAtrBuffer(n.path("slAtrBuffer").asDouble(0.30));
                         list.add(dto);
                     }
                 }
@@ -17032,6 +17280,929 @@ public class DashboardBean implements Serializable {
         closeSpeedBotManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSpeedBotPair, idTrade);
     }
 
+    // --- SWING4H ---
+    private List<UserRatioDto> userSwing4hList = new ArrayList<>();
+    private UserRatioDto selectedUserSwing4h;
+    private Integer currentSwing4hId;
+    private boolean swing4hExistsInDb = false;
+    private String selectedSwing4hPair = "XAG/USD";
+    private String swing4hTimeframe = "4h";
+    private int swing4hDaysBack = 180;
+    private int swing4hDonchianPeriod = 15;
+    private int swing4hEmaPeriod = 50;
+    private double swing4hMinAdx = 18.0;
+    private double swing4hSlAtrMult = 1.8;
+    private double swing4hTrailAtrMult = 1.5;
+    private double swing4hMinRr = 3.0;
+    private boolean swing4hOperar = false;
+    private boolean swing4hUsarBreakEven = true;
+    private boolean swing4hUsarTSL = true;
+    private int activeSwing4hTabIndex = 0;
+    private String activeSwing4hAccordionIndex = "0";
+    private String swing4hHistoryJson = "[]";
+    private String swing4hStateJson = "{}";
+    private String swing4hSignalsJson = "[]";
+    private String swing4hActiveTradesJson = "[]";
+    private String swing4hRealTradesJson = "[]";
+    private List<SignalTradeDto> swing4hBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto swing4hBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserSwing4hList() { return userSwing4hList; }
+    public UserRatioDto getSelectedUserSwing4h() { return selectedUserSwing4h; }
+    public void setSelectedUserSwing4h(UserRatioDto v) { this.selectedUserSwing4h = v; }
+    public Integer getCurrentSwing4hId() { return currentSwing4hId; }
+    public boolean isSwing4hExistsInDb() { return swing4hExistsInDb; }
+    public String getSelectedSwing4hPair() { return selectedSwing4hPair; }
+    public void setSelectedSwing4hPair(String v) { this.selectedSwing4hPair = v; }
+    public String getSwing4hTimeframe() { return swing4hTimeframe; }
+    public void setSwing4hTimeframe(String v) { this.swing4hTimeframe = v; }
+    public int getSwing4hDaysBack() { return swing4hDaysBack; }
+    public void setSwing4hDaysBack(int v) { this.swing4hDaysBack = v; }
+    public int getSwing4hDonchianPeriod() { return swing4hDonchianPeriod; }
+    public void setSwing4hDonchianPeriod(int v) { this.swing4hDonchianPeriod = v; }
+    public int getSwing4hEmaPeriod() { return swing4hEmaPeriod; }
+    public void setSwing4hEmaPeriod(int v) { this.swing4hEmaPeriod = v; }
+    public double getSwing4hMinAdx() { return swing4hMinAdx; }
+    public void setSwing4hMinAdx(double v) { this.swing4hMinAdx = v; }
+    public double getSwing4hSlAtrMult() { return swing4hSlAtrMult; }
+    public void setSwing4hSlAtrMult(double v) { this.swing4hSlAtrMult = v; }
+    public double getSwing4hTrailAtrMult() { return swing4hTrailAtrMult; }
+    public void setSwing4hTrailAtrMult(double v) { this.swing4hTrailAtrMult = v; }
+    public double getSwing4hMinRr() { return swing4hMinRr; }
+    public void setSwing4hMinRr(double v) { this.swing4hMinRr = v; }
+    public boolean isSwing4hOperar() { return swing4hOperar; }
+    public void setSwing4hOperar(boolean v) { this.swing4hOperar = v; }
+    public boolean isSwing4hUsarBreakEven() { return swing4hUsarBreakEven; }
+    public void setSwing4hUsarBreakEven(boolean v) { this.swing4hUsarBreakEven = v; }
+    public boolean isSwing4hUsarTSL() { return swing4hUsarTSL; }
+    public void setSwing4hUsarTSL(boolean v) { this.swing4hUsarTSL = v; }
+    public int getActiveSwing4hTabIndex() { return activeSwing4hTabIndex; }
+    public void setActiveSwing4hTabIndex(int v) { this.activeSwing4hTabIndex = v; }
+    public String getActiveSwing4hAccordionIndex() { return activeSwing4hAccordionIndex; }
+    public void setActiveSwing4hAccordionIndex(String v) { this.activeSwing4hAccordionIndex = v; }
+    public String getSwing4hHistoryJson() { return swing4hHistoryJson; }
+    public String getSwing4hStateJson() { return swing4hStateJson; }
+    public String getSwing4hSignalsJson() { return swing4hSignalsJson; }
+    public String getSwing4hActiveTradesJson() { return swing4hActiveTradesJson; }
+    public String getSwing4hRealTradesJson() { return swing4hRealTradesJson; }
+    public List<SignalTradeDto> getSwing4hBtTradesList() { return swing4hBtTradesList; }
+    public SignalBacktestMetricsDto getSwing4hBtMetrics() { return swing4hBtMetrics; }
+    public boolean isSwing4hHasActivePosition() { return hasOpenTradeInList(this.userSwing4hList, this.selectedSwing4hPair); }
+    public String getSwing4hCalibrationTabTitle() {
+        return (this.currentSwing4hId != null && this.currentSwing4hId > 0)
+            ? ("2. Calibración " + this.currentSwing4hId + " (" + (this.selectedSwing4hPair != null ? this.selectedSwing4hPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedSwing4hPair != null ? this.selectedSwing4hPair : "") + ")");
+    }
+    public void onSwing4hAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSwing4hActiveCycles(); }
+
+    public void initSwing4hState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activeSwing4hAccordionIndex = "0";
+        loadUserSwing4hList();
+        if (this.userSwing4hList != null && !this.userSwing4hList.isEmpty()) {
+            UserRatioDto target = this.userSwing4hList.get(0);
+            for (UserRatioDto d : this.userSwing4hList) {
+                if (this.selectedSwing4hPair != null && this.selectedSwing4hPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applySwing4hDtoToForm(target);
+        }
+        loadSwing4hActiveCycles();
+        analyzeSwing4hPair();
+    }
+
+    private void applySwing4hDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserSwing4h = dto;
+        this.currentSwing4hId = dto.getId();
+        this.swing4hExistsInDb = true;
+        this.selectedSwing4hPair = dto.getNumerador();
+        this.swing4hTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "4h";
+        this.swing4hDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 180;
+        this.swing4hDonchianPeriod = dto.getDonchianPeriod() != null ? dto.getDonchianPeriod() : 15;
+        this.swing4hEmaPeriod = dto.getEmaPeriod() != null ? dto.getEmaPeriod() : 50;
+        this.swing4hMinAdx = dto.getMinAdx() != null ? dto.getMinAdx() : 18.0;
+        this.swing4hSlAtrMult = dto.getSlAtrMult() != null ? dto.getSlAtrMult() : 1.8;
+        this.swing4hTrailAtrMult = dto.getTrailAtrMult() != null ? dto.getTrailAtrMult() : 1.5;
+        this.swing4hMinRr = dto.getMinRr() != null ? dto.getMinRr() : 3.0;
+        this.swing4hOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.swing4hUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.swing4hUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserSwing4hList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-swing4h/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            List<UserRatioDto> swl = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(swl);
+            this.userSwing4hList = swl;
+        } catch (Exception e) { log.warn("Error cargando userSWING4H: {}", e.getMessage()); }
+    }
+
+    public void loadSwing4hActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-swing4h/" + this.selectedAccountId, String.class);
+            this.swing4hActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.swing4hActiveTradesJson = "[]"; }
+    }
+
+    public void pollSwing4hLive() {
+        if (!"SWING4H".equals(this.activeStrategy)) return;
+        loadSwing4hActiveCycles();
+    }
+
+    public void onSwing4hRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applySwing4hDtoToForm(event.getObject()); analyzeSwing4hPair(); }
+    }
+
+    public void onSelectUserSwing4h(UserRatioDto dto) {
+        if (dto == null) return;
+        applySwing4hDtoToForm(dto);
+        this.activeSwing4hAccordionIndex = "1";
+        analyzeSwing4hPair();
+        loadSwing4hActiveCycles();
+    }
+
+    public void onSwing4hSymbolChange() {
+        this.swing4hExistsInDb = false; this.currentSwing4hId = null;
+        if (this.userSwing4hList != null && this.selectedSwing4hPair != null) {
+            for (UserRatioDto d : this.userSwing4hList) {
+                if (this.selectedSwing4hPair.equalsIgnoreCase(d.getNumerador())) { applySwing4hDtoToForm(d); break; }
+            }
+        }
+        analyzeSwing4hPair();
+    }
+
+    public void onSwing4hBeTslChange() {
+        if (this.swing4hExistsInDb && !isReadOnly()) {
+            saveUserSwing4h();
+        }
+        analyzeSwing4hPair();
+    }
+
+    public void onSwing4hOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentSwing4hId != null) p.put("id", this.currentSwing4hId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedSwing4hPair); p.put("operar", this.swing4hOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-swing4h/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSwing4hList();
+        } catch (Exception e) { log.warn("Error toggle SWING4H: {}", e.getMessage()); }
+    }
+
+    public void onSwing4hOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-swing4h/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentSwing4hId != null && this.currentSwing4hId.equals(dto.getId())) this.swing4hOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserSwing4hList();
+        } catch (Exception e) { log.warn("Error toggle fila SWING4H: {}", e.getMessage()); }
+    }
+
+    public void saveUserSwing4h() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedSwing4hPair); p.put("temporalidad", this.swing4hTimeframe);
+            p.put("periodo", this.swing4hDaysBack); p.put("donchianPeriod", this.swing4hDonchianPeriod);
+            p.put("emaPeriod", this.swing4hEmaPeriod); p.put("minAdx", this.swing4hMinAdx);
+            p.put("slAtrMult", this.swing4hSlAtrMult); p.put("trailAtrMult", this.swing4hTrailAtrMult);
+            p.put("minRr", this.swing4hMinRr); p.put("operar", this.swing4hOperar);
+            p.put("usarBreakEven", this.swing4hUsarBreakEven); p.put("usarTSL", this.swing4hUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-swing4h/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentSwing4hId = n.path("id").asInt();
+            this.swing4hExistsInDb = true;
+            loadUserSwing4hList(); analyzeSwing4hPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "SWING4H Guardado", this.selectedSwing4hPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error SWING4H", e.getMessage()));
+        }
+    }
+
+    public void deleteUserSwing4h(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-swing4h/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSwing4hList();
+        } catch (Exception e) { log.warn("Error borrando SWING4H: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentSwing4h() {
+        if (this.selectedUserSwing4h != null) { deleteUserSwing4h(this.selectedUserSwing4h); this.selectedUserSwing4h = null; this.currentSwing4hId = null; this.swing4hExistsInDb = false; }
+    }
+
+    public void analyzeSwing4hPair() {
+        try {
+            if (this.selectedSwing4hPair == null || this.selectedSwing4hPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedSwing4hPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/swing4h/analysis/" + encSym
+                + "?timeframe=" + this.swing4hTimeframe + "&days=" + this.swing4hDaysBack
+                + "&donchianPeriod=" + this.swing4hDonchianPeriod + "&emaPeriod=" + this.swing4hEmaPeriod
+                + "&minAdx=" + this.swing4hMinAdx + "&slAtrMult=" + this.swing4hSlAtrMult
+                + "&trailAtrMult=" + this.swing4hTrailAtrMult + "&minRr=" + this.swing4hMinRr
+                + "&usarBreakEven=" + this.swing4hUsarBreakEven + "&usarTSL=" + this.swing4hUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.swing4hHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.swing4hStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.swing4hSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.swing4hActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.swing4hRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
+            this.swing4hBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
+                }
+            }
+            this.swing4hBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando SWING4H: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoSwing4h() { calibrarAutoStrategy("SWING4H"); }
+
+    public void closeSwing4hManual(String sym) { closeSwing4hManual(sym, null); }
+
+    public void closeSwing4hManual(String sym, Integer idTrade) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) p.put("idTrade", idTrade);
+            p.put("symbol", sym != null ? sym : this.selectedSwing4hPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-swing4h/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserSwing4hList(); analyzeSwing4hPair(); loadSwing4hActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre SWING4H", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre SWING4H: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre SWING4H", e.getMessage()));
+        }
+    }
+
+    public void cerrarPosicionSwing4hPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closeSwing4hManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSwing4hPair, idTrade);
+    }
+
+    // --- PENDULUM ---
+    private List<UserRatioDto> userPendulumList = new ArrayList<>();
+    private UserRatioDto selectedUserPendulum;
+    private Integer currentPendulumId;
+    private boolean pendulumExistsInDb = false;
+    private String selectedPendulumPair = "EUR/GBP";
+    private String pendulumTimeframe = "15min";
+    private int pendulumDaysBack = 60;
+    private double pendulumMaxAdx = 22.0;
+    private double pendulumBbStd = 2.0;
+    private double pendulumRsiLow = 34.0;
+    private double pendulumSlAtrMult = 1.5;
+    private double pendulumMinRr = 1.5;
+    private boolean pendulumOperar = false;
+    private boolean pendulumUsarBreakEven = true;
+    private boolean pendulumUsarTSL = false;
+    private int activePendulumTabIndex = 0;
+    private String activePendulumAccordionIndex = "0";
+    private String pendulumHistoryJson = "[]";
+    private String pendulumStateJson = "{}";
+    private String pendulumSignalsJson = "[]";
+    private String pendulumActiveTradesJson = "[]";
+    private String pendulumRealTradesJson = "[]";
+    private List<SignalTradeDto> pendulumBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto pendulumBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserPendulumList() { return userPendulumList; }
+    public UserRatioDto getSelectedUserPendulum() { return selectedUserPendulum; }
+    public void setSelectedUserPendulum(UserRatioDto v) { this.selectedUserPendulum = v; }
+    public Integer getCurrentPendulumId() { return currentPendulumId; }
+    public boolean isPendulumExistsInDb() { return pendulumExistsInDb; }
+    public String getSelectedPendulumPair() { return selectedPendulumPair; }
+    public void setSelectedPendulumPair(String v) { this.selectedPendulumPair = v; }
+    public String getPendulumTimeframe() { return pendulumTimeframe; }
+    public void setPendulumTimeframe(String v) { this.pendulumTimeframe = v; }
+    public int getPendulumDaysBack() { return pendulumDaysBack; }
+    public void setPendulumDaysBack(int v) { this.pendulumDaysBack = v; }
+    public double getPendulumMaxAdx() { return pendulumMaxAdx; }
+    public void setPendulumMaxAdx(double v) { this.pendulumMaxAdx = v; }
+    public double getPendulumBbStd() { return pendulumBbStd; }
+    public void setPendulumBbStd(double v) { this.pendulumBbStd = v; }
+    public double getPendulumRsiLow() { return pendulumRsiLow; }
+    public void setPendulumRsiLow(double v) { this.pendulumRsiLow = v; }
+    public double getPendulumSlAtrMult() { return pendulumSlAtrMult; }
+    public void setPendulumSlAtrMult(double v) { this.pendulumSlAtrMult = v; }
+    public double getPendulumMinRr() { return pendulumMinRr; }
+    public void setPendulumMinRr(double v) { this.pendulumMinRr = v; }
+    public boolean isPendulumOperar() { return pendulumOperar; }
+    public void setPendulumOperar(boolean v) { this.pendulumOperar = v; }
+    public boolean isPendulumUsarBreakEven() { return pendulumUsarBreakEven; }
+    public void setPendulumUsarBreakEven(boolean v) { this.pendulumUsarBreakEven = v; }
+    public boolean isPendulumUsarTSL() { return pendulumUsarTSL; }
+    public void setPendulumUsarTSL(boolean v) { this.pendulumUsarTSL = v; }
+    public int getActivePendulumTabIndex() { return activePendulumTabIndex; }
+    public void setActivePendulumTabIndex(int v) { this.activePendulumTabIndex = v; }
+    public String getActivePendulumAccordionIndex() { return activePendulumAccordionIndex; }
+    public void setActivePendulumAccordionIndex(String v) { this.activePendulumAccordionIndex = v; }
+    public String getPendulumHistoryJson() { return pendulumHistoryJson; }
+    public String getPendulumStateJson() { return pendulumStateJson; }
+    public String getPendulumSignalsJson() { return pendulumSignalsJson; }
+    public String getPendulumActiveTradesJson() { return pendulumActiveTradesJson; }
+    public String getPendulumRealTradesJson() { return pendulumRealTradesJson; }
+    public List<SignalTradeDto> getPendulumBtTradesList() { return pendulumBtTradesList; }
+    public SignalBacktestMetricsDto getPendulumBtMetrics() { return pendulumBtMetrics; }
+    public boolean isPendulumHasActivePosition() { return hasOpenTradeInList(this.userPendulumList, this.selectedPendulumPair); }
+    public String getPendulumCalibrationTabTitle() {
+        return (this.currentPendulumId != null && this.currentPendulumId > 0)
+            ? ("2. Calibración " + this.currentPendulumId + " (" + (this.selectedPendulumPair != null ? this.selectedPendulumPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedPendulumPair != null ? this.selectedPendulumPair : "") + ")");
+    }
+    public void onPendulumAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadPendulumActiveCycles(); }
+
+    public void initPendulumState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activePendulumAccordionIndex = "0";
+        loadUserPendulumList();
+        if (this.userPendulumList != null && !this.userPendulumList.isEmpty()) {
+            UserRatioDto target = this.userPendulumList.get(0);
+            for (UserRatioDto d : this.userPendulumList) {
+                if (this.selectedPendulumPair != null && this.selectedPendulumPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applyPendulumDtoToForm(target);
+        }
+        loadPendulumActiveCycles();
+        analyzePendulumPair();
+    }
+
+    private void applyPendulumDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserPendulum = dto;
+        this.currentPendulumId = dto.getId();
+        this.pendulumExistsInDb = true;
+        this.selectedPendulumPair = dto.getNumerador();
+        this.pendulumTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "15min";
+        this.pendulumDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 60;
+        this.pendulumMaxAdx = dto.getMaxAdx() != null ? dto.getMaxAdx() : 22.0;
+        this.pendulumBbStd = dto.getBbStd() != null ? dto.getBbStd() : 2.0;
+        this.pendulumRsiLow = dto.getRsiLow() != null ? dto.getRsiLow() : 34.0;
+        this.pendulumSlAtrMult = dto.getSlAtrMult() != null ? dto.getSlAtrMult() : 1.5;
+        this.pendulumMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.5;
+        this.pendulumOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.pendulumUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.pendulumUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserPendulumList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-pendulum/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            List<UserRatioDto> pl = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(pl);
+            this.userPendulumList = pl;
+        } catch (Exception e) { log.warn("Error cargando userPENDULUM: {}", e.getMessage()); }
+    }
+
+    public void loadPendulumActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-pendulum/" + this.selectedAccountId, String.class);
+            this.pendulumActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.pendulumActiveTradesJson = "[]"; }
+    }
+
+    public void pollPendulumLive() {
+        if (!"PENDULUM".equals(this.activeStrategy)) return;
+        loadPendulumActiveCycles();
+    }
+
+    public void onPendulumRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applyPendulumDtoToForm(event.getObject()); analyzePendulumPair(); }
+    }
+
+    public void onSelectUserPendulum(UserRatioDto dto) {
+        if (dto == null) return;
+        applyPendulumDtoToForm(dto);
+        this.activePendulumAccordionIndex = "1";
+        analyzePendulumPair();
+        loadPendulumActiveCycles();
+    }
+
+    public void onPendulumSymbolChange() {
+        this.pendulumExistsInDb = false; this.currentPendulumId = null;
+        if (this.userPendulumList != null && this.selectedPendulumPair != null) {
+            for (UserRatioDto d : this.userPendulumList) {
+                if (this.selectedPendulumPair.equalsIgnoreCase(d.getNumerador())) { applyPendulumDtoToForm(d); break; }
+            }
+        }
+        analyzePendulumPair();
+    }
+
+    public void onPendulumBeTslChange() {
+        if (this.pendulumExistsInDb && !isReadOnly()) saveUserPendulum();
+        analyzePendulumPair();
+    }
+
+    public void onPendulumOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentPendulumId != null) p.put("id", this.currentPendulumId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedPendulumPair); p.put("operar", this.pendulumOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-pendulum/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserPendulumList();
+        } catch (Exception e) { log.warn("Error toggle PENDULUM: {}", e.getMessage()); }
+    }
+
+    public void onPendulumOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-pendulum/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentPendulumId != null && this.currentPendulumId.equals(dto.getId())) this.pendulumOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserPendulumList();
+        } catch (Exception e) { log.warn("Error toggle fila PENDULUM: {}", e.getMessage()); }
+    }
+
+    public void saveUserPendulum() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedPendulumPair); p.put("temporalidad", this.pendulumTimeframe);
+            p.put("periodo", this.pendulumDaysBack); p.put("maxAdx", this.pendulumMaxAdx);
+            p.put("bbStd", this.pendulumBbStd); p.put("rsiLow", this.pendulumRsiLow);
+            p.put("slAtrMult", this.pendulumSlAtrMult); p.put("minRr", this.pendulumMinRr);
+            p.put("operar", this.pendulumOperar);
+            p.put("usarBreakEven", this.pendulumUsarBreakEven); p.put("usarTSL", this.pendulumUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-pendulum/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentPendulumId = n.path("id").asInt();
+            this.pendulumExistsInDb = true;
+            loadUserPendulumList(); analyzePendulumPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "PENDULUM Guardado", this.selectedPendulumPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error PENDULUM", e.getMessage()));
+        }
+    }
+
+    public void deleteUserPendulum(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-pendulum/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserPendulumList();
+        } catch (Exception e) { log.warn("Error borrando PENDULUM: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentPendulum() {
+        if (this.selectedUserPendulum != null) { deleteUserPendulum(this.selectedUserPendulum); this.selectedUserPendulum = null; this.currentPendulumId = null; this.pendulumExistsInDb = false; }
+    }
+
+    public void analyzePendulumPair() {
+        try {
+            if (this.selectedPendulumPair == null || this.selectedPendulumPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedPendulumPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/pendulum/analysis/" + encSym
+                + "?timeframe=" + this.pendulumTimeframe + "&days=" + this.pendulumDaysBack
+                + "&maxAdx=" + this.pendulumMaxAdx + "&bbStd=" + this.pendulumBbStd
+                + "&rsiLow=" + this.pendulumRsiLow + "&slAtrMult=" + this.pendulumSlAtrMult
+                + "&minRr=" + this.pendulumMinRr
+                + "&usarBreakEven=" + this.pendulumUsarBreakEven + "&usarTSL=" + this.pendulumUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.pendulumHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.pendulumStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.pendulumSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.pendulumActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.pendulumRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
+            this.pendulumBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
+                }
+            }
+            this.pendulumBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando PENDULUM: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoPendulum() { calibrarAutoStrategy("PENDULUM"); }
+    public void closePendulumManual(String sym) { closePendulumManual(sym, null); }
+    public void closePendulumManual(String sym, Integer idTrade) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) p.put("idTrade", idTrade);
+            p.put("symbol", sym != null ? sym : this.selectedPendulumPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-pendulum/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserPendulumList(); analyzePendulumPair(); loadPendulumActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre PENDULUM", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre PENDULUM: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre PENDULUM", e.getMessage()));
+        }
+    }
+
+    public void cerrarPosicionPendulumPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closePendulumManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedPendulumPair, idTrade);
+    }
+
+    // --- SWEEP ---
+    private List<UserRatioDto> userSweepList = new ArrayList<>();
+    private UserRatioDto selectedUserSweep;
+    private Integer currentSweepId;
+    private boolean sweepExistsInDb = false;
+    private String selectedSweepPair = "EUR/USD";
+    private String sweepTimeframe = "1h";
+    private int sweepDaysBack = 90;
+    private int sweepLookback = 20;
+    private double sweepMinWickRatio = 0.35;
+    private double sweepSlAtrBuffer = 0.30;
+    private double sweepMinRr = 2.0;
+    private boolean sweepOperar = false;
+    private boolean sweepUsarBreakEven = true;
+    private boolean sweepUsarTSL = false;
+    private int activeSweepTabIndex = 0;
+    private String activeSweepAccordionIndex = "0";
+    private String sweepHistoryJson = "[]";
+    private String sweepStateJson = "{}";
+    private String sweepSignalsJson = "[]";
+    private String sweepActiveTradesJson = "[]";
+    private String sweepRealTradesJson = "[]";
+    private List<SignalTradeDto> sweepBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto sweepBtMetrics = new SignalBacktestMetricsDto();
+
+    public List<UserRatioDto> getUserSweepList() { return userSweepList; }
+    public UserRatioDto getSelectedUserSweep() { return selectedUserSweep; }
+    public void setSelectedUserSweep(UserRatioDto v) { this.selectedUserSweep = v; }
+    public Integer getCurrentSweepId() { return currentSweepId; }
+    public boolean isSweepExistsInDb() { return sweepExistsInDb; }
+    public String getSelectedSweepPair() { return selectedSweepPair; }
+    public void setSelectedSweepPair(String v) { this.selectedSweepPair = v; }
+    public String getSweepTimeframe() { return sweepTimeframe; }
+    public void setSweepTimeframe(String v) { this.sweepTimeframe = v; }
+    public int getSweepDaysBack() { return sweepDaysBack; }
+    public void setSweepDaysBack(int v) { this.sweepDaysBack = v; }
+    public int getSweepLookback() { return sweepLookback; }
+    public void setSweepLookback(int v) { this.sweepLookback = v; }
+    public double getSweepMinWickRatio() { return sweepMinWickRatio; }
+    public void setSweepMinWickRatio(double v) { this.sweepMinWickRatio = v; }
+    public double getSweepSlAtrBuffer() { return sweepSlAtrBuffer; }
+    public void setSweepSlAtrBuffer(double v) { this.sweepSlAtrBuffer = v; }
+    public double getSweepMinRr() { return sweepMinRr; }
+    public void setSweepMinRr(double v) { this.sweepMinRr = v; }
+    public boolean isSweepOperar() { return sweepOperar; }
+    public void setSweepOperar(boolean v) { this.sweepOperar = v; }
+    public boolean isSweepUsarBreakEven() { return sweepUsarBreakEven; }
+    public void setSweepUsarBreakEven(boolean v) { this.sweepUsarBreakEven = v; }
+    public boolean isSweepUsarTSL() { return sweepUsarTSL; }
+    public void setSweepUsarTSL(boolean v) { this.sweepUsarTSL = v; }
+    public int getActiveSweepTabIndex() { return activeSweepTabIndex; }
+    public void setActiveSweepTabIndex(int v) { this.activeSweepTabIndex = v; }
+    public String getActiveSweepAccordionIndex() { return activeSweepAccordionIndex; }
+    public void setActiveSweepAccordionIndex(String v) { this.activeSweepAccordionIndex = v; }
+    public String getSweepHistoryJson() { return sweepHistoryJson; }
+    public String getSweepStateJson() { return sweepStateJson; }
+    public String getSweepSignalsJson() { return sweepSignalsJson; }
+    public String getSweepActiveTradesJson() { return sweepActiveTradesJson; }
+    public String getSweepRealTradesJson() { return sweepRealTradesJson; }
+    public List<SignalTradeDto> getSweepBtTradesList() { return sweepBtTradesList; }
+    public SignalBacktestMetricsDto getSweepBtMetrics() { return sweepBtMetrics; }
+    public boolean isSweepHasActivePosition() { return hasOpenTradeInList(this.userSweepList, this.selectedSweepPair); }
+    public String getSweepCalibrationTabTitle() {
+        return (this.currentSweepId != null && this.currentSweepId > 0)
+            ? ("2. Calibración " + this.currentSweepId + " (" + (this.selectedSweepPair != null ? this.selectedSweepPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedSweepPair != null ? this.selectedSweepPair : "") + ")");
+    }
+    public void onSweepAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSweepActiveCycles(); }
+
+    public void initSweepState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activeSweepAccordionIndex = "0";
+        loadUserSweepList();
+        if (this.userSweepList != null && !this.userSweepList.isEmpty()) {
+            UserRatioDto target = this.userSweepList.get(0);
+            for (UserRatioDto d : this.userSweepList) {
+                if (this.selectedSweepPair != null && this.selectedSweepPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applySweepDtoToForm(target);
+        }
+        loadSweepActiveCycles();
+        analyzeSweepPair();
+    }
+
+    private void applySweepDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserSweep = dto;
+        this.currentSweepId = dto.getId();
+        this.sweepExistsInDb = true;
+        this.selectedSweepPair = dto.getNumerador();
+        this.sweepTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "1h";
+        this.sweepDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 90;
+        this.sweepLookback = dto.getLookback() != null ? dto.getLookback() : 20;
+        this.sweepMinWickRatio = dto.getMinWickRatio() != null ? dto.getMinWickRatio() : 0.35;
+        this.sweepSlAtrBuffer = dto.getSlAtrBuffer() != null ? dto.getSlAtrBuffer() : 0.30;
+        this.sweepMinRr = dto.getMinRr() != null ? dto.getMinRr() : 2.0;
+        this.sweepOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.sweepUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.sweepUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserSweepList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-sweep/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            List<UserRatioDto> sl = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(sl);
+            this.userSweepList = sl;
+        } catch (Exception e) { log.warn("Error cargando userSWEEP: {}", e.getMessage()); }
+    }
+
+    public void loadSweepActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-sweep/" + this.selectedAccountId, String.class);
+            this.sweepActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.sweepActiveTradesJson = "[]"; }
+    }
+
+    public void pollSweepLive() {
+        if (!"SWEEP".equals(this.activeStrategy)) return;
+        loadSweepActiveCycles();
+    }
+
+    public void onSweepRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applySweepDtoToForm(event.getObject()); analyzeSweepPair(); }
+    }
+
+    public void onSelectUserSweep(UserRatioDto dto) {
+        if (dto == null) return;
+        applySweepDtoToForm(dto);
+        this.activeSweepAccordionIndex = "1";
+        analyzeSweepPair();
+        loadSweepActiveCycles();
+    }
+
+    public void onSweepSymbolChange() {
+        this.sweepExistsInDb = false; this.currentSweepId = null;
+        if (this.userSweepList != null && this.selectedSweepPair != null) {
+            for (UserRatioDto d : this.userSweepList) {
+                if (this.selectedSweepPair.equalsIgnoreCase(d.getNumerador())) { applySweepDtoToForm(d); break; }
+            }
+        }
+        analyzeSweepPair();
+    }
+
+    public void onSweepBeTslChange() {
+        if (this.sweepExistsInDb && !isReadOnly()) saveUserSweep();
+        analyzeSweepPair();
+    }
+
+    public void onSweepOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentSweepId != null) p.put("id", this.currentSweepId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedSweepPair); p.put("operar", this.sweepOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-sweep/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSweepList();
+        } catch (Exception e) { log.warn("Error toggle SWEEP: {}", e.getMessage()); }
+    }
+
+    public void onSweepOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-sweep/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentSweepId != null && this.currentSweepId.equals(dto.getId())) this.sweepOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserSweepList();
+        } catch (Exception e) { log.warn("Error toggle fila SWEEP: {}", e.getMessage()); }
+    }
+
+    public void saveUserSweep() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedSweepPair); p.put("temporalidad", this.sweepTimeframe);
+            p.put("periodo", this.sweepDaysBack); p.put("lookback", this.sweepLookback);
+            p.put("minWickRatio", this.sweepMinWickRatio); p.put("slAtrBuffer", this.sweepSlAtrBuffer);
+            p.put("minRr", this.sweepMinRr); p.put("operar", this.sweepOperar);
+            p.put("usarBreakEven", this.sweepUsarBreakEven); p.put("usarTSL", this.sweepUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-sweep/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentSweepId = n.path("id").asInt();
+            this.sweepExistsInDb = true;
+            loadUserSweepList(); analyzeSweepPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "SWEEP Guardado", this.selectedSweepPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error SWEEP", e.getMessage()));
+        }
+    }
+
+    public void deleteUserSweep(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-sweep/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserSweepList();
+        } catch (Exception e) { log.warn("Error borrando SWEEP: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentSweep() {
+        if (this.selectedUserSweep != null) { deleteUserSweep(this.selectedUserSweep); this.selectedUserSweep = null; this.currentSweepId = null; this.sweepExistsInDb = false; }
+    }
+
+    public void analyzeSweepPair() {
+        try {
+            if (this.selectedSweepPair == null || this.selectedSweepPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedSweepPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/sweep/analysis/" + encSym
+                + "?timeframe=" + this.sweepTimeframe + "&days=" + this.sweepDaysBack
+                + "&lookback=" + this.sweepLookback + "&minWickRatio=" + this.sweepMinWickRatio
+                + "&slAtrBuffer=" + this.sweepSlAtrBuffer + "&minRr=" + this.sweepMinRr
+                + "&usarBreakEven=" + this.sweepUsarBreakEven + "&usarTSL=" + this.sweepUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.sweepHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.sweepStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.sweepSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.sweepActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.sweepRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
+            this.sweepBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
+                }
+            }
+            this.sweepBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando SWEEP: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoSweep() { calibrarAutoStrategy("SWEEP"); }
+    public void closeSweepManual(String sym) { closeSweepManual(sym, null); }
+    public void closeSweepManual(String sym, Integer idTrade) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) p.put("idTrade", idTrade);
+            p.put("symbol", sym != null ? sym : this.selectedSweepPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-sweep/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserSweepList(); analyzeSweepPair(); loadSweepActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre SWEEP", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre SWEEP: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre SWEEP", e.getMessage()));
+        }
+    }
+
+    public void cerrarPosicionSweepPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeIdTrade") : null;
+        Integer idTrade = null;
+        if (idStr != null && !idStr.trim().isEmpty()) {
+            try { int parsed = Integer.parseInt(idStr.trim()); if (parsed > 0) idTrade = parsed; } catch (Exception ignored) {}
+        }
+        closeSweepManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSweepPair, idTrade);
+    }
+
 
     private RealTradesSummaryDto buildRealTradesSummary(JsonNode sNode) {
         RealTradesSummaryDto sum = new RealTradesSummaryDto();
@@ -17070,6 +18241,9 @@ public class DashboardBean implements Serializable {
         else if ("VWAP".equalsIgnoreCase(strategyKey)) src = this.vwapBtTradesList;
         else if ("PATRON4H".equalsIgnoreCase(strategyKey)) src = this.patron4hBtTradesList;
         else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) src = this.speedBotBtTradesList;
+        else if ("SWING4H".equalsIgnoreCase(strategyKey)) src = this.swing4hBtTradesList;
+        else if ("PENDULUM".equalsIgnoreCase(strategyKey)) src = this.pendulumBtTradesList;
+        else if ("SWEEP".equalsIgnoreCase(strategyKey)) src = this.sweepBtTradesList;
         if (src == null || src.isEmpty()) return "[]";
         try {
             List<java.util.Map<String, Object>> arr = new ArrayList<>();
@@ -17114,11 +18288,17 @@ public class DashboardBean implements Serializable {
             if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesSummary = sum;
             else if ("PATRON4H".equalsIgnoreCase(strategyKey)) this.patron4hRealTradesSummary = sum;
             else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) this.speedBotRealTradesSummary = sum;
+            else if ("SWING4H".equalsIgnoreCase(strategyKey)) this.swing4hRealTradesSummary = sum;
+            else if ("PENDULUM".equalsIgnoreCase(strategyKey)) this.pendulumRealTradesSummary = sum;
+            else if ("SWEEP".equalsIgnoreCase(strategyKey)) this.sweepRealTradesSummary = sum;
             JsonNode tradesNode = root.path("trades");
             String rawTradesJson = (tradesNode != null && tradesNode.isArray()) ? tradesNode.toString() : "[]";
             if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesJson = rawTradesJson;
             else if ("PATRON4H".equalsIgnoreCase(strategyKey)) this.patron4hRealTradesJson = rawTradesJson;
             else if ("SPEEDBOT".equalsIgnoreCase(strategyKey)) this.speedBotRealTradesJson = rawTradesJson;
+            else if ("SWING4H".equalsIgnoreCase(strategyKey)) this.swing4hRealTradesJson = rawTradesJson;
+            else if ("PENDULUM".equalsIgnoreCase(strategyKey)) this.pendulumRealTradesJson = rawTradesJson;
+            else if ("SWEEP".equalsIgnoreCase(strategyKey)) this.sweepRealTradesJson = rawTradesJson;
             if (tradesNode.isArray()) {
                 for (JsonNode tn : tradesNode) {
                     RealTradeItemDto it = new RealTradeItemDto();
@@ -17185,6 +18365,45 @@ public class DashboardBean implements Serializable {
     public List<RealTradeItemDto> getSpeedBotRealTradesList() { return speedBotRealTradesList; }
     public void loadSpeedBotRealTradesMovimientos() { this.speedBotRealTradesList = loadGenericRealTradesList("SPEEDBOT", this.selectedSpeedBotPair, this.speedBotRealTradesStartDate, this.speedBotRealTradesEndDate); }
     public void onSpeedBotTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSpeedBotRealTradesMovimientos(); }
+
+    private java.util.Date swing4hRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date swing4hRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> swing4hRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto swing4hRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getSwing4hRealTradesSummary() { return swing4hRealTradesSummary; }
+    public java.util.Date getSwing4hRealTradesStartDate() { return swing4hRealTradesStartDate; }
+    public void setSwing4hRealTradesStartDate(java.util.Date d) { this.swing4hRealTradesStartDate = d; }
+    public java.util.Date getSwing4hRealTradesEndDate() { return swing4hRealTradesEndDate; }
+    public void setSwing4hRealTradesEndDate(java.util.Date d) { this.swing4hRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getSwing4hRealTradesList() { return swing4hRealTradesList; }
+    public void loadSwing4hRealTradesMovimientos() { this.swing4hRealTradesList = loadGenericRealTradesList("SWING4H", this.selectedSwing4hPair, this.swing4hRealTradesStartDate, this.swing4hRealTradesEndDate); }
+    public void onSwing4hTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSwing4hRealTradesMovimientos(); }
+
+    private java.util.Date pendulumRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date pendulumRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> pendulumRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto pendulumRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getPendulumRealTradesSummary() { return pendulumRealTradesSummary; }
+    public java.util.Date getPendulumRealTradesStartDate() { return pendulumRealTradesStartDate; }
+    public void setPendulumRealTradesStartDate(java.util.Date d) { this.pendulumRealTradesStartDate = d; }
+    public java.util.Date getPendulumRealTradesEndDate() { return pendulumRealTradesEndDate; }
+    public void setPendulumRealTradesEndDate(java.util.Date d) { this.pendulumRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getPendulumRealTradesList() { return pendulumRealTradesList; }
+    public void loadPendulumRealTradesMovimientos() { this.pendulumRealTradesList = loadGenericRealTradesList("PENDULUM", this.selectedPendulumPair, this.pendulumRealTradesStartDate, this.pendulumRealTradesEndDate); }
+    public void onPendulumTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadPendulumRealTradesMovimientos(); }
+
+    private java.util.Date sweepRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000);
+    private java.util.Date sweepRealTradesEndDate = new java.util.Date();
+    private List<RealTradeItemDto> sweepRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto sweepRealTradesSummary = new RealTradesSummaryDto();
+    public RealTradesSummaryDto getSweepRealTradesSummary() { return sweepRealTradesSummary; }
+    public java.util.Date getSweepRealTradesStartDate() { return sweepRealTradesStartDate; }
+    public void setSweepRealTradesStartDate(java.util.Date d) { this.sweepRealTradesStartDate = d; }
+    public java.util.Date getSweepRealTradesEndDate() { return sweepRealTradesEndDate; }
+    public void setSweepRealTradesEndDate(java.util.Date d) { this.sweepRealTradesEndDate = d; }
+    public List<RealTradeItemDto> getSweepRealTradesList() { return sweepRealTradesList; }
+    public void loadSweepRealTradesMovimientos() { this.sweepRealTradesList = loadGenericRealTradesList("SWEEP", this.selectedSweepPair, this.sweepRealTradesStartDate, this.sweepRealTradesEndDate); }
+    public void onSweepTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadSweepRealTradesMovimientos(); }
 
     // =========================================================================
     // MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS)
@@ -17319,6 +18538,24 @@ public class DashboardBean implements Serializable {
                     setSelectedSpeedBotPair(sym);
                     onSpeedBotSymbolChange();
                 }
+            } else if ("SWING4H".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedSwing4hPair(sym);
+                    onSwing4hSymbolChange();
+                }
+                this.activeSwing4hAccordionIndex = "1";
+            } else if ("PENDULUM".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedPendulumPair(sym);
+                    onPendulumSymbolChange();
+                }
+                this.activePendulumAccordionIndex = "1";
+            } else if ("SWEEP".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedSweepPair(sym);
+                    onSweepSymbolChange();
+                }
+                this.activeSweepAccordionIndex = "1";
             } else if ("RATIOS".equals(st)) {
                 if (!sym.isEmpty() && this.userRatiosList != null) {
                     for (UserRatioDto ur : this.userRatiosList) {

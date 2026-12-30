@@ -214,17 +214,17 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{uc.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onCartOperarToggle(uc)}" process="@this"
-                                                    update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1PortfolioPlaCart :aetherForm:growl" />
+                                                    update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1PortfolioPlaCart :aetherForm:growl :aetherForm:cartTabView:cartLeftAccordion:btnBorrarCart" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarCartRow(uc)}"
-                                                disabled="#{dashboardBean.readOnly or uc.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uc.hasOpenTrades or uc.operar}" process="@this"
                                                 update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uc.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par RIDER'}">
+                                                title="#{uc.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uc.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par RIDER')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par RIDER #{uc.numerador} (ID #{uc.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -280,14 +280,14 @@
                                         </p:inputSwitch>
                                     </h:panelGroup>
                                     <div class="atalaia-sec2-kpi-stack">
-                                        <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RIDER')};">#{dashboardBean.getSec2WinRate('RIDER')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">#{dashboardBean.getSec2Return('RIDER')}</span>
-                                        </div>
+                                        <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('RIDER')}" title="#{dashboardBean.getSec2WinRateTooltip('RIDER')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('RIDER')};">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RIDER')};">#{dashboardBean.getSec2WinRate('RIDER')}</span>
+                                            </div>
+                                        <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('RIDER')}" title="#{dashboardBean.getSec2ReturnTooltip('RIDER')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RIDER')};">#{dashboardBean.getSec2Return('RIDER')}</span>
+                                            </div>
                                     </div>
                                 </div>
 
@@ -543,12 +543,12 @@
 
                                         <p:commandButton id="btnBorrarCart" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarCart}" process="@form"
-                                            disabled="#{dashboardBean.readOnly or !dashboardBean.cartExistsInDb or dashboardBean.cartHasActiveTradesInDb}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('RIDER')}"
                                             rendered="#{dashboardBean.cartExistsInDb}"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="renderCartChart(); renderCartBtPriceChart(); renderCartBtEquityChart();"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.cartHasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas' : 'Eliminar par RIDER guardado')}">
+                                            title="#{dashboardBean.isDeleteDisabled('RIDER') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par RIDER'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Estás seguro de que deseas eliminar este Par RIDER de la cuenta #{dashboardBean.selectedAccountName}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -2281,6 +2281,36 @@
                                         }
                                     };
 
+                                    // Calcular factor USD por unidad de precio para proyectar el monto final en BE / Reingreso / TSL / SL
+                                    var refEntryPx = (entryPx !== null && !isNaN(entryPx) && entryPx > 0) ? Number(entryPx) : chartEntryPx;
+                                    var lastChartPx = (priceSeries.length > 0 && priceSeries[priceSeries.length - 1].y != null) ? Number(priceSeries[priceSeries.length - 1].y) : refEntryPx;
+                                    var usdPerUnit = null;
+                                    var curDeltaPx = isBuy ? (lastChartPx - refEntryPx) : (refEntryPx - lastChartPx);
+                                    if (tr.pnl !== undefined && tr.pnl !== null && Math.abs(Number(tr.pnl)) > 0.005 && Math.abs(curDeltaPx) > 1e-7) {
+                                        var inferredFactor = Number(tr.pnl) / curDeltaPx;
+                                        if (isFinite(inferredFactor) && inferredFactor > 0) {
+                                            usdPerUnit = inferredFactor;
+                                        }
+                                    }
+                                    if (usdPerUnit === null) {
+                                        var trSzVal = Number(tr.size !== undefined ? tr.size : (tr.volume !== undefined ? tr.volume : 0));
+                                        if (trSzVal > 0) {
+                                            var symUpperC = String(selectedCartPair || '').toUpperCase();
+                                            if (symUpperC.indexOf('USD/') === 0 && lastChartPx > 0) {
+                                                usdPerUnit = trSzVal / lastChartPx;
+                                            } else {
+                                                usdPerUnit = trSzVal;
+                                            }
+                                        }
+                                    }
+                                    var fmtProjUsd = function (targetPxVal) {
+                                        if (usdPerUnit === null || targetPxVal === null || targetPxVal === undefined || isNaN(targetPxVal)) return '';
+                                        var dPx = isBuy ? (Number(targetPxVal) - refEntryPx) : (refEntryPx - Number(targetPxVal));
+                                        var estUsd = dPx * usdPerUnit;
+                                        if (!isFinite(estUsd)) return '';
+                                        return '  |  ' + (estUsd >= 0 ? '+$' : '-$') + Math.abs(estUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
+                                    };
+
                                     // Línea de BreakEven independiente basada en ATR(14) real (0.80 ATR gatillo -> ±0.25 ATR piso)
                                     if (usarBe && beFloorChartPx !== null) {
                                         annotations['cartBreakEvenLine_' + annotId] = {
@@ -2294,7 +2324,7 @@
                                             borderDash: beArmedChart ? [6, 3] : [3, 4],
                                             label: {
                                                 display: true,
-                                                content: (beArmedChart ? 'BE ARMADO @ ' : 'BE Pendiente @ ') + beFloorChartPx.toFixed(pairDec),
+                                                content: (beArmedChart ? 'BE ARMADO @ ' : 'BE Pendiente @ ') + beFloorChartPx.toFixed(pairDec) + fmtProjUsd(beFloorChartPx),
                                                 position: 'center',
                                                 backgroundColor: beArmedChart ? 'rgba(37, 99, 235, 0.95)' : 'rgba(59, 130, 246, 0.72)',
                                                 color: '#ffffff',
@@ -2317,14 +2347,17 @@
                                     }
 
                                     // Anotación de Línea de Cierre:
-                                    // Largo -> Reingreso CAR Superior
-                                    // Corto -> Reingreso CAR Inferior
+                                    // Largo -> Reingreso CAR Superior / TSL / SL
+                                    // Corto -> Reingreso CAR Inferior / TSL / SL
                                     if (lastBoundaryPx === null || lastBoundaryPx === undefined) {
                                         lastBoundaryPx = currentSl;
                                     }
+                                    var isTslMovedInProfit = (!isBoundaryAtCar && usarTslChart && ((isBuy && lastBoundaryPx > refEntryPx) || (!isBuy && lastBoundaryPx < refEntryPx)));
                                     var labelContent = isBoundaryAtCar
-                                        ? (isBuy ? 'Cierre Reingreso CAR Superior: ' : 'Cierre Reingreso CAR Inferior: ') + lastBoundaryPx.toFixed(pairDec)
-                                        : (isBuy ? ('Stop Loss (-' + slPctStr + '): ') : ('Stop Loss (+' + slPctStr + '): ')) + lastBoundaryPx.toFixed(pairDec);
+                                        ? (isBuy ? 'Cierre Reingreso CAR Superior: ' : 'Cierre Reingreso CAR Inferior: ') + lastBoundaryPx.toFixed(pairDec) + fmtProjUsd(lastBoundaryPx)
+                                        : (isTslMovedInProfit
+                                            ? ('Cierre por TSL: ' + lastBoundaryPx.toFixed(pairDec) + fmtProjUsd(lastBoundaryPx))
+                                            : ((isBuy ? ('Stop Loss (-' + slPctStr + '): ') : ('Stop Loss (+' + slPctStr + '): ')) + lastBoundaryPx.toFixed(pairDec) + fmtProjUsd(lastBoundaryPx)));
 
                                     annotations['cartStopLossLine_' + annotId] = {
                                         type: 'line',

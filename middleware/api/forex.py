@@ -99,9 +99,18 @@ async def _callCityIndexApi(id_forex: int, interval: str, output_size: int, tz_t
     if interval == "5min":
         ci_interval = "MINUTE"
         span = 5
+    elif interval == "15min":
+        ci_interval = "MINUTE"
+        span = 15
+    elif interval == "30min":
+        ci_interval = "MINUTE"
+        span = 30
     elif interval in ("1h", "60min"):
         ci_interval = "HOUR"
         span = 1
+    elif interval in ("4h", "240min"):
+        ci_interval = "HOUR"
+        span = 4
     elif interval in ("1d", "1day", "D"):
         ci_interval = "DAY"
         span = 1
@@ -204,11 +213,12 @@ def adjustDataframeInplace(df: pd.DataFrame) -> pd.DataFrame:
 
 async def _callForexMt5Api(params: dict) -> pd.DataFrame | None:
     """
-    Consulta los datos de velas directamente desde MT5 (nativo o vía Bridge Wine) de forma asíncrona.
+    Consulta los datos de velas desde MT5 (nativo o vía Bridge Wine) y, si MT5 está offline
+    o no tiene el activo, cae automáticamente directo a FOREX.com / CityIndex CIAPI.
     """
-    if not await _ensureMt5Initialized():
-        logger.warning("[ForexAPI] MT5 no está inicializado ni el Bridge está disponible.")
-        return None
+    mt5_ready = await _ensureMt5Initialized()
+    if not mt5_ready:
+        logger.debug("[ForexAPI] MT5 offline; usando FOREX.com CIAPI directo.")
 
     symbolRaw = params.get("symbol")
     interval = params.get("interval", "5min")
@@ -264,9 +274,10 @@ async def _callForexMt5Api(params: dict) -> pd.DataFrame | None:
 
     try:
         rates = None
+        df = pd.DataFrame()
         
         # 1. Si MT5 nativo está disponible (Windows)
-        if mt5 is not None:
+        if mt5_ready and mt5 is not None:
             mt5Timeframe = TIMEFRAME_MAP.get(interval, mt5.TIMEFRAME_M5)
             symbolInfo = await asyncio.to_thread(mt5.symbol_info, symbol)
             if symbolInfo is None:
@@ -286,7 +297,7 @@ async def _callForexMt5Api(params: dict) -> pd.DataFrame | None:
                 df = pd.DataFrame(rates)
             else:
                 df = pd.DataFrame()
-        else:
+        elif mt5_ready:
             # 2. Consultar a través del Bridge de Wine
             async with httpx.AsyncClient(timeout=60) as client:
                 body = {
@@ -306,7 +317,7 @@ async def _callForexMt5Api(params: dict) -> pd.DataFrame | None:
                     df = pd.DataFrame()
 
         is_inverted = False
-        if df.empty and "/" in symbolRaw:
+        if mt5_ready and df.empty and "/" in symbolRaw:
             parts = symbolRaw.split("/")
             if len(parts) == 2:
                 invSymbol = f"{parts[1]}{parts[0]}".replace(" ", "").upper()
@@ -392,7 +403,8 @@ async def _callForexMt5Api(params: dict) -> pd.DataFrame | None:
             if not dfFiltered.empty:
                 df = dfFiltered
 
-        return adjustDataframeInplace(df.dropna(subset=["close"]))
+        df_clean = df.dropna(subset=["close"])
+        return df_clean if from_cityindex else adjustDataframeInplace(df_clean)
 
     except Exception as e:
         logger.error(f"[ForexAPI] Error al obtener velas desde MT5 para {symbol}: {e}", exc_info=True)

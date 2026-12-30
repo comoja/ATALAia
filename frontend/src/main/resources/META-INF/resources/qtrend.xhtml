@@ -192,17 +192,17 @@
                                             <p:inputSwitch value="#{uqt.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onQTrendOperarToggle(uqt)}"
                                                     process="@this"
-                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl" />
+                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarQTrendRow(uqt)}"
-                                                disabled="#{dashboardBean.readOnly or uqt.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uqt.hasOpenTrades or uqt.operar}" process="@this"
                                                 update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uqt.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par QTREND'}">
+                                                title="#{uqt.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uqt.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par QTREND')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par QTREND #{uqt.numerador} (ID #{uqt.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -242,16 +242,16 @@
                                                 style="color: #{dashboardBean.qtrendOperar ? '#6d28d9' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.qtrendOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onQTrendOperarToggle}"
-                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl" />
+                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('QTREND')}" title="#{dashboardBean.getSec2WinRateTooltip('QTREND')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('QTREND')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('QTREND')};">#{dashboardBean.getSec2WinRate('QTREND')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('QTREND')}" title="#{dashboardBean.getSec2ReturnTooltip('QTREND')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('QTREND')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('QTREND')};">#{dashboardBean.getSec2Return('QTREND')}</span>
                                             </div>
                                         </div>
@@ -422,13 +422,13 @@
                                             style="background: #8b5cf6; border-color: #7c3aed; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('QTREND') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros QTREND para maximizar PnL (mín. 3 trades)'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarQTrend" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarQTrend}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('QTREND')}"
                                             rendered="#{dashboardBean.qtrendExistsInDb}" process="@this"
                                             update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de QTREND">
+                                            title="#{dashboardBean.isDeleteDisabled('QTREND') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par QTREND'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par QTREND #{dashboardBean.selectedQTrendPair}?"
                                                 icon="pi pi-exclamation-triangle" />

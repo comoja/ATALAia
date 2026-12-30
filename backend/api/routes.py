@@ -6395,6 +6395,9 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         is_vwap_strategy = bool(strategy and "VWAP" in str(strategy).upper())
         is_patron4h_strategy = bool(strategy and "PATRON4H" in str(strategy).upper())
         is_speedbot_strategy = bool(strategy and "SPEEDBOT" in str(strategy).upper())
+        is_swing4h_strategy = bool(strategy and "SWING4H" in str(strategy).upper())
+        is_pendulum_strategy = bool(strategy and "PENDULUM" in str(strategy).upper())
+        is_sweep_strategy = bool(strategy and "SWEEP" in str(strategy).upper())
         clean_pA = pairA.replace("/", "").replace("_", "").upper()
         if is_cart_strategy:
             query = """
@@ -6486,8 +6489,8 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                   )
             """
             params = {"pA": pairA, "clean_pA": clean_pA}
-        elif is_vwap_strategy or is_patron4h_strategy or is_speedbot_strategy:
-            strat_tag = "VWAP" if is_vwap_strategy else ("PATRON4H" if is_patron4h_strategy else "SPEEDBOT")
+        elif is_vwap_strategy or is_patron4h_strategy or is_speedbot_strategy or is_swing4h_strategy or is_pendulum_strategy or is_sweep_strategy:
+            strat_tag = "VWAP" if is_vwap_strategy else ("PATRON4H" if is_patron4h_strategy else ("SPEEDBOT" if is_speedbot_strategy else ("SWING4H" if is_swing4h_strategy else ("PENDULUM" if is_pendulum_strategy else "SWEEP"))))
             query = """
                 SELECT 
                     idTrade, idCuenta, strategy, setup, symbol, status, direction,
@@ -10893,8 +10896,6 @@ def getCuentasOrigen(idUsuario: int, db: Session = Depends(get_db)):
                 ORDER BY c.Nombre ASC
             """)
             rows = db.execute(query).fetchall()
-
-        result = []
         for r in rows:
             nombreCuenta = str(r[1] or "").strip()
             nombreUsuario = str(r[2] or "").strip()
@@ -10982,8 +10983,8 @@ def getItemsCuentaEstrategia(estrategia: str, idCuenta: int, db: Session = Depen
                 sym = str(r.symbol or "").strip()
                 if sym and sym not in items:
                     items.append(sym)
-        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT"):
-            tbl_map = {"VWAP": "userVWAP", "PATRON4H": "userPATRON4H", "SPEEDBOT": "userSPEEDBOT"}
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
+            tbl_map = {"VWAP": "userVWAP", "PATRON4H": "userPATRON4H", "SPEEDBOT": "userSPEEDBOT", "SWING4H": "userSWING4H", "PENDULUM": "userPENDULUM", "SWEEP": "userSWEEP"}
             tbl_q = tbl_map[strat]
             rows = db.execute(text(f"""
                 SELECT DISTINCT symbol FROM `{tbl_q}`
@@ -11627,11 +11628,14 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                     ))
                     insertedCount += 1
                 copiedCount += 1
-        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT"):
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
             tbl_cols = {
                 "VWAP": ("userVWAP", ["Temporalidad", "periodo", "emaFast", "emaSlow", "adxPeriod", "minAdx", "minRr", "maxCrossAge", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
                 "PATRON4H": ("userPATRON4H", ["Temporalidad", "periodo", "fvgMinPct", "displacementPct", "atrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
                 "SPEEDBOT": ("userSPEEDBOT", ["Temporalidad", "periodo", "atrMult", "bodyRatio", "confirmRatio", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "SWING4H": ("userSWING4H", ["Temporalidad", "periodo", "donchianPeriod", "emaPeriod", "minAdx", "slAtrMult", "trailAtrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "PENDULUM": ("userPENDULUM", ["Temporalidad", "periodo", "maxAdx", "bbStd", "rsiLow", "slAtrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "SWEEP": ("userSWEEP", ["Temporalidad", "periodo", "lookback", "minWickRatio", "slAtrBuffer", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
             }
             tbl_name, cols = tbl_cols[strat]
             col_sql = ", ".join(f"`{c}`" for c in cols)
@@ -14837,13 +14841,16 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
             "VWAP": "userVWAP", "VWAPPULSE": "userVWAP",
             "PATRON4H": "userPATRON4H", "PATRON": "userPATRON4H",
             "SPEEDBOT": "userSPEEDBOT", "SPEED": "userSPEEDBOT",
+            "SWING4H": "userSWING4H", "SWING": "userSWING4H",
+            "PENDULUM": "userPENDULUM", "RANGO": "userPENDULUM", "REVERSION": "userPENDULUM",
+            "SWEEP": "userSWEEP", "TURTLESOUP": "userSWEEP",
         }
         _tbl_off = _tbl_map_cal.get(s)
         if autoSave and idCuenta and _tbl_off and s not in ("RATIO", "RATIOS"):
             _blk = _has_open_trades_for_strategy(db, idCuenta, s, symbol=symbol, pairA=pairA, pairB=pairB)
             if not _blk:
                 try:
-                    _w = "id = :rid AND idCuenta = :idc AND idUsuario != 3" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0 AND idUsuario != 3"
+                    _w = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0"
                     _p = {"idc": int(idCuenta), "sym": symbol}
                     if recordId:
                         _p["rid"] = int(recordId)
@@ -15051,6 +15058,53 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         "tsl": 1 if best.get("usarTSL") else 0, "rid": int(recordId),
                     })
                     saved_to_db = True
+                elif s in ("SWING4H", "SWING"):
+                    db.execute(text("""
+                        UPDATE userSWING4H
+                        SET Temporalidad = :tf, periodo = :per, donchianPeriod = :dp, emaPeriod = :ep,
+                            minAdx = :adx, slAtrMult = :slm, trailAtrMult = :trm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "dp": int(best.get("donchianPeriod", 15)), "ep": int(best.get("emaPeriod", 50)),
+                        "adx": float(best.get("minAdx", 18.0)), "slm": float(best.get("slAtrMult", 1.8)),
+                        "trm": float(best.get("trailAtrMult", 1.5)), "rr": float(best.get("minRr", 3.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", True) else 0, "rid": int(recordId),
+                    })
+                    saved_to_db = True
+                elif s in ("PENDULUM", "RANGO", "REVERSION"):
+                    db.execute(text("""
+                        UPDATE userPENDULUM
+                        SET Temporalidad = :tf, periodo = :per, maxAdx = :adx, bbStd = :bbs,
+                            rsiLow = :rsil, slAtrMult = :slm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "adx": float(best.get("maxAdx", 22.0)), "bbs": float(best.get("bbStd", 2.0)),
+                        "rsil": float(best.get("rsiLow", 34.0)), "slm": float(best.get("slAtrMult", 1.5)),
+                        "rr": float(best.get("minRr", 1.5)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": int(recordId),
+                    })
+                    saved_to_db = True
+                elif s in ("SWEEP", "TURTLESOUP"):
+                    db.execute(text("""
+                        UPDATE userSWEEP
+                        SET Temporalidad = :tf, periodo = :per, lookback = :lb, minWickRatio = :mwr,
+                            slAtrBuffer = :slb, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 90)),
+                        "lb": int(best.get("lookback", 20)), "mwr": float(best.get("minWickRatio", 0.35)),
+                        "slb": float(best.get("slAtrBuffer", 0.30)), "rr": float(best.get("minRr", 2.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": int(recordId),
+                    })
+                    saved_to_db = True
                 elif s in ("VWAP", "VWAPPULSE"):
                     where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
                     params = {
@@ -15091,12 +15145,12 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                     _ret_m = _m_cal.get("totalReturnPct")
                     _pnl_m = _m_cal.get("netProfit")
                     _neg_wr_rend = (
-                        (_wr_m is not None and float(_wr_m) <= 0.0)
-                        or (_ret_m is not None and float(_ret_m) <= 0.0)
+                        (_wr_m is None or float(_wr_m) <= 0.0)
+                        or (_ret_m is None or float(_ret_m) < 1.0)
                         or (_pnl_m is not None and float(_pnl_m) <= 0.0)
                     )
                     if _tbl_q and (_neg_wr_rend or not _q_ok):
-                        _wq = "id = :rid AND idCuenta = :idc AND idUsuario != 3" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0 AND idUsuario != 3"
+                        _wq = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND COALESCE(borrado, 0) = 0"
                         _pq = {"idc": int(idCuenta), "sym": symbol}
                         if recordId:
                             _pq["rid"] = int(recordId)
@@ -15194,6 +15248,18 @@ def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_
             "SPEEDBOT": ("userSPEEDBOT", """
                 INSERT INTO userSPEEDBOT (idUsuario, idCuenta, symbol, Temporalidad, periodo, atrMult, bodyRatio, confirmRatio, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
                 VALUES (:uid, :idc, :sym, '15min', 60, 1.2, 0.75, 0.30, 2.0, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "SWING4H": ("userSWING4H", """
+                INSERT INTO userSWING4H (idUsuario, idCuenta, symbol, Temporalidad, periodo, donchianPeriod, emaPeriod, minAdx, slAtrMult, trailAtrMult, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '4h', 180, 15, 50, 18.0, 1.8, 1.5, 3.0, 0, 0, 'Continua', 'Estructural', 1, 1, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "PENDULUM": ("userPENDULUM", """
+                INSERT INTO userPENDULUM (idUsuario, idCuenta, symbol, Temporalidad, periodo, maxAdx, bbStd, rsiLow, slAtrMult, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '15min', 60, 22.0, 2.0, 34.0, 1.5, 1.5, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "SWEEP": ("userSWEEP", """
+                INSERT INTO userSWEEP (idUsuario, idCuenta, symbol, Temporalidad, periodo, lookback, minWickRatio, slAtrBuffer, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '1h', 90, 20, 0.35, 0.30, 2.0, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
             """),
             "VWAP": ("userVWAP", """
                 INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
@@ -16018,6 +16084,325 @@ async def getSpeedBotAnalysis(
     return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SPEEDBOT", df, calc_res, ["ema9", "atr14"])
 
 
+# --- SWING4H ---
+@router.get("/user-swing4h/{idUsuario}")
+def listUserSwing4h(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userSWING4H", "SWING4H", idUsuario, idCuenta, ["donchianPeriod", "emaPeriod", "minAdx", "slAtrMult", "trailAtrMult"])
+
+
+@router.post("/user-swing4h/guardar")
+def saveUserSwing4h(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "4h"), "per": int(payload.get("periodo") or 180),
+        "dp": int(payload.get("donchianPeriod") or 15), "ep": int(payload.get("emaPeriod") or 50),
+        "adx": float(payload.get("minAdx") or 18.0), "slm": float(payload.get("slAtrMult") or 1.8),
+        "trm": float(payload.get("trailAtrMult") or 1.5), "rr": float(payload.get("minRr") or 3.0),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", True) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userSWING4H WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userSWING4H SET Temporalidad=:tf, periodo=:per, donchianPeriod=:dp, emaPeriod=:ep,
+                minAdx=:adx, slAtrMult=:slm, trailAtrMult=:trm, minRr=:rr, operar=:op,
+                usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userSWING4H (idUsuario, idCuenta, symbol, Temporalidad, periodo, donchianPeriod, emaPeriod,
+            minAdx, slAtrMult, trailAtrMult, minRr, operar, borrado, accionCierre, tipoCierre,
+            usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :dp, :ep, :adx, :slm, :trm, :rr, :op, 0,
+            'Continua', 'Estructural', :be, :tsl, 1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-swing4h/borrar")
+def deleteUserSwing4h(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userSWING4H SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-swing4h/update-operar")
+def updateUserSwing4hOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userSWING4H SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userSWING4H SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-swing4h/{idCuenta}")
+def activeSummarySwing4h(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "SWING4H")
+
+
+@router.post("/trades/close-swing4h/{idCuenta}")
+async def closeSwing4hManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "SWING4H", "UPPER(strategy) LIKE '%%SWING4H%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/swing4h/analysis/{symbol:path}")
+async def getSwing4hAnalysis(
+    symbol: str, timeframe: str = "4h", days: int = 180, idCuenta: Optional[int] = None,
+    donchianPeriod: int = 15, emaPeriod: int = 50, minAdx: float = 18.0,
+    slAtrMult: float = 1.8, trailAtrMult: float = 1.5, minRr: float = 3.0,
+    usarBreakEven: bool = True, usarTSL: bool = True,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSwing4h import calculateSwing4hAnalysis
+    tf_lower = (timeframe or "4h").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(90, int(days or 180)), limit=1500)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = _get_strategy_allocated_capital(db, idCuenta, "SWING4H", 1000.0)
+    calc_res = await asyncio.to_thread(
+        calculateSwing4hAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        donchianPeriod=donchianPeriod, emaPeriod=emaPeriod, minAdx=minAdx,
+        slAtrMult=slAtrMult, trailAtrMult=trailAtrMult, minRr=minRr,
+        usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SWING4H", df, calc_res, ["ema50", "donchianHigh", "donchianLow", "atr14"])
+
+
+# --- PENDULUM ---
+@router.get("/user-pendulum/{idUsuario}")
+def listUserPendulum(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userPENDULUM", "PENDULUM", idUsuario, idCuenta, ["maxAdx", "bbStd", "rsiLow", "slAtrMult"])
+
+
+@router.post("/user-pendulum/guardar")
+def saveUserPendulum(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "15min"), "per": int(payload.get("periodo") or 60),
+        "adx": float(payload.get("maxAdx") or 22.0), "bbs": float(payload.get("bbStd") or 2.0),
+        "rsil": float(payload.get("rsiLow") or 34.0), "slm": float(payload.get("slAtrMult") or 1.5),
+        "rr": float(payload.get("minRr") or 1.5),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", False) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userPENDULUM WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userPENDULUM SET Temporalidad=:tf, periodo=:per, maxAdx=:adx, bbStd=:bbs,
+                rsiLow=:rsil, slAtrMult=:slm, minRr=:rr, operar=:op,
+                usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userPENDULUM (idUsuario, idCuenta, symbol, Temporalidad, periodo, maxAdx, bbStd,
+            rsiLow, slAtrMult, minRr, operar, borrado, accionCierre, tipoCierre,
+            usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :adx, :bbs, :rsil, :slm, :rr, :op, 0,
+            'Continua', 'Estructural', :be, :tsl, 1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-pendulum/borrar")
+def deleteUserPendulum(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userPENDULUM SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-pendulum/update-operar")
+def updateUserPendulumOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userPENDULUM SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userPENDULUM SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-pendulum/{idCuenta}")
+def activeSummaryPendulum(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "PENDULUM")
+
+
+@router.post("/trades/close-pendulum/{idCuenta}")
+async def closePendulumManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "PENDULUM", "UPPER(strategy) LIKE '%%PENDULUM%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/pendulum/analysis/{symbol:path}")
+async def getPendulumAnalysis(
+    symbol: str, timeframe: str = "15min", days: int = 60, idCuenta: Optional[int] = None,
+    maxAdx: float = 22.0, bbStd: float = 2.0, rsiLow: float = 34.0,
+    slAtrMult: float = 1.5, minRr: float = 1.5,
+    usarBreakEven: bool = True, usarTSL: bool = False,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microPendulum import calculatePendulumAnalysis
+    tf_lower = (timeframe or "15min").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(15, int(days or 60)), limit=2500)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = _get_strategy_allocated_capital(db, idCuenta, "PENDULUM", 1000.0)
+    calc_res = await asyncio.to_thread(
+        calculatePendulumAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        maxAdx=maxAdx, bbStd=bbStd, rsiLow=rsiLow, slAtrMult=slAtrMult,
+        minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "PENDULUM", df, calc_res, ["bbMid", "bbUpper", "bbLower", "atr14"])
+
+
+# --- SWEEP ---
+@router.get("/user-sweep/{idUsuario}")
+def listUserSweep(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userSWEEP", "SWEEP", idUsuario, idCuenta, ["lookback", "minWickRatio", "slAtrBuffer"])
+
+
+@router.post("/user-sweep/guardar")
+def saveUserSweep(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "1h"), "per": int(payload.get("periodo") or 90),
+        "lb": int(payload.get("lookback") or 20), "mwr": float(payload.get("minWickRatio") or 0.35),
+        "slb": float(payload.get("slAtrBuffer") or 0.30), "rr": float(payload.get("minRr") or 2.0),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", False) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userSWEEP WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userSWEEP SET Temporalidad=:tf, periodo=:per, lookback=:lb, minWickRatio=:mwr,
+                slAtrBuffer=:slb, minRr=:rr, operar=:op, usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userSWEEP (idUsuario, idCuenta, symbol, Temporalidad, periodo, lookback, minWickRatio,
+            slAtrBuffer, minRr, operar, borrado, accionCierre, tipoCierre,
+            usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :lb, :mwr, :slb, :rr, :op, 0,
+            'Continua', 'Estructural', :be, :tsl, 1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-sweep/borrar")
+def deleteUserSweep(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userSWEEP SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-sweep/update-operar")
+def updateUserSweepOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userSWEEP SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userSWEEP SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-sweep/{idCuenta}")
+def activeSummarySweep(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "SWEEP")
+
+
+@router.post("/trades/close-sweep/{idCuenta}")
+async def closeSweepManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "SWEEP", "UPPER(strategy) LIKE '%%SWEEP%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/sweep/analysis/{symbol:path}")
+async def getSweepAnalysis(
+    symbol: str, timeframe: str = "1h", days: int = 90, idCuenta: Optional[int] = None,
+    lookback: int = 20, minWickRatio: float = 0.35, slAtrBuffer: float = 0.30,
+    minRr: float = 2.0, usarBreakEven: bool = True, usarTSL: bool = False,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSweep import calculateSweepAnalysis
+    tf_lower = (timeframe or "1h").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(30, int(days or 90)), limit=2500)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = _get_strategy_allocated_capital(db, idCuenta, "SWEEP", 1000.0)
+    calc_res = await asyncio.to_thread(
+        calculateSweepAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        lookback=lookback, minWickRatio=minWickRatio, slAtrBuffer=slAtrBuffer,
+        minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SWEEP", df, calc_res, ["rangeHigh", "rangeLow", "ema20", "atr14"])
+
+
 
 # ==============================================================================
 # MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS) POR PERIODO
@@ -16030,8 +16415,11 @@ PERF_MATRIX_STRATEGIES = [
     "ICHIMOKU",
     "VWAP",
     "PATRON4H",
+    "SWING4H",
+    "PENDULUM",
     "SNIPER",
     "SPEEDBOT",
+    "SWEEP",
     "BREAKOUT",
 ]
 
@@ -16170,8 +16558,11 @@ def get_performance_matrix(
         "ICHIMOKU": "ICHIMOKU",
         "VWAP": "VWAP",
         "PATRON4H": "PATRON4H",
+        "SWING4H": "SWING4H",
+        "PENDULUM": "PENDULUM",
         "SNIPER": "SNIPER",
         "SPEEDBOT": "SPEEDBOT",
+        "SWEEP": "SWEEP",
         "BREAKOUT": "BREAKOUT",
     }
 
@@ -16378,9 +16769,9 @@ def getEmisoraDashboardSymbols(
             _st_b = str(st or "").strip().upper()
             if "RATIO" in _st_b or "COBERTURA" in _st_b:
                 open_pnl_by_bucket["ratio"] = round(open_pnl_by_bucket["ratio"] + lp_r, 2)
-            elif any(k in _st_b for k in ("SNIPER", "BREAKOUT", "SPEEDBOT")):
+            elif any(k in _st_b for k in ("SNIPER", "BREAKOUT", "SPEEDBOT", "SWEEP")):
                 open_pnl_by_bucket["agresiva"] = round(open_pnl_by_bucket["agresiva"] + lp_r, 2)
-            elif any(k in _st_b for k in ("RIDER", "CART", "SILVER", "QTREND", "ICHIMOKU", "VWAP", "PATRON")):
+            elif any(k in _st_b for k in ("RIDER", "CART", "SILVER", "QTREND", "ICHIMOKU", "VWAP", "PATRON", "SWING", "PENDULUM")):
                 open_pnl_by_bucket["media"] = round(open_pnl_by_bucket["media"] + lp_r, 2)
             else:
                 open_pnl_by_bucket["conservador"] = round(open_pnl_by_bucket["conservador"] + lp_r, 2)
@@ -16423,7 +16814,7 @@ def getEmisoraDashboardSymbols(
         if idCuenta and int(idCuenta) > 0:
             cfg_tables = (
                 "userCART", "userSNIPER", "userBREAKOUT", "userSILVERBULLET",
-                "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT"
+                "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT", "userSWING4H", "userPENDULUM", "userSWEEP"
             )
             for tbl in cfg_tables:
                 try:
@@ -16532,7 +16923,7 @@ def getEmisoraDashboardOverview(
             ORDER BY timestamp ASC
         """), {"sym": sym, "tf": eff_tf, "dt_s": dt_start_sql, "dt_e": dt_end_sql}).fetchall()
 
-        # Fallback a 15min o 1min si la temporalidad elegida no tiene velas en ese rango
+        # Fallback a 15min si la temporalidad elegida no tiene velas en ese rango
         if len(candle_rows) < 5 and eff_tf != "15min":
             candle_rows = db.execute(text("""
                 SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
@@ -16544,6 +16935,33 @@ def getEmisoraDashboardOverview(
             """), {"sym": sym, "dt_s": dt_start_sql, "dt_e": dt_end_sql}).fetchall()
             if candle_rows:
                 eff_tf = "15min"
+
+        # Fallback para fines de semana / festivos / inicio de semana sin velas nuevas en [dt_s, dt_e]:
+        # devolver las últimas 120 velas disponibles <= dt_e para que siempre dibuje el precio y cajones TP/SL.
+        if not candle_rows:
+            recent_rows = db.execute(text("""
+                SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
+                FROM candles
+                WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                  AND timeframe = :tf
+                  AND timestamp <= :dt_e
+                ORDER BY timestamp DESC
+                LIMIT 120
+            """), {"sym": sym, "tf": eff_tf, "dt_e": dt_end_sql}).fetchall()
+            if not recent_rows and eff_tf != "15min":
+                recent_rows = db.execute(text("""
+                    SELECT timestamp, open, high, low, close, COALESCE(volume, 0) AS volume
+                    FROM candles
+                    WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:sym, '/', ''))
+                      AND timeframe = '15min'
+                      AND timestamp <= :dt_e
+                    ORDER BY timestamp DESC
+                    LIMIT 120
+                """), {"sym": sym, "dt_e": dt_end_sql}).fetchall()
+                if recent_rows:
+                    eff_tf = "15min"
+            if recent_rows:
+                candle_rows = list(reversed(recent_rows))
 
         # Prepend 2 velas inmediatamente anteriores al inicio del periodo (evitando saltos de fin de semana)
         if candle_rows:
@@ -16631,6 +17049,9 @@ def getEmisoraDashboardOverview(
                 "VWAP": "userVWAP",
                 "PATRON4H": "userPATRON4H",
                 "SPEEDBOT": "userSPEEDBOT",
+                "SWING4H": "userSWING4H",
+                "PENDULUM": "userPENDULUM",
+                "SWEEP": "userSWEEP",
             }
             for _st_k, _tbl in _tbl_map.items():
                 try:
@@ -16835,4 +17256,84 @@ def getEmisoraDashboardOverview(
         raise
     except Exception as e:
         logger.error(f"Error en /emisora/overview/{symbol}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/emisora/close-trade")
+def closeEmisoraOpenTrade(
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+):
+    """
+    Cierra una posición OPEN individual por idTrade (cualquier estrategia, incluyendo CONCILIACION)
+    desde la Vista por Emisora, despachando el cierre al bróker y actualizando BD + capital.
+    """
+    try:
+        from backend.services.trade_executor import execute_single_asset_close
+
+        id_trade = int(payload.get("idTrade") or 0)
+        req_cuenta = payload.get("idCuenta")
+        if id_trade <= 0:
+            raise HTTPException(status_code=400, detail="idTrade inválido")
+
+        row = db.execute(text("""
+            SELECT * FROM trades
+            WHERE idTrade = :idt AND status = 'OPEN'
+            LIMIT 1
+        """), {"idt": id_trade}).mappings().first()
+
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Trade #{id_trade} no encontrado o ya está cerrado.")
+
+        tr = dict(row)
+        idc = int(tr["idCuenta"])
+        if req_cuenta is not None and str(req_cuenta).strip() != "" and int(req_cuenta) != idc:
+            raise HTTPException(status_code=403, detail=f"Trade #{id_trade} no pertenece a la cuenta #{req_cuenta}.")
+
+        sym = str(tr.get("symbol") or "").strip()
+        strat = str(tr.get("strategy") or "CONCILIACION").strip()
+
+        # Obtener precio de salida actual (bróker en vivo -> última vela -> entryPrice)
+        exit_px = 0.0
+        try:
+            px_live = _get_live_price_for_symbol(db, sym, idCuenta=idc)
+            if px_live and float(px_live) > 0:
+                exit_px = float(px_live)
+        except Exception:
+            pass
+        if exit_px <= 0:
+            crow = db.execute(text("""
+                SELECT close FROM candles
+                WHERE UPPER(REPLACE(symbol, '/', '')) = UPPER(REPLACE(:s, '/', ''))
+                ORDER BY timestamp DESC LIMIT 1
+            """), {"s": sym}).first()
+            if crow and crow[0]:
+                exit_px = float(crow[0])
+        if exit_px <= 0:
+            exit_px = float(tr.get("entryPrice") or 0.0)
+
+        res = execute_single_asset_close(
+            dbSession=db,
+            idCuenta=idc,
+            tradeRow=tr,
+            strategy=strat,
+            exitPrice=exit_px,
+            closeReason="Cierre Manual (Vista Emisora)",
+        )
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=str(res.get("error") or "No se pudo cerrar la posición en el bróker."))
+
+        return {
+            "status": "success",
+            "idTrade": id_trade,
+            "symbol": sym,
+            "strategy": strat,
+            "exitPrice": res.get("exitPrice", exit_px),
+            "pnl": res.get("pnl", 0.0),
+            "message": f"Posición #{id_trade} ({strat} {sym}) cerrada correctamente.",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error en /emisora/close-trade: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))

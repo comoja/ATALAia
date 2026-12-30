@@ -195,17 +195,17 @@
                                             <p:inputSwitch value="#{uv.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSpeedBotOperarToggle(uv)}"
                                                     process="@this"
-                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl" />
+                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl :aetherForm:speedBotTabView:speedBotLeftAccordion:btnBorrarSpeedBot" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.deleteUserSpeedBot(uv)}"
-                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uv.hasOpenTrades or uv.operar}" process="@this"
                                                 update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par SPEEDBOT'}">
+                                                title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uv.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SPEEDBOT')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par SPEEDBOT #{uv.numerador} (ID #{uv.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -245,16 +245,16 @@
                                                 style="color: #{dashboardBean.speedBotOperar ? '#be123c' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.speedBotOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSpeedBotOperarToggle}"
-                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl" />
+                                                    update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl :aetherForm:speedBotTabView:speedBotLeftAccordion:btnBorrarSpeedBot" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('SPEEDBOT')}" title="#{dashboardBean.getSec2WinRateTooltip('SPEEDBOT')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('SPEEDBOT')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('SPEEDBOT')};">#{dashboardBean.getSec2WinRate('SPEEDBOT')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('SPEEDBOT')}" title="#{dashboardBean.getSec2ReturnTooltip('SPEEDBOT')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('SPEEDBOT')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SPEEDBOT')};">#{dashboardBean.getSec2Return('SPEEDBOT')}</span>
                                             </div>
                                         </div>
@@ -407,13 +407,13 @@
                                             style="background: #f43f5e; border-color: #e11d48; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('SPEEDBOT') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente temporalidades y parámetros SPEEDBOT (EMA/ADX/RR/BE/TSL) para maximizar PnL'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarSpeedBot" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarCurrentSpeedBot}"
-                                            disabled="#{dashboardBean.readOnly or dashboardBean.speedBotHasActivePosition}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('SPEEDBOT')}"
                                             rendered="#{dashboardBean.speedBotExistsInDb}" process="@this"
                                             update=":aetherForm:speedBotTabView:speedBotLeftAccordion:userSpeedBotTable :aetherForm:speedBotTabView:speedBotLeftAccordion:sec1PortfolioPlaSpeedBot :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de SPEEDBOT">
+                                            title="#{dashboardBean.isDeleteDisabled('SPEEDBOT') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par SPEEDBOT'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par SPEEDBOT #{dashboardBean.selectedSpeedBotPair}?"
                                                 icon="pi pi-exclamation-triangle" />

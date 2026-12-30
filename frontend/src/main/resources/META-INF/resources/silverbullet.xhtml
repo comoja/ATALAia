@@ -193,17 +193,17 @@
                                             <p:inputSwitch value="#{usb.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle(usb)}"
                                                     process="@this"
-                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:silverBulletTabView:silverBulletLeftAccordion:sec1PortfolioPlaSilverBullet :aetherForm:growl" />
+                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:silverBulletTabView:silverBulletLeftAccordion:sec1PortfolioPlaSilverBullet :aetherForm:growl :aetherForm:silverBulletTabView:silverBulletLeftAccordion:btnBorrarSilverBullet" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarSilverBulletRow(usb)}"
-                                                disabled="#{dashboardBean.readOnly or usb.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or usb.hasOpenTrades or usb.operar}" process="@this"
                                                 update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{usb.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par SILVER BULLET'}">
+                                                title="#{usb.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (usb.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SILVER BULLET')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par SILVER BULLET #{usb.numerador} (ID #{usb.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -244,16 +244,16 @@
                                                 style="color: #{dashboardBean.silverBulletOperar ? '#1e293b' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.silverBulletOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSilverBulletOperarToggle}"
-                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:silverBulletTabView:silverBulletLeftAccordion:sec1PortfolioPlaSilverBullet :aetherForm:growl" />
+                                                    update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:silverBulletTabView:silverBulletLeftAccordion:sec1PortfolioPlaSilverBullet :aetherForm:growl :aetherForm:silverBulletTabView:silverBulletLeftAccordion:btnBorrarSilverBullet" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('SILVERBULLET')}" title="#{dashboardBean.getSec2WinRateTooltip('SILVERBULLET')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('SILVERBULLET')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('SILVERBULLET')};">#{dashboardBean.getSec2WinRate('SILVERBULLET')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('SILVERBULLET')}" title="#{dashboardBean.getSec2ReturnTooltip('SILVERBULLET')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('SILVERBULLET')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SILVERBULLET')};">#{dashboardBean.getSec2Return('SILVERBULLET')}</span>
                                             </div>
                                         </div>
@@ -414,13 +414,13 @@
                                             style="background: #64748b; border-color: #475569; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('SILVERBULLET') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros SILVER BULLET para maximizar PnL (mín. 3 trades)'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarSilverBullet" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarSilverBullet}"
-                                            disabled="#{dashboardBean.isCalibrateDisabled('SILVERBULLET')}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('SILVERBULLET')}"
                                             rendered="#{dashboardBean.silverBulletExistsInDb}" process="@this"
                                             update=":aetherForm:silverBulletTabView:silverBulletLeftAccordion:userSilverBulletTable :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de SILVER BULLET">
+                                            title="#{dashboardBean.isDeleteDisabled('SILVERBULLET') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par SILVER BULLET'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par SILVER BULLET #{dashboardBean.selectedSilverBulletPair}?"
                                                 icon="pi pi-exclamation-triangle" />

@@ -1053,7 +1053,7 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
                         res = calculateVwapAnalysis(
                             df=df, symbol=symbol, timeframe=tf,
                             emaFast=ef, emaSlow=es, adxPeriod=14,
-                            minAdx=min_adx, minRr=min_rr, maxCrossAge=8,
+                            minAdx=min_adx, minRr=min_rr, maxCrossAge=4,
                             usarBreakEven=use_be, usarTSL=use_tsl,
                             initialCapital=capital, riskPct=1.0,
                         )
@@ -1080,16 +1080,16 @@ def _worker_vwap_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Di
                                     "adxPeriod": 14,
                                     "minAdx": min_adx,
                                     "minRr": min_rr,
-                                    "maxCrossAge": 8,
+                                    "maxCrossAge": 4,
                                     "usarBreakEven": use_be,
                                     "usarTSL": use_tsl,
                                 },
                             }
 
-    # Fase 2: refinar ventana de cruce (4, 6, 8, 12 velas) sobre los 6 mejores núcleos
+    # Fase 2: refinar ventana de cruce fresca (2, 3, 4, 6 velas) sobre los 6 mejores núcleos
     top_cores.sort(key=lambda x: (x[0], x[1]), reverse=True)
     for _, _, _, ef, es, min_adx, min_rr, use_be, use_tsl in top_cores[:6]:
-        for mca in (4, 6, 12):
+        for mca in (2, 3, 4, 6):
             tested += 1
             res = calculateVwapAnalysis(
                 df=df, symbol=symbol, timeframe=tf,
@@ -1150,6 +1150,7 @@ def calibrate_vwap(
             "elapsedSec": round(time.time() - t0, 2),
         }
 
+    best_metrics = _recompute_realistic_metrics_for_winner("VWAP", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
     return {
         "status": "success",
         "strategy": "VWAP",
@@ -1183,6 +1184,12 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
         return calibrate_patron4h(**kwargs)
     if s in ("SPEEDBOT", "SPEED"):
         return calibrate_speedbot(**kwargs)
+    if s in ("SWING4H", "SWING"):
+        return calibrate_swing4h(**kwargs)
+    if s in ("PENDULUM", "RANGO", "REVERSION"):
+        return calibrate_pendulum(**kwargs)
+    if s in ("SWEEP", "TURTLESOUP"):
+        return calibrate_sweep(**kwargs)
     return {"status": "ERROR", "message": f"Estrategia no soportada: {strategy}"}
 
 
@@ -1249,6 +1256,7 @@ def calibrate_patron4h(
             "message": f"Datos insuficientes o sin operaciones para calibrar PATRON4H en {symbol}.",
             "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
         }
+    best_metrics = _recompute_realistic_metrics_for_winner("PATRON4H", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
     return {
         "status": "success", "strategy": "PATRON4H", "symbol": symbol,
         "bestParams": best_cfg, "metrics": best_metrics,
@@ -1318,11 +1326,359 @@ def calibrate_speedbot(
             "message": f"Datos insuficientes o sin operaciones para calibrar SPEEDBOT en {symbol}.",
             "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
         }
+    best_metrics = _recompute_realistic_metrics_for_winner("SPEEDBOT", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
     return {
         "status": "success", "strategy": "SPEEDBOT", "symbol": symbol,
         "bestParams": best_cfg, "metrics": best_metrics,
         "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
     }
+
+
+def _worker_swing4h_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSwing4h import calculateSwing4hAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=max(120, days), limit=1500)
+    if df is None or df.empty or len(df) < 65:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for don_p in (15, 20):
+        for min_adx in (18.0, 20.0):
+            for min_rr in (2.5, 3.0):
+                tested += 1
+                res = calculateSwing4hAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    donchianPeriod=don_p, emaPeriod=50, minAdx=min_adx,
+                    slAtrMult=1.8, trailAtrMult=1.5, minRr=min_rr,
+                    usarBreakEven=True, usarTSL=True,
+                    initialCapital=capital, riskPct=1.0,
+                )
+                m = res.get("backtestMetrics") or {}
+                trades = int(m.get("totalTrades") or 0)
+                if trades < 4:
+                    continue
+                pnl = float(m.get("netProfit") or 0.0)
+                pf = float(m.get("profitFactor") or 0.0)
+                if best_item is None or _is_better_candidate(
+                    pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                ):
+                    best_item = {
+                        "pnl": pnl, "trades": trades, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": max(120, days),
+                            "donchianPeriod": don_p, "emaPeriod": 50,
+                            "minAdx": min_adx, "slAtrMult": 1.8,
+                            "trailAtrMult": 1.5, "minRr": min_rr,
+                            "usarBreakEven": True, "usarTSL": True,
+                        },
+                    }
+    return tested, best_item
+
+
+def calibrate_swing4h(
+    symbol: str,
+    days: int = 180,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    eff_days = max(120, int(days or 180))
+    timeframes = ["4h"]
+    tasks = [(symbol, tf, eff_days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_swing4h_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "SWING4H", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar SWING4H en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    best_metrics = _recompute_realistic_metrics_for_winner("SWING4H", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
+    return {
+        "status": "success", "strategy": "SWING4H", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
+def _worker_pendulum_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microPendulum import calculatePendulumAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=2500)
+    if df is None or df.empty or len(df) < 50:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for max_adx in (20.0, 24.0):
+        for bb_std in (2.0, 2.2):
+            for rsi_l in (32.0, 36.0):
+                for min_rr in (1.2, 1.5, 2.0):
+                    tested += 1
+                    res = calculatePendulumAnalysis(
+                        df=df, symbol=symbol, timeframe=tf,
+                        maxAdx=max_adx, bbStd=bb_std, rsiLow=rsi_l,
+                        slAtrMult=1.5, minRr=min_rr,
+                        usarBreakEven=True, usarTSL=False,
+                        initialCapital=capital, riskPct=1.0,
+                    )
+                    m = res.get("backtestMetrics") or {}
+                    trades = int(m.get("totalTrades") or 0)
+                    if trades < 4:
+                        continue
+                    pnl = float(m.get("netProfit") or 0.0)
+                    pf = float(m.get("profitFactor") or 0.0)
+                    if best_item is None or _is_better_candidate(
+                        pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                    ):
+                        best_item = {
+                            "pnl": pnl, "trades": trades, "pf": pf,
+                            "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                            "cfg": {
+                                "temporalidad": tf, "periodo": days,
+                                "maxAdx": max_adx, "bbStd": bb_std, "rsiLow": rsi_l,
+                                "slAtrMult": 1.5, "minRr": min_rr,
+                                "usarBreakEven": True, "usarTSL": False,
+                            },
+                        }
+    return tested, best_item
+
+
+def calibrate_pendulum(
+    symbol: str,
+    days: int = 60,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    timeframes = ["15min", "30min", "1h"]
+    tasks = [(symbol, tf, int(days or 60), capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_pendulum_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "PENDULUM", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar PENDULUM en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    best_metrics = _recompute_realistic_metrics_for_winner("PENDULUM", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
+    return {
+        "status": "success", "strategy": "PENDULUM", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
+def _worker_sweep_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microSweep import calculateSweepAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=max(45, days), limit=2500)
+    if df is None or df.empty or len(df) < 50:
+        return 0, None
+
+    df4h = fetchVwapCandlesHistory(symbol=symbol, timeframe="4h", days=max(120, days + 45), limit=1500)
+
+    tested = 0
+    best_item = None
+    for lb in (15, 20):
+        for min_w in (0.30, 0.35, 0.45):
+            for min_rr in (1.8, 2.0, 2.5):
+                tested += 1
+                res = calculateSweepAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    lookback=lb, minWickRatio=min_w, slAtrBuffer=0.30,
+                    minRr=min_rr, usarBreakEven=True, usarTSL=False,
+                    initialCapital=capital, riskPct=1.0,
+                    use4hTrendFilter=True, df4h=df4h,
+                )
+                m = res.get("backtestMetrics") or {}
+                trades = int(m.get("totalTrades") or 0)
+                if trades < 4:
+                    continue
+                pnl = float(m.get("netProfit") or 0.0)
+                pf = float(m.get("profitFactor") or 0.0)
+                if best_item is None or _is_better_candidate(
+                    pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                ):
+                    best_item = {
+                        "pnl": pnl, "trades": trades, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": max(45, days),
+                            "lookback": lb, "minWickRatio": min_w,
+                            "slAtrBuffer": 0.30, "minRr": min_rr,
+                            "usarBreakEven": True, "usarTSL": False,
+                        },
+                    }
+    return tested, best_item
+
+
+def calibrate_sweep(
+    symbol: str,
+    days: int = 90,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    eff_days = max(45, int(days or 90))
+    timeframes = ["30min", "1h"]
+    tasks = [(symbol, tf, eff_days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_sweep_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "SWEEP", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar SWEEP en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    best_metrics = _recompute_realistic_metrics_for_winner("SWEEP", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
+    return {
+        "status": "success", "strategy": "SWEEP", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
+def _recompute_realistic_metrics_for_winner(
+    strategy_tag: str,
+    symbol: str,
+    best_cfg: Dict[str, Any],
+    best_metrics: Dict[str, Any],
+    idCuenta: Optional[int] = None,
+    fallback_capital: float = 1000.0,
+) -> Dict[str, Any]:
+    """
+    Recalcula las métricas finales del ganador de calibración (VWAP, PATRON4H, SPEEDBOT)
+    usando exactamente el mismo `_enrich_backtest_metrics` + capital asignado a la estrategia
+    que muestra Sección 2, eliminando cualquier brecha entre calibrador y pantalla.
+    """
+    try:
+        from backend.database.models import SessionLocal
+        from backend.api.routes import _enrich_backtest_metrics, _get_strategy_allocated_capital
+        from backend.services.microVwap import fetchVwapCandlesHistory, calculateVwapAnalysis
+        from backend.services.microPatron4h import calculatePatron4hAnalysis
+        from backend.services.microSpeedBot import calculateSpeedBotAnalysis
+        from backend.services.microSwing4h import calculateSwing4hAnalysis
+        from backend.services.microPendulum import calculatePendulumAnalysis
+        from backend.services.microSweep import calculateSweepAnalysis
+
+        tf = str(best_cfg.get("temporalidad") or ("4h" if strategy_tag == "SWING4H" else "15min")).strip().lower()
+        days = max(120 if strategy_tag == "SWING4H" else 15, int(best_cfg.get("periodo") or (180 if strategy_tag == "SWING4H" else 60)))
+        df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=2500)
+        if df is None or df.empty:
+            return best_metrics
+
+        db = SessionLocal()
+        try:
+            cap = _get_strategy_allocated_capital(db, idCuenta, strategy_tag, float(fallback_capital or 1000.0))
+            if strategy_tag == "VWAP":
+                calc = calculateVwapAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    emaFast=int(best_cfg.get("emaFast") or 9),
+                    emaSlow=int(best_cfg.get("emaSlow") or 21),
+                    adxPeriod=int(best_cfg.get("adxPeriod") or 14),
+                    minAdx=float(best_cfg.get("minAdx") or 20.0),
+                    minRr=float(best_cfg.get("minRr") or 2.0),
+                    maxCrossAge=int(best_cfg.get("maxCrossAge") or 12),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            elif strategy_tag == "PATRON4H":
+                calc = calculatePatron4hAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    fvgMinPct=float(best_cfg.get("fvgMinPct") or 0.001),
+                    displacementPct=float(best_cfg.get("displacementPct") or 0.003),
+                    atrMult=float(best_cfg.get("atrMult") or 1.2),
+                    minRr=float(best_cfg.get("minRr") or 2.0),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            elif strategy_tag == "SPEEDBOT":
+                calc = calculateSpeedBotAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    atrMult=float(best_cfg.get("atrMult") or 1.2),
+                    bodyRatio=float(best_cfg.get("bodyRatio") or 0.65),
+                    confirmRatio=float(best_cfg.get("confirmRatio") or 0.30),
+                    minRr=float(best_cfg.get("minRr") or 2.0),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            elif strategy_tag == "SWING4H":
+                calc = calculateSwing4hAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    donchianPeriod=int(best_cfg.get("donchianPeriod") or 15),
+                    emaPeriod=int(best_cfg.get("emaPeriod") or 50),
+                    minAdx=float(best_cfg.get("minAdx") or 18.0),
+                    slAtrMult=float(best_cfg.get("slAtrMult") or 1.8),
+                    trailAtrMult=float(best_cfg.get("trailAtrMult") or 1.5),
+                    minRr=float(best_cfg.get("minRr") or 3.0),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", True)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            elif strategy_tag == "PENDULUM":
+                calc = calculatePendulumAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    maxAdx=float(best_cfg.get("maxAdx") or 22.0),
+                    bbStd=float(best_cfg.get("bbStd") or 2.0),
+                    rsiLow=float(best_cfg.get("rsiLow") or 34.0),
+                    slAtrMult=float(best_cfg.get("slAtrMult") or 1.5),
+                    minRr=float(best_cfg.get("minRr") or 1.5),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            elif strategy_tag == "SWEEP":
+                calc = calculateSweepAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    lookback=int(best_cfg.get("lookback") or 20),
+                    minWickRatio=float(best_cfg.get("minWickRatio") or 0.35),
+                    slAtrBuffer=float(best_cfg.get("slAtrBuffer") or 0.30),
+                    minRr=float(best_cfg.get("minRr") or 2.0),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
+            else:
+                return best_metrics
+
+            enr = _enrich_backtest_metrics(
+                calc.get("backtestMetrics", {}),
+                calc.get("backtestTrades", []),
+                cap,
+                db=db,
+                idCuenta=idCuenta,
+                symbol=symbol,
+            )
+            pf_e = float(enr.get("profitFactor") or 0.0)
+            wr_usd_e = round((pf_e / (pf_e + 1.0)) * 100.0, 1) if pf_e > 0 else 0.0
+            merged = dict(best_metrics or {})
+            merged.update({
+                "netProfit": round(float(enr.get("netProfit") or 0.0), 2),
+                "totalReturnPct": round(float(enr.get("totalReturnPct") or 0.0), 2),
+                "winRate": round(float(enr.get("winRate") or 0.0), 2),
+                "wrUsd": wr_usd_e,
+                "profitFactor": round(pf_e, 2),
+                "totalTrades": int(enr.get("totalTrades") or 0),
+                "maxDrawdownPct": round(float(enr.get("maxDrawdownPct") or 0.0), 2),
+            })
+            return merged
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.debug(f"_recompute_realistic_metrics_for_winner omitido para {strategy_tag} {symbol}: {exc}")
+        return best_metrics
 
 
 def has_missing_wr_or_rend(calib_res: Optional[Dict[str, Any]]) -> Tuple[bool, str]:
@@ -1342,6 +1698,10 @@ def has_missing_wr_or_rend(calib_res: Optional[Dict[str, Any]]) -> Tuple[bool, s
         return True, "0 operaciones en calibración (WR/Rend = —)"
     if wr is None or (ret is None and pnl is None):
         return True, "WR o Rendimiento sin dato tras calibración (—)"
+    if float(wr) <= 0.0:
+        return True, f"WR <= 0% ({float(wr):.1f}%)"
+    if ret is not None and float(ret) < 1.0:
+        return True, f"Rendimiento < 1% ({float(ret):.2f}%)"
     return False, ""
 
 
@@ -1363,6 +1723,9 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
         "VWAP": "VWAP", "VWAPPULSE": "VWAP",
         "PATRON4H": "PATRON4H", "PATRON": "PATRON4H",
         "SPEEDBOT": "SPEEDBOT", "SPEED": "SPEEDBOT",
+        "SWING4H": "SWING4H", "SWING": "SWING4H",
+        "PENDULUM": "PENDULUM", "RANGO": "PENDULUM", "REVERSION": "PENDULUM",
+        "SWEEP": "SWEEP", "TURTLESOUP": "SWEEP",
     }
     strat = alias_map.get(s_raw, s_raw)
     t0 = time.time()
@@ -1437,6 +1800,9 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
             "VWAP": ("userVWAP", "VWAP", "%VWAP%"),
             "PATRON4H": ("userPATRON4H", "PATRON4H", "%PATRON4H%"),
             "SPEEDBOT": ("userSPEEDBOT", "SPEEDBOT", "%SPEEDBOT%"),
+            "SWING4H": ("userSWING4H", "SWING4H", "%SWING4H%"),
+            "PENDULUM": ("userPENDULUM", "PENDULUM", "%PENDULUM%"),
+            "SWEEP": ("userSWEEP", "SWEEP", "%SWEEP%"),
         }.get(strat)
         if not tbl_info:
             return {"strategy": strat, "calibrated": 0, "updated": 0, "skippedOpen": 0}
@@ -1480,7 +1846,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                     logger.warning(f"[SaturdayCalib] Error guardando SIN_WR_REND {strat}/{sym}: {eSsc0}")
                 for r in eligible_recs:
                     db.execute(
-                        text(f"UPDATE `{tbl}` SET operar = 0, fechaRecomendacion = NOW() WHERE id = :rid AND operar = 1 AND idUsuario != 3"),
+                        text(f"UPDATE `{tbl}` SET operar = 0, fechaRecomendacion = NOW() WHERE id = :rid AND operar = 1"),
                         {"rid": r["id"]},
                     )
                 logger.info(f"🔴 [NoWrRendGuard] {strat} {sym}: {len(eligible_recs)} fila(s) desactivadas automáticamente ({missing_rsn})")
@@ -1623,10 +1989,52 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "be": 1 if best.get("usarBreakEven") else 0,
                         "tsl": 1 if best.get("usarTSL") else 0, "rid": r["id"],
                     })
+                elif strat == "SWING4H":
+                    db.execute(text("""
+                        UPDATE userSWING4H SET Temporalidad = :tf, periodo = :per,
+                            donchianPeriod = :dp, emaPeriod = :ep, minAdx = :adx,
+                            slAtrMult = :slm, trailAtrMult = :trm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "dp": int(best.get("donchianPeriod", 15)), "ep": int(best.get("emaPeriod", 50)),
+                        "adx": float(best.get("minAdx", 18.0)), "slm": float(best.get("slAtrMult", 1.8)),
+                        "trm": float(best.get("trailAtrMult", 1.5)), "rr": float(best.get("minRr", 3.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", True) else 0, "rid": r["id"],
+                    })
+                elif strat == "PENDULUM":
+                    db.execute(text("""
+                        UPDATE userPENDULUM SET Temporalidad = :tf, periodo = :per,
+                            maxAdx = :adx, bbStd = :bbs, rsiLow = :rsil, slAtrMult = :slm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "adx": float(best.get("maxAdx", 22.0)), "bbs": float(best.get("bbStd", 2.0)),
+                        "rsil": float(best.get("rsiLow", 34.0)), "slm": float(best.get("slAtrMult", 1.5)),
+                        "rr": float(best.get("minRr", 1.5)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": r["id"],
+                    })
+                elif strat == "SWEEP":
+                    db.execute(text("""
+                        UPDATE userSWEEP SET Temporalidad = :tf, periodo = :per,
+                            lookback = :lb, minWickRatio = :mwr, slAtrBuffer = :slb, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 90)),
+                        "lb": int(best.get("lookback", 20)), "mwr": float(best.get("minWickRatio", 0.35)),
+                        "slb": float(best.get("slAtrBuffer", 0.30)), "rr": float(best.get("minRr", 2.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": r["id"],
+                    })
                 q_ok_row, q_rsn_row = meets_quality_activation_gate(res.get("metrics") or {}, best, strat)
                 if not q_ok_row:
                     db.execute(
-                        text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1 AND idUsuario != 3"),
+                        text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND operar = 1"),
                         {"rid": r["id"]},
                     )
                     logger.info(f"🔴 [QualityGate] {strat} {sym} (id={r['id']}) desactivado tras calibrar: {q_rsn_row}")
@@ -1639,7 +2047,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     # y agregar automáticamente las ganadoras en TODAS las cuentas activas no concentradoras
     # (con operar=0 en cuentas de Raúl idUsuario=3 y operar=1 en el resto).
     discovered_added = 0
-    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT"):
+    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
         try:
             disc_res = discover_and_add_winning_symbols_for_accounts(
                 strategy_key=strat,
@@ -1700,13 +2108,26 @@ def meets_quality_activation_gate(
             wr_usd_min = 58.0
     except Exception:
         pass
+    ret_pct = m.get("totalReturnPct")
+    if ret_pct is None:
+        init_cap = float(m.get("initialCapital") or 1000.0)
+        if init_cap > 0 and pnl != 0.0:
+            ret_pct = round((pnl / init_cap) * 100.0, 2)
+    tr_cnt = m.get("totalTrades")
+    rend_min = 3.0 if wr_usd_min >= 58.0 else 2.0
+    if wr <= 0.0:
+        return False, f"WR <= 0% ({wr:.1f}%)"
+    if tr_cnt is not None and int(tr_cnt) < 4:
+        return False, f"Muestra baja ({int(tr_cnt)} ops < 4)"
+    if ret_pct is None or float(ret_pct) < rend_min:
+        return False, f"Rendimiento {float(ret_pct or 0.0):.2f}% < {rend_min:.1f}%"
     if pnl <= 0.0:
         return False, f"PnL <= 0 (${pnl:,.2f})"
     if wr_usd < wr_usd_min:
         return False, f"WR$ {wr_usd:.1f}% < {wr_usd_min:.1f}% (objetivo por dinero)"
     if pf < DISCOVER_MIN_PF:
         return False, f"PF {pf:.2f} < {DISCOVER_MIN_PF:.2f}"
-    return True, f"OK (WR$={wr_usd:.1f}% >= {wr_usd_min:.1f}%, PF={pf:.2f}, WR={wr:.1f}%)"
+    return True, f"OK (Rend>={rend_min:.0f}%, WR$={wr_usd:.1f}% >= {wr_usd_min:.1f}%, PF={pf:.2f}, WR={wr:.1f}%)"
 
 
 def discover_and_add_winning_symbols_for_accounts(
@@ -1733,6 +2154,9 @@ def discover_and_add_winning_symbols_for_accounts(
         "VWAP": "VWAP", "VWAPPULSE": "VWAP",
         "PATRON4H": "PATRON4H", "PATRON": "PATRON4H",
         "SPEEDBOT": "SPEEDBOT", "SPEED": "SPEEDBOT",
+        "SWING4H": "SWING4H", "SWING": "SWING4H",
+        "PENDULUM": "PENDULUM", "RANGO": "PENDULUM", "REVERSION": "PENDULUM",
+        "SWEEP": "SWEEP", "TURTLESOUP": "SWEEP",
     }
     strat = alias_map.get(strat, strat)
     tbl_map = {
@@ -1745,6 +2169,9 @@ def discover_and_add_winning_symbols_for_accounts(
         "VWAP": "userVWAP",
         "PATRON4H": "userPATRON4H",
         "SPEEDBOT": "userSPEEDBOT",
+        "SWING4H": "userSWING4H",
+        "PENDULUM": "userPENDULUM",
+        "SWEEP": "userSWEEP",
     }
     tbl = tbl_map.get(strat)
     if not tbl:
@@ -1832,7 +2259,7 @@ def discover_and_add_winning_symbols_for_accounts(
         wr_val = float(m.get("winRate") or 0.0)
         pnl_val = float(m.get("netProfit") or 0.0)
         q_ok, q_reason = meets_quality_activation_gate(m, best, strat)
-        if trades_cnt < DISCOVER_MIN_TRADES or wr_val < DISCOVER_MIN_WINRATE or pnl_val < DISCOVER_MIN_PNL or not q_ok:
+        if not q_ok:
             continue
         sym_added_any = False
         db_w = SessionLocal()
@@ -1849,8 +2276,15 @@ def discover_and_add_winning_symbols_for_accounts(
                 if not can_aff:
                     logger.info(f"⛔ [SaturdayDiscover] {strat} omitió {sym} en Cuenta #{cid}: {cap_rsn}")
                     continue
+                # Validar la puerta estricta con el capital real asignado a ESTA cuenta (evita falsos positivos por lotaje/capital)
+                if strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
+                    m_acc = _recompute_realistic_metrics_for_winner(strat, sym, best, m, idCuenta=cid)
+                    q_ok_acc, q_rsn_acc = meets_quality_activation_gate(m_acc, best, strat)
+                    if not q_ok_acc:
+                        logger.info(f"🔴 [SaturdayDiscover] {strat} omitió {sym} en Cuenta #{cid} (capital real): {q_rsn_acc}")
+                        continue
                 uid = owner_map.get(cid, 1)
-                acc_op_val = 0 if uid == 3 else op_val  # Raúl (idUsuario=3): siempre añadir desactivada
+                acc_op_val = op_val  # Todas las cuentas activas se gestionan de forma homogénea bajo reglas estrictas
                 del_id = deleted_by_acc.get(cid, {}).get(sym.upper())
                 db = db_w
 
@@ -2108,6 +2542,96 @@ def discover_and_add_winning_symbols_for_accounts(
                                 1.0, :op, 0, 'Continua', 'Estructural', 'OPTIMIZADOR', 'NUEVA', NOW())
                         """), p)
 
+                elif strat == "SWING4H":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "dp": int(best.get("donchianPeriod", 15)), "ep": int(best.get("emaPeriod", 50)),
+                        "adx": float(best.get("minAdx", 18.0)), "slm": float(best.get("slAtrMult", 1.8)),
+                        "trm": float(best.get("trailAtrMult", 1.5)), "rr": float(best.get("minRr", 3.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", True) else 0, "op": acc_op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userSWING4H SET Temporalidad=:tf, periodo=:per,
+                                donchianPeriod=:dp, emaPeriod=:ep, minAdx=:adx,
+                                slAtrMult=:slm, trailAtrMult=:trm, minRr=:rr,
+                                usarBreakEven=:be, usarTSL=:tsl, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userSWING4H (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                donchianPeriod, emaPeriod, minAdx, slAtrMult, trailAtrMult, minRr,
+                                usarBreakEven, usarTSL, multiplicadorRiesgo, operar, borrado,
+                                accionCierre, tipoCierre, origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :dp, :ep, :adx, :slm, :trm, :rr,
+                                :be, :tsl, 1.0, :op, 0, 'Continua', 'Estructural',
+                                'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "PENDULUM":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 60)),
+                        "adx": float(best.get("maxAdx", 22.0)), "bbs": float(best.get("bbStd", 2.0)),
+                        "rsil": float(best.get("rsiLow", 34.0)), "slm": float(best.get("slAtrMult", 1.5)),
+                        "rr": float(best.get("minRr", 1.5)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "op": acc_op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userPENDULUM SET Temporalidad=:tf, periodo=:per,
+                                maxAdx=:adx, bbStd=:bbs, rsiLow=:rsil, slAtrMult=:slm, minRr=:rr,
+                                usarBreakEven=:be, usarTSL=:tsl, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userPENDULUM (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                maxAdx, bbStd, rsiLow, slAtrMult, minRr, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :adx, :bbs, :rsil, :slm, :rr,
+                                :be, :tsl, 1.0, :op, 0, 'Continua', 'Estructural',
+                                'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
+                elif strat == "SWEEP":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 90)),
+                        "lb": int(best.get("lookback", 20)), "mwr": float(best.get("minWickRatio", 0.35)),
+                        "slb": float(best.get("slAtrBuffer", 0.30)), "rr": float(best.get("minRr", 2.0)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "op": acc_op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userSWEEP SET Temporalidad=:tf, periodo=:per,
+                                lookback=:lb, minWickRatio=:mwr, slAtrBuffer=:slb, minRr=:rr,
+                                usarBreakEven=:be, usarTSL=:tsl, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userSWEEP (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                lookback, minWickRatio, slAtrBuffer, minRr, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :lb, :mwr, :slb, :rr,
+                                :be, :tsl, 1.0, :op, 0, 'Continua', 'Estructural',
+                                'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
                 added_rows += 1
                 sym_added_any = True
             if sym_added_any:
@@ -2168,6 +2692,9 @@ def apply_weekly_performance_matrix_activations(
         ("PATRON4H", "userPATRON4H", ("PATRON4H",)),
         ("SNIPER", "userSNIPER", ("SNIPER",)),
         ("SPEEDBOT", "userSPEEDBOT", ("SPEEDBOT",)),
+        ("SWING4H", "userSWING4H", ("SWING4H",)),
+        ("PENDULUM", "userPENDULUM", ("PENDULUM",)),
+        ("SWEEP", "userSWEEP", ("SWEEP",)),
         ("BREAKOUT", "userBREAKOUT", ("BREAKOUT",)),
     ]
 
@@ -2256,7 +2783,7 @@ def apply_weekly_performance_matrix_activations(
                 cfg_rows = db.execute(text(f"""
                     SELECT id, idUsuario, symbol, operar
                     FROM `{tbl}`
-                    WHERE idCuenta = :idc AND COALESCE(borrado, 0) = 0 AND idUsuario != 3
+                    WHERE idCuenta = :idc AND COALESCE(borrado, 0) = 0
                 """), {"idc": idc}).mappings().all()
 
                 compat_items = [{"symbol": str(r["symbol"] or "").strip()} for r in cfg_rows]
@@ -2353,7 +2880,7 @@ def apply_weekly_performance_matrix_activations(
                         turned_off_intense += 1
                         if cur_op != 0 and not dry_run:
                             db.execute(
-                                text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND idUsuario != 3"),
+                                text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid"),
                                 {"rid": rid},
                             )
                         details_off.append(
@@ -2374,7 +2901,7 @@ def apply_weekly_performance_matrix_activations(
                             kept_off_guard += 1
                             if cur_op != 0 and not dry_run:
                                 db.execute(
-                                    text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid AND idUsuario != 3"),
+                                    text(f"UPDATE `{tbl}` SET operar = 0 WHERE id = :rid"),
                                     {"rid": rid},
                                 )
                         else:
@@ -2382,7 +2909,7 @@ def apply_weekly_performance_matrix_activations(
                                 turned_on += 1
                                 if not dry_run:
                                     db.execute(
-                                        text(f"UPDATE `{tbl}` SET operar = 1 WHERE id = :rid AND idUsuario != 3"),
+                                        text(f"UPDATE `{tbl}` SET operar = 1 WHERE id = :rid"),
                                         {"rid": rid},
                                     )
                             else:

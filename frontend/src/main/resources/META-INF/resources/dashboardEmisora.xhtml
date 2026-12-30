@@ -156,6 +156,33 @@
             margin-bottom: 6px;
             font-size: 0.90rem;
         }
+        .em-close-pos-btn {
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            border-radius: 5px;
+            border: 1px solid #fca5a5;
+            background: #fee2e2;
+            color: #dc2626;
+            font-size: 0.72rem;
+            font-weight: 900;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.15s, color 0.15s;
+        }
+        .em-close-pos-btn:hover:not(:disabled) {
+            background: #dc2626;
+            color: #ffffff;
+            border-color: #b91c1c;
+        }
+        .em-close-pos-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
         .em-strat-link {
             cursor: pointer;
             transition: opacity 0.12s ease;
@@ -522,6 +549,40 @@
         </h:form>
     </p:dialog>
 
+    <!-- DIÁLOGO ESTÁNDAR DE CONFIRMACIÓN DE CIERRE DE POSICIÓN (VISTA POR EMISORA) -->
+    <p:dialog id="emCloseTradeDlg" widgetVar="emCloseTradeDlg" header="Confirmar Cierre de Posición"
+        modal="true" appendTo="@(body)" responsive="true" width="480" showEffect="fade" hideEffect="fade"
+        closeOnEscape="true" resizable="false" styleClass="aether-dialog ratio-mobile-modal">
+        <div style="display: flex; align-items: center; gap: 14px; padding: 8px 6px 14px 6px;">
+            <i class="pi pi-exclamation-triangle" style="font-size: 2.3rem; color: #ef4444; flex-shrink: 0;"></i>
+            <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+                <span id="emCloseDlgTitle" style="font-size: 1.16rem; color: #1e293b; line-height: 1.4; font-weight: 700;">
+                    ¿Deseas cerrar esta posición en el bróker?
+                </span>
+                <span id="emCloseDlgSub" style="font-size: 0.98rem; color: #64748b; line-height: 1.4;">
+                    Esta acción enviará una orden de cierre a mercado y actualizará el balance de la cuenta.
+                </span>
+                <div id="emCloseDlgErr" style="display: none; margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: #fef2f2; border: 1px solid #fca5a5; color: #b91c1c; font-size: 0.94rem; font-weight: 700;"></div>
+            </div>
+        </div>
+        <f:facet name="footer">
+            <div class="ratio-modal-footer">
+                <button type="button" id="emCloseDlgCancelBtn" onclick="emCancelCloseTradeDlg();"
+                    class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-icon-left"
+                    style="background: #dc2626 !important; border: 1px solid #b91c1c !important; color: #ffffff !important; border-radius: 6px; font-weight: 800; font-size: 0.95rem; padding: 8px 16px; cursor: pointer;">
+                    <span class="ui-button-icon-left ui-icon ui-c pi pi-times"></span>
+                    <span class="ui-button-text ui-c">Cancelar</span>
+                </button>
+                <button type="button" id="emCloseDlgConfirmBtn" onclick="emConfirmCloseOpenTrade();"
+                    class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-icon-left"
+                    style="background: #10b981 !important; border: 1px solid #059669 !important; color: #ffffff !important; border-radius: 6px; font-weight: 800; font-size: 0.95rem; padding: 8px 16px; cursor: pointer;">
+                    <span class="ui-button-icon-left ui-icon ui-c pi pi-check"></span>
+                    <span class="ui-button-text ui-c">Confirmar</span>
+                </button>
+            </div>
+        </f:facet>
+    </p:dialog>
+
     <script type="text/javascript">
     //<![CDATA[
     (function () {
@@ -534,8 +595,11 @@
             'ICHIMOKU':     '#0891b2',
             'VWAP':         '#4f46e5',
             'PATRON4H':     '#059669',
+            'SWING4H':      '#0284c7',
+            'PENDULUM':     '#c026d3',
             'SNIPER':       '#b47b2b',
             'SPEEDBOT':     '#e11d48',
+            'SWEEP':        '#15803d',
             'BREAKOUT':     '#ea580c',
             'CONCILIACION': '#64748b'
         };
@@ -550,10 +614,16 @@
             'ICHIMOKU':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" style="flex-shrink:0;"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="#0891b2" fill-opacity="0.15"/></svg>',
             'VWAP':         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2" style="flex-shrink:0;"><polyline points="3 17 9 11 13 15 21 7"/><circle cx="21" cy="7" r="1.5" fill="#4f46e5"/></svg>',
             'PATRON4H':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" style="flex-shrink:0;"><rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.12"/><path d="M7 15l4-4 3 3 4-5"/></svg>',
+            'SWING4H':      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="flex-shrink:0;"><path d="M3 17l6-6 4 4 8-8"/><polyline points="15 7 21 7 21 13"/><line x1="3" y1="20" x2="21" y2="20" stroke-dasharray="2 2"/></svg>',
+            'PENDULUM':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c026d3" stroke-width="2" style="flex-shrink:0;"><line x1="4" y1="5" x2="20" y2="5" stroke-dasharray="3 2"/><line x1="4" y1="19" x2="20" y2="19" stroke-dasharray="3 2"/><path d="M4 12c2.5-6 5.5-6 8 0s5.5 6 8 0"/></svg>',
             'SNIPER':       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b47b2b" stroke-width="2" style="flex-shrink:0;"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><line x1="3" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="21"/></svg>',
             'SPEEDBOT':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2" style="flex-shrink:0;"><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="#e11d48" fill-opacity="0.15"/><circle cx="15" cy="9" r="1.2" fill="#e11d48"/></svg>',
-            'BREAKOUT':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.2" style="flex-shrink:0;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+            'SWEEP':        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2" style="flex-shrink:0;"><line x1="3" y1="8" x2="21" y2="8" stroke-dasharray="3 2"/><path d="M5 17l5-12 4 9 5-4"/></svg>',
+            'BREAKOUT':     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 3v2"/><path d="M6.2 6.2l1.4 1.4"/><path d="M17.8 6.2l-1.4 1.4"/><path d="M8.5 13a3.5 3.5 0 0 1 7 0" fill="#ea580c" fill-opacity="0.22"/><path d="M2 20l6.5-8.5L13 17l3.5-4.5L22 20H2z" fill="#ea580c" fill-opacity="0.14"/></svg>'
         };
+        function getEmStratLabel(st) {
+            return (st === 'VWAP') ? 'MOMENTUM' : st;
+        }
         function getEmStratIcon(st, col) {
             return EM_STRAT_ICONS[st] || ('<span style="width:10px;height:10px;border-radius:50%;background:' + col + ';display:inline-block;flex-shrink:0;"></span>');
         }
@@ -601,7 +671,12 @@
         };
         function fmtUsd(v) {
             var n = Number(v || 0);
-            return (n >= 0 ? '+$' : '-$') + Math.abs(n).toFixed(2);
+            return (n >= 0 ? '+$' : '-$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function fmtPx(v, dec) {
+            var n = Number(v || 0);
+            var d = (dec !== undefined && dec !== null) ? dec : 2;
+            return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
         }
         function getDec(sym) {
             var u = String(sym || '').toUpperCase();
@@ -849,6 +924,85 @@
             if (_emLastOverview) renderEmChart(_emLastOverview);
         };
 
+        var _emPendingClose = null;
+
+        window.emCloseOpenTrade = function (idTrade, symbol, strategy, ticketId, btnEl) {
+            _emPendingClose = { idTrade: Number(idTrade), symbol: symbol, strategy: strategy, ticketId: ticketId, btnEl: btnEl };
+            var stLbl = getEmStratLabel(strategy);
+            var titleEl = document.getElementById('emCloseDlgTitle');
+            var subEl = document.getElementById('emCloseDlgSub');
+            var errEl = document.getElementById('emCloseDlgErr');
+            var confirmBtn = document.getElementById('emCloseDlgConfirmBtn');
+            var cancelBtn = document.getElementById('emCloseDlgCancelBtn');
+            if (titleEl) {
+                titleEl.innerHTML = '¿Deseas cerrar la posición <b style="color:#0f172a;font-weight:900;">[' + stLbl + '] ' + symbol + '</b> en el bróker?';
+            }
+            if (subEl) {
+                subEl.innerHTML = 'Trade <b style="color:#0f172a;">#' + idTrade + '</b>' + (ticketId ? (' · Ticket <b style="color:#0f172a;">' + ticketId + '</b>') : '') + '. Se cerrará a mercado y se actualizará el capital de la cuenta.';
+            }
+            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+            if (confirmBtn) { confirmBtn.disabled = false; var tSpan = confirmBtn.querySelector('.ui-button-text'); if (tSpan) tSpan.textContent = 'Confirmar'; }
+            if (cancelBtn) { cancelBtn.disabled = false; }
+            if (window.PF && PF('emCloseTradeDlg')) {
+                PF('emCloseTradeDlg').show();
+            }
+        };
+
+        window.emCancelCloseTradeDlg = function () {
+            _emPendingClose = null;
+            if (window.PF && PF('emCloseTradeDlg')) {
+                PF('emCloseTradeDlg').hide();
+            }
+        };
+
+        window.emConfirmCloseOpenTrade = function () {
+            if (!_emPendingClose) return;
+            var p = _emPendingClose;
+            var confirmBtn = document.getElementById('emCloseDlgConfirmBtn');
+            var cancelBtn = document.getElementById('emCloseDlgCancelBtn');
+            var errEl = document.getElementById('emCloseDlgErr');
+            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+            if (confirmBtn) { confirmBtn.disabled = true; var tSpan = confirmBtn.querySelector('.ui-button-text'); if (tSpan) tSpan.textContent = 'Cerrando…'; }
+            if (cancelBtn) { cancelBtn.disabled = true; }
+            if (p.btnEl) { p.btnEl.disabled = true; p.btnEl.textContent = '…'; }
+
+            var accId = getAccId();
+            var body = { idTrade: p.idTrade };
+            if (accId) body.idCuenta = Number(accId);
+
+            fetch(EM_API_BASE + '/close-trade', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            })
+            .then(function (r) {
+                return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+            })
+            .then(function (res) {
+                if (!res.ok) {
+                    var msg = (res.body && (res.body.detail || res.body.error || res.body.message)) || ('Error HTTP ' + res.status);
+                    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+                    if (confirmBtn) { confirmBtn.disabled = false; var tSpan = confirmBtn.querySelector('.ui-button-text'); if (tSpan) tSpan.textContent = 'Confirmar'; }
+                    if (cancelBtn) { cancelBtn.disabled = false; }
+                    if (p.btnEl) { p.btnEl.disabled = false; p.btnEl.textContent = '✕'; }
+                    return;
+                }
+                _emPendingClose = null;
+                if (window.PF && PF('emCloseTradeDlg')) {
+                    PF('emCloseTradeDlg').hide();
+                }
+                emReloadOverview();
+                if (typeof window.emLoadSymbols === 'function') window.emLoadSymbols();
+            })
+            .catch(function (err) {
+                if (errEl) { errEl.textContent = 'Error de red: ' + err; errEl.style.display = 'block'; }
+                if (confirmBtn) { confirmBtn.disabled = false; var tSpan = confirmBtn.querySelector('.ui-button-text'); if (tSpan) tSpan.textContent = 'Confirmar'; }
+                if (cancelBtn) { cancelBtn.disabled = false; }
+                if (p.btnEl) { p.btnEl.disabled = false; p.btnEl.textContent = '✕'; }
+            });
+        };
+
         window.emNavigateToStrategy = function (strat, sym) {
             if (!strat) return;
             try { PF('emisoraDashDlg').hide(); } catch (e) {}
@@ -909,7 +1063,7 @@
             var tPx = document.getElementById('emChartPxBadge');
             var tPer = document.getElementById('emChartPeriodBadge');
             if (tSym) tSym.textContent = data.symbol || '—';
-            if (tPx) tPx.textContent = data.currentPrice ? Number(data.currentPrice).toFixed(dec) : '—';
+            if (tPx) tPx.textContent = data.currentPrice ? fmtPx(data.currentPrice, dec) : '—';
             if (tPer) tPer.textContent = ymdToDmy(data.startDate || '') + ' → ' + ymdToDmy(data.endDate || '') + ' · ' + (data.timeframe || '');
 
             var totOpenPnl = opens.reduce(function (a, b) { return a + Number(b.pnl || 0); }, 0);
@@ -935,26 +1089,31 @@
                         var pnlCol = t.pnl >= 0 ? '#15803d' : '#dc2626';
                         var dirBg = t.isLong ? '#16a34a' : '#dc2626';
                         var checked = !_emHiddenTradeIds[t.idTrade] ? 'checked="checked"' : '';
-                        var tpLine = t.takeProfit ? (Number(t.takeProfit).toFixed(dec) + (t.tpPnlUsd != null ? (' (' + fmtUsd(t.tpPnlUsd) + ')') : '')) : '—';
-                        var slLine = t.stopLoss ? (Number(t.stopLoss).toFixed(dec) + (t.slPnlUsd != null ? (' (' + fmtUsd(t.slPnlUsd) + ')') : '')) : '—';
+                        var tpLine = t.takeProfit ? (fmtPx(t.takeProfit, dec) + (t.tpPnlUsd != null ? (' (' + fmtUsd(t.tpPnlUsd) + ')') : '')) : '—';
+                        var slLine = t.stopLoss ? (fmtPx(t.stopLoss, dec) + (t.slPnlUsd != null ? (' (' + fmtUsd(t.slPnlUsd) + ')') : '')) : '—';
                         var stEsc = String(t.strategy || '').replace(/'/g, "\\'");
                         var symEsc = String(data.symbol || _emSelectedSymbol || '').replace(/'/g, "\\'");
+                        var tikEsc = String(t.ticketId || '').replace(/'/g, "\\'");
+                        var isRo = #{dashboardBean.readOnly ? 'true' : 'false'};
+                        var closeBtnHtml = isRo ? '' :
+                            '<button type="button" class="em-close-pos-btn" onclick="event.stopPropagation(); emCloseOpenTrade(' + t.idTrade + ', \'' + symEsc + '\', \'' + stEsc + '\', \'' + tikEsc + '\', this);" title="Cerrar posición #' + t.idTrade + (t.ticketId ? (' (Ticket ' + t.ticketId + ')') : '') + ' en el bróker">✕</button>';
                         oHtml += '<div class="em-open-card" style="border-left-color:' + col + ';">' +
                             '<div style="display:grid;grid-template-columns:1.35fr 0.90fr 0.75fr;gap:4px;align-items:center;margin-bottom:3px;">' +
                                 '<div style="display:flex;align-items:center;gap:5px;min-width:0;">' +
                                     '<input type="checkbox" ' + checked + ' onchange="emToggleTradeBox(' + t.idTrade + ');" title="Mostrar/ocultar cajón TP/SL en gráfica" />' +
                                     getEmStratIcon(t.strategy, col) +
-                                    '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + stEsc + '\', \'' + symEsc + '\');" style="font-weight:900;color:' + col + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + t.strategy + (t.strategyConfigId ? (' ' + t.strategyConfigId) : '') + (t.timeframe ? (' (' + t.timeframe + ')') : '') + '</span>' +
+                                    '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + stEsc + '\', \'' + symEsc + '\');" style="font-weight:900;color:' + col + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + getEmStratLabel(t.strategy) + (t.strategyConfigId ? (' ' + t.strategyConfigId) : '') + (t.timeframe ? (' (' + t.timeframe + ')') : '') + '</span>' +
                                 '</div>' +
                                 '<div style="text-align:center;white-space:nowrap;">' +
                                     '<span style="background:' + dirBg + ';color:#fff;padding:0 5px;border-radius:4px;font-weight:800;margin-right:4px;">' + (t.isLong ? 'C' : 'V') + '</span>' +
-                                    '<span>' + Number(t.entryPrice).toFixed(dec) + '</span>' +
+                                    '<span>' + fmtPx(t.entryPrice, dec) + '</span>' +
                                 '</div>' +
                                 '<span style="text-align:right;font-weight:900;color:' + pnlCol + ';white-space:nowrap;">' + fmtUsd(t.pnl) + '</span>' +
                             '</div>' +
-                            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;color:#334155;">' +
+                            '<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:2px 8px;align-items:center;color:#334155;">' +
                                 '<div style="color:#059669;"><b>TP:</b> ' + tpLine + '</div>' +
                                 '<div style="color:#dc2626;"><b>SL:</b> ' + slLine + '</div>' +
+                                '<div style="text-align:right;">' + closeBtnHtml + '</div>' +
                             '</div>' +
                         '</div>';
                     }
@@ -997,7 +1156,7 @@
                         var sSymEsc = String(data.symbol || _emSelectedSymbol || '').replace(/'/g, "\\'");
                         sHtml += '<div class="em-closed-row">' +
                             '<span class="em-strat-link" onclick="emNavigateToStrategy(\'' + sStEsc + '\', \'' + sSymEsc + '\');" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;color:' + scol + ';min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-                                getEmStratIcon(s.strategy, scol) + '<span>' + s.strategy + (s.strategyConfigId ? (' ' + s.strategyConfigId) : '') + '</span>' +
+                                getEmStratIcon(s.strategy, scol) + '<span>' + getEmStratLabel(s.strategy) + (s.strategyConfigId ? (' ' + s.strategyConfigId) : '') + '</span>' +
                             '</span>' +
                             '<span style="text-align:center;color:#475569;white-space:nowrap;">' + s.ops + '/' + s.wins + ' · ' + fmtWrUsdPill(s.wr) + '</span>' +
                             '<span style="text-align:right;font-weight:800;color:' + pcol + ';white-space:nowrap;">' + fmtUsd(s.pnl) + '</span>' +
@@ -1054,18 +1213,22 @@
 
             var buyEntries = [], sellEntries = [], exits = [], connectors = [], boxes = [];
 
-            // Posiciones abiertas -> cajones TP/SL por estrategia + marcador de entrada
+            // Posiciones abiertas -> cajones TP/SL por estrategia + marcador de entrada (solo si abrió dentro del periodo visible)
             for (var oi = 0; oi < opens.length; oi++) {
                 var ot = opens[oi];
                 if (_emHiddenTradeIds[ot.idTrade]) continue;
-                var oStart = ot.openTimeMs ? Math.max(minTs, Number(ot.openTimeMs)) : minTs;
+                var oRawTs = ot.openTimeMs ? Number(ot.openTimeMs) : 0;
+                var oInRange = (oRawTs >= minTs && oRawTs <= maxTs);
+                var oStart = oRawTs ? Math.max(minTs, oRawTs) : minTs;
                 var oCol = EM_STRAT_COLORS[ot.strategy] || '#0284c7';
-                var ptO = {
-                    x: oStart, y: Number(ot.entryPrice), isMarker: true,
-                    stratColor: oCol,
-                    label: '[' + ot.strategy + '] ' + (ot.isLong ? '▲ COMPRA' : '▼ VENTA') + ' (Abierta #' + ot.ticketId + ') @ ' + Number(ot.entryPrice).toFixed(dec) + ' · PnL: ' + fmtUsd(ot.pnl)
-                };
-                if (ot.isLong) buyEntries.push(ptO); else sellEntries.push(ptO);
+                if (oInRange) {
+                    var ptO = {
+                        x: oRawTs, y: Number(ot.entryPrice), isMarker: true,
+                        stratColor: oCol,
+                        label: '[' + ot.strategy + '] ' + (ot.isLong ? '▲ COMPRA' : '▼ VENTA') + ' (Abierta #' + ot.ticketId + ') @ ' + fmtPx(ot.entryPrice, dec) + ' · PnL: ' + fmtUsd(ot.pnl)
+                    };
+                    if (ot.isLong) buyEntries.push(ptO); else sellEntries.push(ptO);
+                }
                 if (ot.takeProfit || ot.stopLoss) {
                     boxes.push({
                         idx: boxes.length,
@@ -1086,23 +1249,27 @@
                 }
             }
 
-            // Operaciones cerradas en el periodo -> entrada + conector + salida con tooltip de estrategia
+            // Operaciones cerradas en el periodo -> entrada (si está dentro del periodo) + conector + salida
             for (var ci = 0; ci < closed.length; ci++) {
                 var ct = closed[ci];
                 if (!ct.openTimeMs || !ct.closeTimeMs) continue;
                 var cCol = EM_STRAT_COLORS[ct.strategy] || '#334155';
-                var oX = Math.max(minTs, Number(ct.openTimeMs));
-                var cX = Math.min(maxTs, Number(ct.closeTimeMs));
-                var ptE = {
-                    x: oX, y: Number(ct.entryPrice), isMarker: true, stratColor: cCol,
-                    label: '[' + ct.strategy + '] ' + (ct.isLong ? '▲ COMPRA' : '▼ VENTA') + ' #' + ct.ticketId + ' @ ' + Number(ct.entryPrice).toFixed(dec) + ' (' + ymdToDmy(ct.openTime) + ')'
-                };
-                if (ct.isLong) buyEntries.push(ptE); else sellEntries.push(ptE);
+                var cOpenRaw = Number(ct.openTimeMs);
+                var cCloseRaw = Number(ct.closeTimeMs);
+                var cOpenInRange = (cOpenRaw >= minTs && cOpenRaw <= maxTs);
+                var cX = Math.min(maxTs, Math.max(minTs, cCloseRaw));
+                if (cOpenInRange) {
+                    var ptE = {
+                        x: cOpenRaw, y: Number(ct.entryPrice), isMarker: true, stratColor: cCol,
+                        label: '[' + ct.strategy + '] ' + (ct.isLong ? '▲ COMPRA' : '▼ VENTA') + ' #' + ct.ticketId + ' @ ' + fmtPx(ct.entryPrice, dec) + ' (' + ymdToDmy(ct.openTime) + ')'
+                    };
+                    if (ct.isLong) buyEntries.push(ptE); else sellEntries.push(ptE);
+                    connectors.push({ x1: cOpenRaw, y1: Number(ct.entryPrice), x2: cX, y2: Number(ct.exitPrice), isWin: Boolean(ct.isWin) });
+                }
                 exits.push({
                     x: cX, y: Number(ct.exitPrice), isMarker: true, isWin: Boolean(ct.isWin), stratColor: cCol,
-                    label: '[' + ct.strategy + '] ◆ Salida #' + ct.ticketId + ' @ ' + Number(ct.exitPrice).toFixed(dec) + ' · ' + fmtUsd(ct.pnl) + ' (' + ymdToDmy(ct.closeTime) + ')'
+                    label: '[' + ct.strategy + '] ◆ Salida #' + ct.ticketId + ' @ ' + fmtPx(ct.exitPrice, dec) + ' · ' + fmtUsd(ct.pnl) + ' (' + ymdToDmy(ct.closeTime) + ')'
                 });
-                connectors.push({ x1: oX, y1: Number(ct.entryPrice), x2: cX, y2: Number(ct.exitPrice), isWin: Boolean(ct.isWin) });
             }
 
             var datasets = [{
@@ -1190,7 +1357,7 @@
                                 ctx.strokeRect(xS, topTp, bw, hTp); ctx.setLineDash([]);
                                 var tpUsd = tb.tpPnlUsd != null ? (' · ' + fmtUsd(tb.tpPnlUsd)) : '';
                                 ctx.fillStyle = '#047857'; ctx.font = 'bold 11px sans-serif';
-                                ctx.fillText('[' + tb.strategy + '] TP (' + tb.tp.toFixed(dec) + ')' + tpUsd, xS + 6, Math.max(yScale.top + 14 + yOffset, topTp + 14 + yOffset));
+                                ctx.fillText('[' + tb.strategy + '] TP (' + fmtPx(tb.tp, dec) + ')' + tpUsd, xS + 6, Math.max(yScale.top + 14 + yOffset, topTp + 14 + yOffset));
                             }
                             if (tb.sl !== null) {
                                 var ySl = yScale.getPixelForValue(tb.sl);
@@ -1201,7 +1368,7 @@
                                 ctx.strokeRect(xS, topSl, bw, hSl); ctx.setLineDash([]);
                                 var slUsd = tb.slPnlUsd != null ? (' · ' + fmtUsd(tb.slPnlUsd)) : '';
                                 ctx.fillStyle = '#b91c1c'; ctx.font = 'bold 11px sans-serif';
-                                ctx.fillText('[' + tb.strategy + '] SL (' + tb.sl.toFixed(dec) + ')' + slUsd, xS + 6, Math.min(yScale.bottom - 6 - yOffset, topSl + 14 + yOffset));
+                                ctx.fillText('[' + tb.strategy + '] SL (' + fmtPx(tb.sl, dec) + ')' + slUsd, xS + 6, Math.min(yScale.bottom - 6 - yOffset, topSl + 14 + yOffset));
                             }
                             // Línea entrada + badge PnL en vivo
                             ctx.strokeStyle = tb.color; ctx.lineWidth = 2.0; ctx.setLineDash([3, 2]);
@@ -1252,9 +1419,9 @@
                                     if (!pt) return '';
                                     if (pt.isMarker && pt.label) return pt.label;
                                     if (pt.open !== undefined) {
-                                        return 'O:' + pt.open.toFixed(dec) + ' H:' + pt.high.toFixed(dec) + ' L:' + pt.low.toFixed(dec) + ' C:' + pt.close.toFixed(dec);
+                                        return 'O:' + fmtPx(pt.open, dec) + ' H:' + fmtPx(pt.high, dec) + ' L:' + fmtPx(pt.low, dec) + ' C:' + fmtPx(pt.close, dec);
                                     }
-                                    return (ctx.dataset.label || '') + ': ' + Number(pt.y).toFixed(dec);
+                                    return (ctx.dataset.label || '') + ': ' + fmtPx(pt.y, dec);
                                 }
                             }
                         }
@@ -1272,7 +1439,7 @@
                             position: 'right',
                             grace: '6%',
                             grid: { color: 'rgba(0,0,0,0.06)' },
-                            ticks: { callback: function (v) { return Number(v).toFixed(dec); } }
+                            ticks: { callback: function (v) { return fmtPx(v, dec); } }
                         }
                     }
                 },

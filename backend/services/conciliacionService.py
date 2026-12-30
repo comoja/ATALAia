@@ -908,6 +908,155 @@ async def conciliarHuerfanaManual(
     }
 
 
+def _infer_account_and_strategy_for_broker_orphan(
+    dbSession,
+    default_cid: int,
+    symbol: str,
+    direction: str,
+    size: float,
+    entry_px: float,
+    ticket_id: str,
+) -> Dict[str, Any]:
+    """
+    Antes de insertar un huérfano del bróker como CONCILIACION / SYNC_BROKER,
+    busca a qué cuenta (dentro del mismo login de bróker) y a qué estrategia
+    real pertenece:
+      1) Trade hermano en `trades` (mismo login de bróker, mismo símbolo y dirección,
+         ticket cercano o precio/hora cercana, priorizando coincidencia exacta de tamaño).
+      2) Estrategia única activa (`operar=1`) para ese símbolo en la cuenta.
+      3) Fallback seguro: `default_cid`, `strategy='CONCILIACION'`, `setup='SYNC_BROKER'`.
+    """
+    fallback = {
+        "idCuenta": int(default_cid),
+        "strategy": "CONCILIACION",
+        "setup": "SYNC_BROKER",
+        "intervalo": None,
+        "reason": "Sin coincidencia única (asignado a CONCILIACION)",
+    }
+    sym_clean = str(symbol or "").replace("/", "").strip().upper()
+    if not sym_clean:
+        return fallback
+
+    # 0. Obtener todas las cuentas activas que comparten el mismo loginUsuario en brokercuenta
+    try:
+        login_row = dbSession.execute(text("""
+            SELECT loginUsuario FROM brokercuenta
+            WHERE idCuenta = :idc AND activo = 1
+            LIMIT 1
+        """), {"idc": int(default_cid)}).fetchone()
+        same_login_cids = [int(default_cid)]
+        if login_row and login_row[0]:
+            c_rows = dbSession.execute(text("""
+                SELECT DISTINCT bc.idCuenta
+                FROM brokercuenta bc
+                JOIN cuenta c ON c.idCuenta = bc.idCuenta
+                WHERE bc.loginUsuario = :lg AND bc.activo = 1
+                  AND c.Activo = 1 AND COALESCE(c.Concentradora, 0) = 0
+            """), {"lg": str(login_row[0]).strip()}).fetchall()
+            if c_rows:
+                same_login_cids = [int(r[0]) for r in c_rows]
+    except Exception:
+        same_login_cids = [int(default_cid)]
+
+    cids_sql = ",".join(str(x) for x in same_login_cids)
+    tik_num = int(ticket_id) if str(ticket_id).isdigit() else None
+
+    # 1. Buscar trade hermano reciente en las cuentas que comparten el mismo login de bróker
+    try:
+        sib_rows = dbSession.execute(text(f"""
+            SELECT idTrade, idCuenta, strategy, setup, intervalo, size, entryPrice, ticketId, openTime
+            FROM trades
+            WHERE idCuenta IN ({cids_sql})
+              AND UPPER(REPLACE(symbol, '/', '')) = :sc
+              AND UPPER(COALESCE(direction, '')) = :dir
+              AND UPPER(TRIM(COALESCE(strategy, ''))) NOT IN ('CONCILIACION', 'DEPÓSITO', 'DEPOSITO', 'RETIRO', '')
+              AND openTime >= DATE_SUB(NOW(), INTERVAL 72 HOUR)
+            ORDER BY idTrade DESC
+            LIMIT 30
+        """), {"sc": sym_clean, "dir": str(direction or "").upper()}).mappings().fetchall()
+
+        best_sib = None
+        best_score = -1.0
+        for sr in sib_rows:
+            score = 0.0
+            sr_tik = str(sr.get("ticketId") or "").strip()
+            if tik_num is not None and sr_tik.isdigit():
+                tdiff = abs(int(sr_tik) - tik_num)
+                if tdiff <= 20:
+                    score += 60.0
+                elif tdiff <= 200:
+                    score += 35.0
+                elif tdiff <= 2000:
+                    score += 15.0
+            sr_sz = float(sr.get("size") or 0.0)
+            if size > 0 and sr_sz > 0 and abs(sr_sz - size) <= max(0.01, size * 0.05):
+                score += 35.0
+            sr_px = float(sr.get("entryPrice") or 0.0)
+            if entry_px > 0 and sr_px > 0:
+                px_diff_pct = abs(sr_px - entry_px) / entry_px * 100.0
+                if px_diff_pct <= 0.15:
+                    score += 30.0
+                elif px_diff_pct <= 0.50:
+                    score += 15.0
+            if int(sr["idCuenta"]) == int(default_cid):
+                score += 5.0
+            if score > best_score:
+                best_score = score
+                best_sib = sr
+
+        if best_sib is not None and best_score >= 60.0:
+            return {
+                "idCuenta": int(best_sib["idCuenta"]),
+                "strategy": str(best_sib["strategy"]).strip(),
+                "setup": str(best_sib.get("setup") or symbol).strip(),
+                "intervalo": best_sib.get("intervalo"),
+                "reason": f"Emparejado con trade hermano #{best_sib['idTrade']} ({best_sib['strategy']}, score={best_score:.0f})",
+            }
+    except Exception as exc_sib:
+        logger.debug(f"[Conciliacion] Error buscando trade hermano para {symbol}: {exc_sib}")
+
+    # 2. Buscar estrategia única activa (operar=1) para ese símbolo en default_cid
+    strat_tables = [
+        ("RIDER", "userCART"),
+        ("SNIPER", "userSNIPER"),
+        ("BREAKOUT", "userBREAKOUT"),
+        ("SILVERBULLET", "userSILVERBULLET"),
+        ("QTREND", "userQTREND"),
+        ("ICHIMOKU", "userICHIMOKU"),
+        ("VWAP", "userVWAP"),
+        ("PATRON4H", "userPATRON4H"),
+        ("SPEEDBOT", "userSPEEDBOT"),
+        ("SWING4H", "userSWING4H"),
+        ("PENDULUM", "userPENDULUM"),
+        ("SWEEP", "userSWEEP"),
+    ]
+    active_matches = []
+    for st_name, tbl in strat_tables:
+        try:
+            row = dbSession.execute(text(f"""
+                SELECT Temporalidad FROM `{tbl}`
+                WHERE idCuenta = :idc AND operar = 1 AND COALESCE(borrado, 0) = 0
+                  AND UPPER(REPLACE(symbol, '/', '')) = :sc
+                LIMIT 1
+            """), {"idc": int(default_cid), "sc": sym_clean}).fetchone()
+            if row:
+                active_matches.append((st_name, row[0]))
+        except Exception:
+            continue
+
+    if len(active_matches) == 1:
+        st_name, tf_val = active_matches[0]
+        return {
+            "idCuenta": int(default_cid),
+            "strategy": st_name,
+            "setup": symbol,
+            "intervalo": tf_val,
+            "reason": f"Única estrategia activa para {symbol} en Cuenta #{default_cid} ({st_name})",
+        }
+
+    return fallback
+
+
 async def corregirHuerfanasAutomatico(
     dbSession: Session,
     idCuenta: Optional[int] = None,
@@ -1017,29 +1166,45 @@ async def corregirHuerfanasAutomatico(
             lotes_fx = float(d.get("lotesForex") or 0.0)
             px_fx = float(d.get("precioForex") or 0.0)
             now_dt = datetime.now()
+            inferred = _infer_account_and_strategy_for_broker_orphan(
+                dbSession=dbSession,
+                default_cid=cid,
+                symbol=sym,
+                direction=dir_bd,
+                size=lotes_fx,
+                entry_px=px_fx,
+                ticket_id=tid,
+            )
+            target_cid = int(inferred["idCuenta"])
+            target_strat = str(inferred["strategy"])
+            target_setup = str(inferred["setup"])
+            target_tf = inferred.get("intervalo")
             dbSession.execute(text("""
                 INSERT INTO trades (
                     idCuenta, strategy, setup, symbol, direction,
                     size, entryPrice, status, openTime, candleTime,
-                    ticketId, margin_used, pnl
+                    intervalo, ticketId, margin_used, pnl
                 ) VALUES (
-                    :idc, 'CONCILIACION', 'SYNC_BROKER', :sym, :dir,
+                    :idc, :strat, :setup, :sym, :dir,
                     :sz, :px, 'OPEN', :ot, :ot,
-                    :tid, 0.0, 0.0
+                    :tf, :tid, 0.0, 0.0
                 )
             """), {
-                "idc": cid,
+                "idc": target_cid,
+                "strat": target_strat,
+                "setup": target_setup,
                 "sym": sym,
                 "dir": dir_bd,
                 "sz": lotes_fx,
                 "px": px_fx,
                 "ot": now_dt,
+                "tf": target_tf,
                 "tid": tid,
             })
             all_open_tickets.add(tid)
             total_corregidas += 1
             resumen_items.append(
-                f"[{nombre_cta}] Sincronizado huérfano Bróker Ticket #{tid} ({sym} {dir_bd} {lotes_fx} @ {px_fx}) en ATALAia."
+                f"[Cuenta #{target_cid}] Sincronizado huérfano Bróker Ticket #{tid} ({sym} {dir_bd} {lotes_fx} @ {px_fx}) -> {target_strat} ({inferred['reason']})."
             )
 
         # C) Corregir DIFERENCIA (sincronizar dirección y lotes de BD con el bróker)

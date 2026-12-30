@@ -117,7 +117,10 @@
             'ICHIMOKU':     'ichimokuLeftAccordionWidget',
             'VWAP':         'vwapLeftAccordionWidget',
             'PATRON4H':     'patron4hLeftAccordionWidget',
-            'SPEEDBOT':     'speedBotLeftAccordionWidget'
+            'SPEEDBOT':     'speedBotLeftAccordionWidget',
+            'SWING4H':      'swing4hLeftAccordionWidget',
+            'PENDULUM':     'pendulumLeftAccordionWidget',
+            'SWEEP':        'sweepLeftAccordionWidget'
         };
         var wv = accMap[st];
         setTimeout(function () {
@@ -229,13 +232,16 @@
             'SILVERBULLET': { label: 'SILVER B.',color: '#475569', icon: '<img src="' + ctx + '/resources/images/silverbullet.png" style="width:18px;height:18px;object-fit:contain;" />' },
             'QTREND':       { label: 'QTREND',   color: '#7c3aed', icon: '<img src="' + ctx + '/resources/images/qtrend.png" style="width:18px;height:18px;object-fit:contain;" />' },
             'ICHIMOKU':     { label: 'ICHIMOKU', color: '#0891b2', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" fill="#0891b2" fill-opacity="0.15"/></svg>' },
-            'VWAP':         { label: 'VWAP',     color: '#4f46e5', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2"><polyline points="3 17 9 11 13 15 21 7"/><circle cx="21" cy="7" r="1.5" fill="#4f46e5"/></svg>' },
+            'VWAP':         { label: 'MOMENTUM', color: '#4f46e5', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2"><polyline points="3 17 9 11 13 15 21 7"/><circle cx="21" cy="7" r="1.5" fill="#4f46e5"/></svg>' },
             'PATRON4H':     { label: 'PATRON4H', color: '#059669', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2" fill="#059669" fill-opacity="0.12"/><path d="M7 15l4-4 3 3 4-5"/></svg>' },
+            'SWING4H':      { label: 'SWING4H',  color: '#0284c7', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><polyline points="15 7 21 7 21 13"/></svg>' },
+            'PENDULUM':     { label: 'PENDULUM', color: '#c026d3', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c026d3" stroke-width="2"><line x1="4" y1="5" x2="20" y2="5" stroke-dasharray="3 2"/><line x1="4" y1="19" x2="20" y2="19" stroke-dasharray="3 2"/><path d="M4 12c2.5-6 5.5-6 8 0s5.5 6 8 0"/></svg>' },
             'SNIPER':       { label: 'SNIPER',   color: '#b47b2b', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b47b2b" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><line x1="3" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="21" y2="12"/><line x1="12" y1="3" x2="12" y2="8"/><line x1="12" y1="16" x2="12" y2="21"/></svg>' },
             'SPEEDBOT':     { label: 'SPEEDBOT', color: '#e11d48', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2"><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" fill="#e11d48" fill-opacity="0.15"/><circle cx="15" cy="9" r="1.2" fill="#e11d48"/></svg>' },
-            'BREAKOUT':     { label: 'BREAKOUT', color: '#ea580c', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' }
+            'SWEEP':        { label: 'SWEEP',    color: '#15803d', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2"><line x1="3" y1="8" x2="21" y2="8" stroke-dasharray="3 2"/><path d="M5 17l5-12 4 9 5-4"/></svg>' },
+            'BREAKOUT':     { label: 'BREAKOUT', color: '#ea580c', icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v2"/><path d="M6.2 6.2l1.4 1.4"/><path d="M17.8 6.2l-1.4 1.4"/><path d="M8.5 13a3.5 3.5 0 0 1 7 0" fill="#ea580c" fill-opacity="0.22"/><path d="M2 20l6.5-8.5L13 17l3.5-4.5L22 20H2z" fill="#ea580c" fill-opacity="0.14"/></svg>' }
         };
-        var strategies = Array.isArray(data.strategies) && data.strategies.length ? data.strategies : ['RATIO','RIDER','SILVERBULLET','QTREND','ICHIMOKU','VWAP','PATRON4H','SNIPER','SPEEDBOT','BREAKOUT'];
+        var strategies = Array.isArray(data.strategies) && data.strategies.length ? data.strategies : ['RATIO','RIDER','SILVERBULLET','QTREND','ICHIMOKU','VWAP','PATRON4H','SWING4H','PENDULUM','SNIPER','SPEEDBOT','SWEEP','BREAKOUT'];
         var fmtUsd = function(v) {
             var num = Number(v || 0);
             var sign = num > 0.004 ? '+' : (num < -0.004 ? '-' : '');
@@ -304,14 +310,8 @@
             var isW = (data.mode === 'ponderado');
             var modeBadge = isW
                 ? '<span style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:800;margin-left:6px;">Ponderado 3 sem (50/30/20 · &gt;5m)</span>'
-                : '<span style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:1px 7px;border-radius:4px;font-size:0.82rem;font-weight:700;margin-left:6px;">Acumulado (&gt;5m)</span>';
-            var legendHtml = '<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;margin-left:8px;">' +
-                '<span style="background:#059669;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;">+$50 (2+)</span>' +
-                '<span style="background:rgba(16,185,129,0.14);color:#047857;padding:1px 6px;border-radius:4px;font-weight:700;">+Suave</span>' +
-                '<span style="background:rgba(239,68,68,0.14);color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:700;">-Suave</span>' +
-                '<span style="background:#dc2626;color:#fff;padding:1px 6px;border-radius:4px;font-weight:700;" title="Rojo intenso: <= -$50, >=5 ops con <= -$20, excede % pérdida capital, >=10 ops WR<=25%, >=5 perdidas con 0% WR o >=5 ops bajo equilibrio (PF<1 y WR<40%)">🛑 Desactivar</span>' +
-                '</span>';
-            sumBar.innerHTML = '<div><b>Cuenta:</b> ' + (data.accountName || '-') + ' &nbsp;|&nbsp; <b>Periodo:</b> ' + pmYmdToDmy(data.startDate || '') + ' → ' + pmYmdToDmy(data.endDate || '') + ' &nbsp;|&nbsp; <b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' <span style="' + wrUsdBadgeStyle(gWr) + 'padding:1px 6px;border-radius:4px;font-weight:800;">WR$ ' + gWr + '% (' + wrUsdLabel(gWr) + ')</span>' + modeBadge + legendHtml + '</div>' +
+                : '';
+            sumBar.innerHTML = '<div><b>Activos:</b> ' + rows.length + ' &nbsp;|&nbsp; <b>Ops:</b> ' + gOps + ' <span style="' + wrUsdBadgeStyle(gWr) + 'padding:1px 6px;border-radius:4px;font-weight:800;">WR$ ' + gWr + '% (' + wrUsdLabel(gWr) + ')</span>' + modeBadge + '</div>' +
                 '<div style="padding:3px 10px;border-radius:6px;' + cellStyle(gp, gOps, true) + 'border:1px solid #cbd5e1;">' + (isW ? 'Score Ponderado: ' : 'Total Periodo: ') + fmtUsd(gp) + ' (' + gOps + ')</div>';
         }
         if (!rows.length) {

@@ -227,17 +227,17 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{us.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSniperOperarToggle(us)}" process="@this"
-                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1PortfolioPlaSniper :aetherForm:growl" />
+                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1PortfolioPlaSniper :aetherForm:growl :aetherForm:sniperTabView:sniperLeftAccordion:btnBorrarSniper" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarSniperRow(us)}"
-                                                disabled="#{dashboardBean.readOnly or us.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or us.hasOpenTrades or us.operar}" process="@this"
                                                 update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{us.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par SNIPER'}">
+                                                title="#{us.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (us.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SNIPER')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par SNIPER #{us.numerador} (ID #{us.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -286,12 +286,12 @@
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('SNIPER')}" title="#{dashboardBean.getSec2WinRateTooltip('SNIPER')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('SNIPER')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('SNIPER')};">#{dashboardBean.getSec2WinRate('SNIPER')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('SNIPER')}" title="#{dashboardBean.getSec2ReturnTooltip('SNIPER')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('SNIPER')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('SNIPER')};">#{dashboardBean.getSec2Return('SNIPER')}</span>
                                             </div>
                                         </div>
@@ -511,12 +511,12 @@
 
                                         <p:commandButton id="btnBorrarSniper" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarSniper}"
-                                            disabled="#{dashboardBean.readOnly or dashboardBean.sniperEditBlocked}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('SNIPER')}"
                                             rendered="#{dashboardBean.sniperExistsInDb}" process="@this"
                                             update=":aetherForm :aetherForm:growl"
                                             oncomplete="handleUserSniperSelected();"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.sniperEditBlocked ? 'Bloqueado: Existe una posición activa en mercado' : 'Eliminar par de SNIPER')}">
+                                            title="#{dashboardBean.isDeleteDisabled('SNIPER') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par SNIPER'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Estás seguro de que deseas eliminar el par #{dashboardBean.selectedSniperPair} de la estrategia SNIPER para la cuenta #{dashboardBean.selectedAccountName}?"
                                                 icon="pi pi-exclamation-triangle" />
@@ -1502,9 +1502,8 @@
                 } else {
                     renderSniperChart();
                 }
-                var chartCol = document.getElementById("sniperRightChartColumn");
-                if (chartCol && typeof chartCol.scrollIntoView === 'function') {
-                    chartCol.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                if (typeof PF !== 'undefined' && PF('sniperLeftAccordionWidget')) {
+                    try { PF('sniperLeftAccordionWidget').select(1); } catch (e) { }
                 }
             }, 80);
         }

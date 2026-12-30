@@ -195,17 +195,17 @@
                                             <p:inputSwitch value="#{uic.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle(uic)}"
                                                     process="@this"
-                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuTabView:ichimokuLeftAccordion:sec1PortfolioPlaIchimoku :aetherForm:growl" />
+                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuTabView:ichimokuLeftAccordion:sec1PortfolioPlaIchimoku :aetherForm:growl :aetherForm:ichimokuTabView:ichimokuLeftAccordion:btnBorrarIchimoku" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarIchimokuRow(uic)}"
-                                                disabled="#{dashboardBean.readOnly or uic.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or uic.hasOpenTrades or uic.operar}" process="@this"
                                                 update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{uic.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar par ICHIMOKU'}">
+                                                title="#{uic.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uic.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par ICHIMOKU')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el par ICHIMOKU #{uic.numerador} (ID #{uic.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -245,16 +245,16 @@
                                                 style="color: #{dashboardBean.ichimokuOperar ? '#0e7490' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.ichimokuOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onIchimokuOperarToggle}"
-                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuTabView:ichimokuLeftAccordion:sec1PortfolioPlaIchimoku :aetherForm:growl" />
+                                                    update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:ichimokuTabView:ichimokuLeftAccordion:sec1PortfolioPlaIchimoku :aetherForm:growl :aetherForm:ichimokuTabView:ichimokuLeftAccordion:btnBorrarIchimoku" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
-                                            <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">WR</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('ICHIMOKU')}" title="#{dashboardBean.getSec2WinRateTooltip('ICHIMOKU')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('ICHIMOKU')};">WR</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('ICHIMOKU')};">#{dashboardBean.getSec2WinRate('ICHIMOKU')}</span>
                                             </div>
-                                            <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                                <span class="atalaia-sec2-kpi-lbl">Rend</span>
+                                            <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('ICHIMOKU')}" title="#{dashboardBean.getSec2ReturnTooltip('ICHIMOKU')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('ICHIMOKU')};">Rend</span>
                                                 <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('ICHIMOKU')};">#{dashboardBean.getSec2Return('ICHIMOKU')}</span>
                                             </div>
                                         </div>
@@ -398,13 +398,13 @@
                                             style="background: #06b6d4; border-color: #0891b2; color: #fff; font-weight: 700; font-size: 0.85rem;"
                                             title="#{dashboardBean.isCalibrateDisabled('ICHIMOKU') ? 'Bloqueado: tiene posición abierta o modo solo lectura' : 'Calibra automáticamente todas las temporalidades y parámetros ICHIMOKU para maximizar PnL (mín. 3 trades)'}" />
 
-                                        <p:commandButton icon="pi pi-trash"
+                                        <p:commandButton id="btnBorrarIchimoku" icon="pi pi-trash"
                                             actionListener="#{dashboardBean.borrarIchimoku}"
-                                            disabled="#{dashboardBean.readOnly}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('ICHIMOKU')}"
                                             rendered="#{dashboardBean.ichimokuExistsInDb}" process="@this"
                                             update=":aetherForm:ichimokuTabView:ichimokuLeftAccordion:userIchimokuTable :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="Remover par de ICHIMOKU">
+                                            title="#{dashboardBean.isDeleteDisabled('ICHIMOKU') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par ICHIMOKU'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Eliminar el par ICHIMOKU #{dashboardBean.selectedIchimokuPair}?"
                                                 icon="pi pi-exclamation-triangle" />

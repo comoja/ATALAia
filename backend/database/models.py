@@ -459,6 +459,102 @@ class UserSpeedBot(Base):
     fechaRecomendacion = Column(DateTime, nullable=True)
 
 
+class UserSwing4h(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia SWING4H
+    (Swing Posicional 4H con ruptura de canal Donchian + EMA50 + ADX + Trailing Stop ATR).
+    """
+    __tablename__ = "userSWING4H"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserSwing4hSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="4h")
+    periodo = Column(Integer, default=180)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    donchianPeriod = Column(Integer, default=15, nullable=False)
+    emaPeriod = Column(Integer, default=50, nullable=False)
+    minAdx = Column(Float, default=18.0, nullable=False)
+    slAtrMult = Column(Float, default=1.8, nullable=False)
+    trailAtrMult = Column(Float, default=1.5, nullable=False)
+    minRr = Column(Float, default=3.0, nullable=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=True)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserPendulum(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia PENDULUM
+    (Reversión a la Media en Mercados Laterales: ADX bajo + Bandas de Bollinger + RSI + Rechazo).
+    """
+    __tablename__ = "userPENDULUM"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserPendulumSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="15min")
+    periodo = Column(Integer, default=60)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    maxAdx = Column(Float, default=22.0, nullable=False)
+    bbStd = Column(Float, default=2.0, nullable=False)
+    rsiLow = Column(Float, default=34.0, nullable=False)
+    slAtrMult = Column(Float, default=1.5, nullable=False)
+    minRr = Column(Float, default=1.5, nullable=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
+class UserSweep(Base):
+    """
+    Tabla de relación entre usuario, cuenta y pares guardados para la estrategia SWEEP
+    (Falsa Ruptura / Barrido de Liquidez · Turtle Soup con mecha de rechazo y cierre interno).
+    """
+    __tablename__ = "userSWEEP"
+    __table_args__ = (UniqueConstraint("idCuenta", "symbol", name="ukUserSweepSymbol"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    idUsuario = Column(Integer, ForeignKey("usuario.idUsuario"), nullable=False, index=True)
+    idCuenta = Column(Integer, ForeignKey("cuenta.idCuenta"), nullable=False, index=True)
+    symbol = Column(String(50), nullable=False)
+    Temporalidad = Column(String(20), nullable=False, default="1h")
+    periodo = Column(Integer, default=90)
+    createdAt = Column(DateTime, default=datetime.utcnow)
+    lookback = Column(Integer, default=20, nullable=False)
+    minWickRatio = Column(Float, default=0.35, nullable=False)
+    slAtrBuffer = Column(Float, default=0.30, nullable=False)
+    minRr = Column(Float, default=2.0, nullable=False)
+    operar = Column(Boolean, default=False)
+    borrado = Column(Boolean, default=False, nullable=False)
+    accionCierre = Column(String(20), default="Continua")
+    tipoCierre = Column(String(20), default="Estructural")
+    usarBreakEven = Column(Boolean, default=True)
+    usarTSL = Column(Boolean, default=False)
+    multiplicadorRiesgo = Column(Float, default=1.0, nullable=False)
+    origen = Column(String(20), default="MANUAL", nullable=False)
+    estadoRecomendacion = Column(String(20), default="MANUAL", nullable=False)
+    fechaRecomendacion = Column(DateTime, nullable=True)
+
+
 class UserIchimoku(Base):
     """
     Tabla de relación entre usuario, cuenta y pares guardados para la estrategia ICHIMOKU

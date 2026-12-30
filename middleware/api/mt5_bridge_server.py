@@ -3,6 +3,7 @@ Servidor puente (Bridge) para MetaTrader 5 ejecutado bajo Wine.
 Expone la API de MT5 a través de HTTP JSON en localhost:8005 para que
 el Python nativo de Linux pueda consultar tasas, órdenes y cuenta.
 """
+import os
 import sys
 import time
 import json
@@ -83,11 +84,43 @@ if mt5:
         "1month": mt5.TIMEFRAME_MN1,
     }
 
+def _load_mt5_env_creds():
+    creds = {}
+    for env_path in (
+        r"Z:\home\jcolinm\datos_mysql\DATOS\Sistema\ATALAia\.env",
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env"),
+    ):
+        try:
+            if os.path.exists(env_path):
+                with open(env_path, "r", encoding="utf-8") as fh:
+                    for raw in fh:
+                        line = raw.strip()
+                        if "=" in line and not line.startswith("#"):
+                            k, v = line.split("=", 1)
+                            creds[k.strip()] = v.strip().strip('"').strip("'")
+                if creds.get("MT5_LOGIN"):
+                    break
+        except Exception:
+            continue
+    return creds
+
+
 def init_mt5():
     if not mt5:
         return False
-    if mt5.terminal_info() is not None:
+    # Si el usuario está iniciando sesión manualmente en la GUI de MT5, no invocar mt5.initialize()
+    # porque un fallo de autorización cierra la ventana de terminal64.exe.
+    if os.path.exists(r"Z:\tmp\mt5_gui_lock") or os.path.exists("/tmp/mt5_gui_lock"):
+        return False
+    if mt5.terminal_info() is not None and mt5.account_info() is not None:
         return True
+    creds = _load_mt5_env_creds()
+    login_str = creds.get("MT5_LOGIN", "")
+    pwd = creds.get("MT5_PASSWORD", "")
+    srv = creds.get("MT5_SERVER", "")
+    if login_str.isdigit() and pwd and srv:
+        if mt5.initialize(login=int(login_str), password=pwd, server=srv):
+            return True
     return mt5.initialize()
 
 class MT5Handler(BaseHTTPRequestHandler):

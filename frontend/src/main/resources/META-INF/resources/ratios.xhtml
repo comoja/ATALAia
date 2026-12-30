@@ -224,17 +224,17 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{r.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onOperarToggle(r)}" process="@this"
-                                                    update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1PortfolioPlaRatios :aetherForm:growl" />
+                                                    update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1PortfolioPlaRatios :aetherForm:growl :aetherForm:mainTabView:leftAccordion:btnBorrarRatio" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
                                     <p:column headerText="" styleClass="atalaia-col-del">
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarRatioRow(r)}"
-                                                disabled="#{dashboardBean.readOnly or r.hasOpenTrades}" process="@this"
+                                                disabled="#{dashboardBean.readOnly or r.hasOpenTrades or r.operar}" process="@this"
                                                 update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
-                                                title="#{r.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : 'Eliminar ratio'}">
+                                                title="#{r.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (r.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar ratio')}">
                                                 <p:confirm header="Confirmar Eliminación"
                                                     message="¿Eliminar el ratio #{r.numerador} - #{r.denominador} (ID #{r.id})?"
                                                     icon="pi pi-exclamation-triangle" />
@@ -271,14 +271,14 @@
                                         </p:inputSwitch>
                                     </h:panelGroup>
                                     <div class="atalaia-sec2-kpi-stack">
-                                        <div class="atalaia-sec2-kpi-row" title="Win Rate del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">WR</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RATIO')};">#{dashboardBean.getSec2WinRate('RATIO')}</span>
-                                        </div>
-                                        <div class="atalaia-sec2-kpi-row" title="Rendimiento del Backtest actual">
-                                            <span class="atalaia-sec2-kpi-lbl">Rend</span>
-                                            <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">#{dashboardBean.getSec2Return('RATIO')}</span>
-                                        </div>
+                                        <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2WinRateBoxStyle('RATIO')}" title="#{dashboardBean.getSec2WinRateTooltip('RATIO')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2WinRateColor('RATIO')};">WR</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2WinRateColor('RATIO')};">#{dashboardBean.getSec2WinRate('RATIO')}</span>
+                                            </div>
+                                        <div class="atalaia-sec2-kpi-row" style="#{dashboardBean.getSec2ReturnBoxStyle('RATIO')}" title="#{dashboardBean.getSec2ReturnTooltip('RATIO')}">
+                                                <span class="atalaia-sec2-kpi-lbl" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">Rend</span>
+                                                <span class="atalaia-sec2-kpi-val" style="color: #{dashboardBean.getSec2ReturnColor('RATIO')};">#{dashboardBean.getSec2Return('RATIO')}</span>
+                                            </div>
                                     </div>
                                 </div>
 
@@ -589,11 +589,11 @@
 
                                         <p:commandButton id="btnBorrarRatio" icon="pi pi-trash"
                                             action="#{dashboardBean.borrarRatio}" process="@form"
-                                            disabled="#{dashboardBean.readOnly or !dashboardBean.ratioExistsInDb or dashboardBean.hasActiveTradesInDb}"
+                                            disabled="#{dashboardBean.isDeleteDisabled('RATIO')}"
                                             rendered="#{dashboardBean.ratioExistsInDb}"
                                             update=":aetherForm :aetherForm:growl" oncomplete="renderAetherChart()"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
-                                            title="#{dashboardBean.readOnly ? 'Modo solo lectura' : (dashboardBean.hasActiveTradesInDb ? 'Bloqueado: Tiene posiciones activas' : 'Eliminar ratio guardado')}">
+                                            title="#{dashboardBean.isDeleteDisabled('RATIO') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar ratio'}">
                                             <p:confirm header="Confirmar Eliminación"
                                                 message="¿Estás seguro de que deseas eliminar este Ratio de la cuenta #{dashboardBean.selectedAccountName}?"
                                                 icon="pi pi-exclamation-triangle" />

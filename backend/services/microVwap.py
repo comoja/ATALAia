@@ -140,7 +140,7 @@ def calculateVwapAnalysis(
     adxPeriod: int = 14,
     minAdx: float = 20.0,
     minRr: float = 2.0,
-    maxCrossAge: int = 12,
+    maxCrossAge: int = 4,
     usarBreakEven: bool = True,
     usarTSL: bool = False,
     initialCapital: float = 1000.0,
@@ -334,11 +334,17 @@ def calculateVwapAnalysis(
         if triggered:
             continue
 
-        # 3. Detectar vela de confirmación (Pasos 1 + 2 + 3)
-        if crossUpAge <= int(maxCrossAge) and ef > es and cl > ef and cl > vw and adx >= float(minAdx) and cl > op:
+        # 3. Detectar vela de confirmación (Pasos 1 + 2 + 3) + filtros de entrada fresca:
+        #    a) Ventana fresca acotada a max 6 velas (evita entradas tardías tras el cruce)
+        #    b) Aceleración ADX: no entrar si ADX viene cayendo > 1 pt (impulso debilitado)
+        #    c) Anti-persecución: precio no sobreextendido > 1.5x ATR respecto a EMA rápida
+        effMaxAge = min(6, max(2, int(maxCrossAge or 4)))
+        prevAdx = float(adxArr[i - 1])
+        adxFresh = adx >= (prevAdx - 1.0)
+        if crossUpAge <= effMaxAge and ef > es and cl > ef and cl > vw and adx >= float(minAdx) and adxFresh and cl > op and (atr <= 0 or (cl - ef) <= 1.5 * atr):
             slCand = min(lo, es) - (0.15 * atr)
             pendingLong = (hi, slCand, i)
-        elif crossDnAge <= int(maxCrossAge) and ef < es and cl < ef and cl < vw and adx >= float(minAdx) and cl < op:
+        elif crossDnAge <= effMaxAge and ef < es and cl < ef and cl < vw and adx >= float(minAdx) and adxFresh and cl < op and (atr <= 0 or (ef - cl) <= 1.5 * atr):
             slCand = max(hi, es) + (0.15 * atr)
             pendingShort = (lo, slCand, i)
 

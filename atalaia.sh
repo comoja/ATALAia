@@ -96,8 +96,8 @@ startServices() {
         sleep 1
     done
 
-    # 2. Levantar MT5 Bridge si existe Wine Python (puerto 8005)
-    if [ -f "$winePython" ]; then
+    # 2. Levantar MT5 Bridge solo si se habilita explícitamente (por defecto 0 -> FOREX.com CIAPI directo)
+    if [ "${ENABLE_MT5_WINE:-0}" = "1" ] && [ -f "$winePython" ]; then
         echo "⚡ Iniciando MT5 Wine Bridge en puerto 8005..."
         if command -v xvfb-run &>/dev/null; then
             nohup xvfb-run -a wine "$winePython" "$scriptDir/middleware/api/mt5_bridge_server.py" > "$logsDir/mt5_bridge_output.log" 2>&1 &
@@ -183,7 +183,7 @@ startServices() {
     fi
 
     # --- 5. LEVANTAR MICROSERVICIOS DE ESTRATEGIAS (1 INSTANCIA CADA UNO) ---
-    strategyDaemons=(microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot)
+    strategyDaemons=(microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep)
     for strat in "${strategyDaemons[@]}"; do
         stratScript="$scriptDir/${strat}.py"
         if [ -f "$stratScript" ] && ! pgrep -f "$stratScript" >/dev/null 2>&1; then
@@ -207,8 +207,8 @@ startServices() {
     if [ "$isDaemon" = "daemon" ] || [ "$isDaemon" = "--daemon" ]; then
         trap cleanupAndExit INT TERM
         while true; do
-            # Watchdog MT5 Wine Bridge (Puerto 8005)
-            if [ -f "$winePython" ]; then
+            # Watchdog MT5 Wine Bridge (Puerto 8005) — desactivado por defecto (FOREX.com CIAPI directo)
+            if [ "${ENABLE_MT5_WINE:-0}" = "1" ] && [ -f "$winePython" ]; then
                 if [ -z "$bridgePid" ] || ! kill -0 "$bridgePid" 2>/dev/null; then
                     echo "⚠️ [Daemon Watchdog] MT5 Wine Bridge (PID $bridgePid) no responde o terminó. Reiniciando..."
                     if command -v xvfb-run &>/dev/null; then
@@ -261,13 +261,20 @@ startServices() {
             fi
 
             # Watchdog Microservicios de Estrategias (asegura exactamente 1 instancia por estrategia)
-            for strat in microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot; do
+            for strat in microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep; do
                 stratScript="$scriptDir/${strat}.py"
-                if [ -f "$stratScript" ] && ! pgrep -f "$stratScript" >/dev/null 2>&1; then
-                    echo "⚠️ [Daemon Watchdog] Estrategia ${strat} no está corriendo. Reiniciando..."
-                    cd "$scriptDir" || exit 1
-                    nohup "$pythonCmd" "$stratScript" >> "$logsDir/${strat}.log" 2>&1 &
-                    disown $! 2>/dev/null || true
+                if [ -f "$stratScript" ]; then
+                    runningPids=$(pgrep -f "(^|/)${strat}\.py" 2>/dev/null || true)
+                    pidCount=$(echo "$runningPids" | awk 'NF{c++} END{print c+0}')
+                    if [ "$pidCount" -eq 0 ]; then
+                        echo "⚠️ [Daemon Watchdog] Estrategia ${strat} no está corriendo. Reiniciando..."
+                        cd "$scriptDir" || exit 1
+                        nohup "$pythonCmd" "$stratScript" >> "$logsDir/${strat}.log" 2>&1 &
+                        disown $! 2>/dev/null || true
+                    elif [ "$pidCount" -gt 1 ]; then
+                        echo "⚠️ [Daemon Watchdog] Detectados $pidCount procesos de ${strat}; conservando solo el primero."
+                        echo "$runningPids" | tail -n +2 | xargs -r kill 2>/dev/null || true
+                    fi
                 fi
             done
             sleep 5 & wait $!

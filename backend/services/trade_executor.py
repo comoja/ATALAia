@@ -168,7 +168,7 @@ def get_strategy_risk_bucket(strategy: str) -> str:
     s = str(strategy or "").strip().upper()
     if "RATIO" in s or "COBERTURA" in s:
         return "CONSERVADOR"
-    if "SNIPER" in s or "BREAKOUT" in s or "SPEEDBOT" in s:
+    if "SNIPER" in s or "BREAKOUT" in s or "SPEEDBOT" in s or "SWEEP" in s:
         return "AGRESIVO"
     return "MODERADO"
 
@@ -591,7 +591,7 @@ def _execute_single_asset_entry_impl(
     candleDt = candleDt or now
 
     # 0.0 Veto estricto de temporalidades <= 5min (solo >= 15min permitido)
-    _tf_chk = str(intervalo or "").strip().lower()
+    _tf_chk = str(timeframe or "").strip().lower()
     if _tf_chk in ("1m", "1min", "2m", "2min", "3m", "3min", "5m", "5min"):
         msg = f"⛔ [{strategy}] Apertura VETADA para {symbol}: temporalidad {_tf_chk} <= 5min está deshabilitada."
         logger.warning(msg)
@@ -674,7 +674,7 @@ def _execute_single_asset_entry_impl(
             entryPrice=price,
             slPrice=sl,
             strategy=strategy,
-            timeframe=intervalo or "15min",
+            timeframe=timeframe or "15min",
             dbSession=dbSession,
         )
         if _sl_blk:
