@@ -265,8 +265,14 @@ def evaluate_speedbot_account(idCuenta: int) -> None:
             if df is None or df.empty or len(df) < 30:
                 continue
 
+            from backend.services.genericStrategyRuntime import drop_unclosed_tail_candle
+            cur_px = float(df["close"].iloc[-1])
+            df_closed = drop_unclosed_tail_candle(df, tf)
+            if df_closed is None or df_closed.empty or len(df_closed) < 30:
+                continue
+
             res = calculateSpeedBotAnalysis(
-                df=df, symbol=sym, timeframe=tf,
+                df=df_closed, symbol=sym, timeframe=tf,
                 atrMult=float(rec["atrMult"] or 1.2),
                 bodyRatio=float(rec["bodyRatio"] or 0.75),
                 confirmRatio=float(rec["confirmRatio"] or 0.30),
@@ -274,7 +280,6 @@ def evaluate_speedbot_account(idCuenta: int) -> None:
                 usarBreakEven=bool(rec["usarBreakEven"]),
                 usarTSL=bool(rec["usarTSL"]),
             )
-            cur_px = float(df["close"].iloc[-1])
             ema_list = res.get("indicators", {}).get("ema9") or []
             trail_ref = float(ema_list[-1]) if ema_list else None
 
@@ -303,7 +308,7 @@ def evaluate_speedbot_account(idCuenta: int) -> None:
             if not sigs:
                 continue
             last_sig = sigs[-1]
-            last_candle_ts = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
+            last_candle_ts = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
             if last_sig.get("datetime") != last_candle_ts:
                 continue
 

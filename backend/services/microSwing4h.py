@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from backend.database.models import SessionLocal
 from backend.services.genericStrategyRuntime import (
+    drop_unclosed_tail_candle,
     manage_open_trade_live,
     open_single_asset_trade_with_margin,
     reconcile_broker_closed_trades,
@@ -302,8 +303,13 @@ def evaluate_swing4h_account(idCuenta: int) -> None:
             if df is None or df.empty or len(df) < 60:
                 continue
 
+            cur_px = float(df["close"].iloc[-1])
+            df_closed = drop_unclosed_tail_candle(df, tf)
+            if df_closed is None or df_closed.empty or len(df_closed) < 60:
+                continue
+
             res = calculateSwing4hAnalysis(
-                df=df, symbol=sym, timeframe=tf,
+                df=df_closed, symbol=sym, timeframe=tf,
                 donchianPeriod=int(rec["donchianPeriod"] or 15),
                 emaPeriod=int(rec["emaPeriod"] or 50),
                 minAdx=float(rec["minAdx"] or 18.0),
@@ -313,7 +319,6 @@ def evaluate_swing4h_account(idCuenta: int) -> None:
                 usarBreakEven=bool(rec["usarBreakEven"]),
                 usarTSL=bool(rec["usarTSL"]),
             )
-            cur_px = float(df["close"].iloc[-1])
             atr_list = res.get("indicators", {}).get("atr14") or []
             cur_atr = float(atr_list[-1]) if (atr_list and atr_list[-1] is not None) else 0.0
             trail_mult = float(rec["trailAtrMult"] or 1.5)
@@ -348,7 +353,7 @@ def evaluate_swing4h_account(idCuenta: int) -> None:
             if not sigs:
                 continue
             last_sig = sigs[-1]
-            last_candle_ts = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
+            last_candle_ts = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
             if last_sig.get("datetime") != last_candle_ts:
                 continue
 

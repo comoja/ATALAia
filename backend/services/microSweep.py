@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from backend.database.models import SessionLocal
 from backend.services.genericStrategyRuntime import (
+    drop_unclosed_tail_candle,
     manage_open_trade_live,
     open_single_asset_trade_with_margin,
     reconcile_broker_closed_trades,
@@ -346,8 +347,13 @@ def evaluate_sweep_account(idCuenta: int) -> None:
             if df is None or df.empty or len(df) < 40:
                 continue
 
+            cur_px = float(df["close"].iloc[-1])
+            df_closed = drop_unclosed_tail_candle(df, tf)
+            if df_closed is None or df_closed.empty or len(df_closed) < 40:
+                continue
+
             res = calculateSweepAnalysis(
-                df=df, symbol=sym, timeframe=tf,
+                df=df_closed, symbol=sym, timeframe=tf,
                 lookback=int(rec["lookback"] or 20),
                 minWickRatio=float(rec["minWickRatio"] or 0.35),
                 slAtrBuffer=float(rec["slAtrBuffer"] or 0.30),
@@ -355,7 +361,6 @@ def evaluate_sweep_account(idCuenta: int) -> None:
                 usarBreakEven=bool(rec["usarBreakEven"]),
                 usarTSL=bool(rec["usarTSL"]),
             )
-            cur_px = float(df["close"].iloc[-1])
             ema_list = res.get("indicators", {}).get("ema20") or []
             trail_ref = float(ema_list[-1]) if (ema_list and ema_list[-1] is not None) else None
 
@@ -384,7 +389,7 @@ def evaluate_sweep_account(idCuenta: int) -> None:
             if not sigs:
                 continue
             last_sig = sigs[-1]
-            last_candle_ts = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
+            last_candle_ts = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
             if last_sig.get("datetime") != last_candle_ts:
                 continue
 

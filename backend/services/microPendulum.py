@@ -14,6 +14,7 @@ from sqlalchemy import text
 
 from backend.database.models import SessionLocal
 from backend.services.genericStrategyRuntime import (
+    drop_unclosed_tail_candle,
     manage_open_trade_live,
     open_single_asset_trade_with_margin,
     reconcile_broker_closed_trades,
@@ -319,8 +320,13 @@ def evaluate_pendulum_account(idCuenta: int) -> None:
             if df is None or df.empty or len(df) < 40:
                 continue
 
+            cur_px = float(df["close"].iloc[-1])
+            df_closed = drop_unclosed_tail_candle(df, tf)
+            if df_closed is None or df_closed.empty or len(df_closed) < 40:
+                continue
+
             res = calculatePendulumAnalysis(
-                df=df, symbol=sym, timeframe=tf,
+                df=df_closed, symbol=sym, timeframe=tf,
                 maxAdx=float(rec["maxAdx"] or 22.0),
                 bbStd=float(rec["bbStd"] or 2.0),
                 rsiLow=float(rec["rsiLow"] or 34.0),
@@ -329,7 +335,6 @@ def evaluate_pendulum_account(idCuenta: int) -> None:
                 usarBreakEven=bool(rec["usarBreakEven"]),
                 usarTSL=bool(rec["usarTSL"]),
             )
-            cur_px = float(df["close"].iloc[-1])
             mid_list = res.get("indicators", {}).get("bbMid") or []
             trail_ref = float(mid_list[-1]) if (mid_list and mid_list[-1] is not None) else None
 
@@ -358,7 +363,7 @@ def evaluate_pendulum_account(idCuenta: int) -> None:
             if not sigs:
                 continue
             last_sig = sigs[-1]
-            last_candle_ts = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
+            last_candle_ts = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
             if last_sig.get("datetime") != last_candle_ts:
                 continue
 

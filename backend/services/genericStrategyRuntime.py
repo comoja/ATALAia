@@ -31,6 +31,36 @@ CDMX_TZ = pytz.timezone("America/Mexico_City")
 _failed_cooldown: Dict[tuple, float] = {}
 
 
+def drop_unclosed_tail_candle(df, timeframe: str):
+    """
+    Elimina la última vela si todavía está en formación (no ha cerrado su periodo completo),
+    para que las estrategias de confirmación por cierre de vela (SWEEP, PENDULUM, SWING4H)
+    evalúen exclusivamente velas cerradas — idéntico al backtest.
+    """
+    if df is None or getattr(df, "empty", True) or len(df) < 2:
+        return df
+    tf_mins = {
+        "1min": 1, "1m": 1, "5min": 5, "5m": 5, "15min": 15, "15m": 15,
+        "30min": 30, "30m": 30, "1h": 60, "60min": 60, "4h": 240, "240min": 240,
+        "1d": 1440, "1day": 1440,
+    }.get(str(timeframe or "1h").strip().lower(), 60)
+    try:
+        last_ts = df.index[-1]
+        if hasattr(last_ts, "to_pydatetime"):
+            last_dt = last_ts.to_pydatetime()
+        else:
+            last_dt = datetime.fromisoformat(str(last_ts))
+        now_local = datetime.now(CDMX_TZ).replace(tzinfo=None)
+        if last_dt.tzinfo is not None:
+            last_dt = last_dt.astimezone(CDMX_TZ).replace(tzinfo=None)
+        # Si aún no transcurre el periodo completo de la vela (con 10s de tolerancia), está abierta
+        if now_local < (last_dt + timedelta(minutes=tf_mins) - timedelta(seconds=10)):
+            return df.iloc[:-1]
+    except Exception:
+        pass
+    return df
+
+
 def is_friday_close_window(timeframe: str, always_close_friday: bool = False, symbol: Optional[str] = None) -> bool:
     """
     Regla institucional de cierre de viernes (15:30 CDMX) y víspera de viernes festivo (jueves >= 14:30 CDMX):

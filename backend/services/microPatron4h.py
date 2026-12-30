@@ -260,7 +260,7 @@ def evaluate_patron4h_account(idCuenta: int) -> None:
                     AND t.status = 'OPEN'
               ))
         """), {"idc": idCuenta}).mappings().fetchall()
-        from backend.services.genericStrategyRuntime import sort_configs_by_entry_priority
+        from backend.services.genericStrategyRuntime import drop_unclosed_tail_candle, sort_configs_by_entry_priority
         rows = sort_configs_by_entry_priority(db, idCuenta, STRATEGY_NAME, rows)
 
         for rec in rows:
@@ -270,8 +270,13 @@ def evaluate_patron4h_account(idCuenta: int) -> None:
             if df is None or df.empty or len(df) < 30:
                 continue
 
+            cur_px = float(df["close"].iloc[-1])
+            df_closed = drop_unclosed_tail_candle(df, tf)
+            if df_closed is None or df_closed.empty or len(df_closed) < 30:
+                continue
+
             res = calculatePatron4hAnalysis(
-                df=df, symbol=sym, timeframe=tf,
+                df=df_closed, symbol=sym, timeframe=tf,
                 fvgMinPct=float(rec["fvgMinPct"] or 0.0001),
                 displacementPct=float(rec["displacementPct"] or 0.0005),
                 atrMult=float(rec["atrMult"] or 1.5),
@@ -279,7 +284,6 @@ def evaluate_patron4h_account(idCuenta: int) -> None:
                 usarBreakEven=bool(rec["usarBreakEven"]),
                 usarTSL=bool(rec["usarTSL"]),
             )
-            cur_px = float(df["close"].iloc[-1])
             ema_list = res.get("indicators", {}).get("ema21") or []
             trail_ref = float(ema_list[-1]) if ema_list else None
 
@@ -308,7 +312,7 @@ def evaluate_patron4h_account(idCuenta: int) -> None:
             if not sigs:
                 continue
             last_sig = sigs[-1]
-            last_candle_ts = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
+            last_candle_ts = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
             if last_sig.get("datetime") != last_candle_ts:
                 continue
 

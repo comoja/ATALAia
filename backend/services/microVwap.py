@@ -709,7 +709,12 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
         if time.time() < _vwapCooldown.get((idCuenta, symbol), 0.0):
             return
 
-        resAnalysis = _getCachedVwapAnalysis(df, symbol, timeframe, rec)
+        from backend.services.genericStrategyRuntime import drop_unclosed_tail_candle
+        df_closed = drop_unclosed_tail_candle(df, timeframe)
+        if df_closed is None or df_closed.empty or len(df_closed) < 30:
+            return
+
+        resAnalysis = _getCachedVwapAnalysis(df_closed, symbol, timeframe, rec)
         signals = resAnalysis.get("signals", [])
         if not signals:
             if _shouldLogVwap(idCuenta, symbol, 60.0):
@@ -718,8 +723,8 @@ def evaluateSingleVwap(dbSession, rec: Dict[str, Any]) -> None:
             return
 
         lastSig = signals[-1]
-        lastCandleTs = df.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df.index[-1], "strftime") else str(df.index[-1])
-        prevCandleTs = df.index[-2].strftime("%Y-%m-%d %H:%M") if len(df) >= 2 and hasattr(df.index[-2], "strftime") else ""
+        lastCandleTs = df_closed.index[-1].strftime("%Y-%m-%d %H:%M") if hasattr(df_closed.index[-1], "strftime") else str(df_closed.index[-1])
+        prevCandleTs = df_closed.index[-2].strftime("%Y-%m-%d %H:%M") if len(df_closed) >= 2 and hasattr(df_closed.index[-2], "strftime") else ""
         if lastSig.get("datetime") not in (lastCandleTs, prevCandleTs):
             return
 
