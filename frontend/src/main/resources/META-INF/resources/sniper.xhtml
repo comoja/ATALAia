@@ -136,6 +136,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllSniper"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1CountSniper" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountSniper">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('SNIPER')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('SNIPER')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -171,10 +187,9 @@
                                     <span style="font-size: 0.74rem; font-weight: 600; color: #b45309;">(Haz clic para
                                         activar)</span>
                                 </h:panelGroup>
-
                                 <p:dataTable id="userSniperTable" value="#{dashboardBean.userSniperList}" var="us"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSniper}"
-                                    rowKey="#{us.id}" emptyMessage="No hay pares SNIPER registrados" scrollable="true"
+                                    rowKey="#{us.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay pares SNIPER registrados' : 'Sin activos con movimiento (marca el check para ver todos)'}" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{us.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSniperRowSelect}"
@@ -227,7 +242,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{us.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSniperOperarToggle(us)}" process="@this"
-                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1PortfolioPlaSniper :aetherForm:growl :aetherForm:sniperTabView:sniperLeftAccordion:btnBorrarSniper" />
+                                                    update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1CountSniper :aetherForm:sniperTabView:sniperLeftAccordion:sec1PortfolioPlaSniper :aetherForm:growl :aetherForm:sniperTabView:sniperLeftAccordion:btnBorrarSniper" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -235,7 +250,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarSniperRow(us)}"
                                                 disabled="#{dashboardBean.readOnly or us.hasOpenTrades or us.operar}" process="@this"
-                                                update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:growl"
+                                                update=":aetherForm:sniperTabView:sniperLeftAccordion:userSniperTable :aetherForm:sniperTabView:sniperLeftAccordion:sec1CountSniper :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{us.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (us.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SNIPER')}">
                                                 <p:confirm header="Confirmar Eliminación"

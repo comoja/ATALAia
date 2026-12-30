@@ -4301,7 +4301,7 @@ public class DashboardBean implements Serializable {
 
     public List<UserRatioDto> getUserRatiosList() {
         sortSec1ByPlaDescThenAlpha(userRatiosList);
-        return userRatiosList;
+        return filterSec1List(userRatiosList);
     }
 
     public void setUserRatiosList(List<UserRatioDto> userRatiosList) {
@@ -8640,11 +8640,119 @@ public class DashboardBean implements Serializable {
 
     private final java.util.Map<String, Long> strategyLoadedAt = new java.util.concurrent.ConcurrentHashMap<>();
 
+    private boolean sec1ShowInactiveAndIdle = false;
+
+    public boolean isSec1ShowInactiveAndIdle() { return sec1ShowInactiveAndIdle; }
+    public void setSec1ShowInactiveAndIdle(boolean sec1ShowInactiveAndIdle) {
+        this.sec1ShowInactiveAndIdle = sec1ShowInactiveAndIdle;
+    }
+
+    private boolean isSec1ItemVisible(UserRatioDto dto) {
+        if (dto == null) return false;
+        if (this.sec1ShowInactiveAndIdle) return true;
+        boolean activo = Boolean.TRUE.equals(dto.getOperar());
+        boolean conMovimiento = dto.isHasWeeklyActivity() || Boolean.TRUE.equals(dto.getHasOpenTrades());
+        return activo && conMovimiento;
+    }
+
+    private List<UserRatioDto> filterSec1List(List<UserRatioDto> source) {
+        if (source == null || source.isEmpty() || this.sec1ShowInactiveAndIdle) {
+            return source;
+        }
+        List<UserRatioDto> filtered = new ArrayList<>();
+        for (UserRatioDto dto : source) {
+            if (isSec1ItemVisible(dto)) {
+                filtered.add(dto);
+            }
+        }
+        return filtered;
+    }
+
+    private List<UserRatioDto> getRawSec1ListForStrategy(String strategy) {
+        if (strategy == null) return this.userRatiosList;
+        String s = strategy.trim().toUpperCase();
+        if ("RIDER".equals(s) || "CART".equals(s)) return this.userCartList;
+        if ("SNIPER".equals(s)) return this.userSniperList;
+        if ("BREAKOUT".equals(s) || "BREAKOUTNY".equals(s)) return this.userBreakoutList;
+        if ("SILVERBULLET".equals(s) || "SILVER_BULLET".equals(s)) return this.userSilverBulletList;
+        if ("QTREND".equals(s)) return this.userQTrendList;
+        if ("ICHIMOKU".equals(s)) return this.userIchimokuList;
+        if ("VWAP".equals(s) || "MOMENTUM".equals(s)) return this.userVwapList;
+        if ("PATRON4H".equals(s)) return this.userPatron4hList;
+        if ("SPEEDBOT".equals(s)) return this.userSpeedBotList;
+        if ("SWING4H".equals(s)) return this.userSwing4hList;
+        if ("PENDULUM".equals(s)) return this.userPendulumList;
+        if ("SWEEP".equals(s)) return this.userSweepList;
+        return this.userRatiosList;
+    }
+
+    public String getSec1FilterSummary(String strategy) {
+        List<UserRatioDto> raw = getRawSec1ListForStrategy(strategy);
+        int total = (raw != null) ? raw.size() : 0;
+        int visible = 0;
+        if (raw != null) {
+            if (this.sec1ShowInactiveAndIdle) {
+                visible = total;
+            } else {
+                for (UserRatioDto dto : raw) {
+                    if (isSec1ItemVisible(dto)) visible++;
+                }
+            }
+        }
+        return visible + " / " + total;
+    }
+
+    private void resetStrategyToSection1(String strat) {
+        this.sec1ShowInactiveAndIdle = false;
+        String s = (strat != null) ? strat.trim().toUpperCase() : "RATIOS";
+        if ("RIDER".equals(s) || "CART".equals(s)) {
+            this.activeCartTabIndex = 0;
+            this.activeCartAccordionIndex = "0";
+        } else if ("SNIPER".equals(s)) {
+            this.activeSniperTabIndex = 0;
+            this.activeSniperAccordionIndex = "0";
+        } else if ("BREAKOUT".equals(s) || "BREAKOUTNY".equals(s)) {
+            this.activeBreakoutTabIndex = 0;
+            this.activeBreakoutAccordionIndex = "0";
+        } else if ("SILVERBULLET".equals(s) || "SILVER_BULLET".equals(s)) {
+            this.activeSilverBulletTabIndex = 0;
+            this.activeSilverBulletAccordionIndex = "0";
+        } else if ("QTREND".equals(s)) {
+            this.activeQTrendTabIndex = 0;
+            this.activeQTrendAccordionIndex = "0";
+        } else if ("ICHIMOKU".equals(s)) {
+            this.activeIchimokuTabIndex = 0;
+            this.activeIchimokuAccordionIndex = "0";
+        } else if ("VWAP".equals(s) || "MOMENTUM".equals(s)) {
+            this.activeVwapTabIndex = 0;
+            this.activeVwapAccordionIndex = "0";
+        } else if ("PATRON4H".equals(s)) {
+            this.activePatron4hTabIndex = 0;
+            this.activePatron4hAccordionIndex = "0";
+        } else if ("SPEEDBOT".equals(s)) {
+            this.activeSpeedBotTabIndex = 0;
+            this.activeSpeedBotAccordionIndex = "0";
+        } else if ("SWING4H".equals(s)) {
+            this.activeSwing4hTabIndex = 0;
+            this.activeSwing4hAccordionIndex = "0";
+        } else if ("PENDULUM".equals(s)) {
+            this.activePendulumTabIndex = 0;
+            this.activePendulumAccordionIndex = "0";
+        } else if ("SWEEP".equals(s)) {
+            this.activeSweepTabIndex = 0;
+            this.activeSweepAccordionIndex = "0";
+        } else {
+            this.activeMainTabIndex = 0;
+            this.activeAccordionIndex = "0";
+        }
+    }
+
     public void selectStrategy(String strat) {
         this.activeStrategy = (strat != null && !strat.trim().isEmpty()) ? strat.trim().toUpperCase() : "RATIOS";
         if ("SILVER_BULLET".equals(this.activeStrategy)) {
             this.activeStrategy = "SILVERBULLET";
         }
+        resetStrategyToSection1(this.activeStrategy);
         String cacheKey = this.activeStrategy + ":" + String.valueOf(this.selectedAccountId);
         Long lastTs = strategyLoadedAt.get(cacheKey);
         if (lastTs != null && (System.currentTimeMillis() - lastTs) < 60_000L) {
@@ -8731,6 +8839,7 @@ public class DashboardBean implements Serializable {
         } else if ("SWEEP".equals(this.activeStrategy)) {
             initSweepState();
         }
+        resetStrategyToSection1(this.activeStrategy);
     }
 
     public int getActiveCartTabIndex() { return activeCartTabIndex; }
@@ -8758,7 +8867,7 @@ public class DashboardBean implements Serializable {
 
     public List<UserRatioDto> getUserCartList() {
         sortSec1ByPlaDescThenAlpha(userCartList);
-        return userCartList;
+        return filterSec1List(userCartList);
     }
     public void setUserCartList(List<UserRatioDto> userCartList) { this.userCartList = userCartList; }
     public UserRatioDto getSelectedUserCart() { return selectedUserCart; }
@@ -9877,7 +9986,7 @@ public class DashboardBean implements Serializable {
 
     public List<UserRatioDto> getUserSniperList() {
         sortSec1ByPlaDescThenAlpha(userSniperList);
-        return userSniperList;
+        return filterSec1List(userSniperList);
     }
     public void setUserSniperList(List<UserRatioDto> userSniperList) { this.userSniperList = userSniperList; }
 
@@ -12121,7 +12230,7 @@ public class DashboardBean implements Serializable {
         }
     }
 
-    public List<UserRatioDto> getUserBreakoutList() { return userBreakoutList; }
+    public List<UserRatioDto> getUserBreakoutList() { return filterSec1List(userBreakoutList); }
     public void setUserBreakoutList(List<UserRatioDto> userBreakoutList) { this.userBreakoutList = userBreakoutList; }
 
     public UserRatioDto getSelectedUserBreakout() { return selectedUserBreakout; }
@@ -13255,7 +13364,7 @@ public class DashboardBean implements Serializable {
         }
     }
 
-    public List<UserRatioDto> getUserSilverBulletList() { return userSilverBulletList; }
+    public List<UserRatioDto> getUserSilverBulletList() { return filterSec1List(userSilverBulletList); }
     public void setUserSilverBulletList(List<UserRatioDto> userSilverBulletList) { this.userSilverBulletList = userSilverBulletList; }
     public UserRatioDto getSelectedUserSilverBullet() { return selectedUserSilverBullet; }
     public void setSelectedUserSilverBullet(UserRatioDto selectedUserSilverBullet) { this.selectedUserSilverBullet = selectedUserSilverBullet; }
@@ -13987,7 +14096,7 @@ public class DashboardBean implements Serializable {
         }
     }
 
-    public List<UserRatioDto> getUserQTrendList() { return userQTrendList; }
+    public List<UserRatioDto> getUserQTrendList() { return filterSec1List(userQTrendList); }
     public void setUserQTrendList(List<UserRatioDto> userQTrendList) { this.userQTrendList = userQTrendList; }
     public UserRatioDto getSelectedUserQTrend() { return selectedUserQTrend; }
     public void setSelectedUserQTrend(UserRatioDto selectedUserQTrend) { this.selectedUserQTrend = selectedUserQTrend; }
@@ -14688,7 +14797,7 @@ public class DashboardBean implements Serializable {
         }
     }
 
-    public List<UserRatioDto> getUserIchimokuList() { return userIchimokuList; }
+    public List<UserRatioDto> getUserIchimokuList() { return filterSec1List(userIchimokuList); }
     public void setUserIchimokuList(List<UserRatioDto> userIchimokuList) { this.userIchimokuList = userIchimokuList; }
     public UserRatioDto getSelectedUserIchimoku() { return selectedUserIchimoku; }
     public void setSelectedUserIchimoku(UserRatioDto selectedUserIchimoku) { this.selectedUserIchimoku = selectedUserIchimoku; }
@@ -16103,7 +16212,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> vwapBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto vwapBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserVwapList() { return userVwapList; }
+    public List<UserRatioDto> getUserVwapList() { return filterSec1List(userVwapList); }
     public void setUserVwapList(List<UserRatioDto> userVwapList) { this.userVwapList = userVwapList; }
     public UserRatioDto getSelectedUserVwap() { return selectedUserVwap; }
     public void setSelectedUserVwap(UserRatioDto selectedUserVwap) { this.selectedUserVwap = selectedUserVwap; }
@@ -16687,7 +16796,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> patron4hBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto patron4hBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserPatron4hList() { return userPatron4hList; }
+    public List<UserRatioDto> getUserPatron4hList() { return filterSec1List(userPatron4hList); }
     public UserRatioDto getSelectedUserPatron4h() { return selectedUserPatron4h; }
     public void setSelectedUserPatron4h(UserRatioDto v) { this.selectedUserPatron4h = v; }
     public Integer getCurrentPatron4hId() { return currentPatron4hId; }
@@ -16996,7 +17105,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> speedBotBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto speedBotBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserSpeedBotList() { return userSpeedBotList; }
+    public List<UserRatioDto> getUserSpeedBotList() { return filterSec1List(userSpeedBotList); }
     public UserRatioDto getSelectedUserSpeedBot() { return selectedUserSpeedBot; }
     public void setSelectedUserSpeedBot(UserRatioDto v) { this.selectedUserSpeedBot = v; }
     public Integer getCurrentSpeedBotId() { return currentSpeedBotId; }
@@ -17307,7 +17416,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> swing4hBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto swing4hBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserSwing4hList() { return userSwing4hList; }
+    public List<UserRatioDto> getUserSwing4hList() { return filterSec1List(userSwing4hList); }
     public UserRatioDto getSelectedUserSwing4h() { return selectedUserSwing4h; }
     public void setSelectedUserSwing4h(UserRatioDto v) { this.selectedUserSwing4h = v; }
     public Integer getCurrentSwing4hId() { return currentSwing4hId; }
@@ -17621,7 +17730,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> pendulumBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto pendulumBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserPendulumList() { return userPendulumList; }
+    public List<UserRatioDto> getUserPendulumList() { return filterSec1List(userPendulumList); }
     public UserRatioDto getSelectedUserPendulum() { return selectedUserPendulum; }
     public void setSelectedUserPendulum(UserRatioDto v) { this.selectedUserPendulum = v; }
     public Integer getCurrentPendulumId() { return currentPendulumId; }
@@ -17927,7 +18036,7 @@ public class DashboardBean implements Serializable {
     private List<SignalTradeDto> sweepBtTradesList = new ArrayList<>();
     private SignalBacktestMetricsDto sweepBtMetrics = new SignalBacktestMetricsDto();
 
-    public List<UserRatioDto> getUserSweepList() { return userSweepList; }
+    public List<UserRatioDto> getUserSweepList() { return filterSec1List(userSweepList); }
     public UserRatioDto getSelectedUserSweep() { return selectedUserSweep; }
     public void setSelectedUserSweep(UserRatioDto v) { this.selectedUserSweep = v; }
     public Integer getCurrentSweepId() { return currentSweepId; }

@@ -127,6 +127,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllRatios"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1CountRatios" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountRatios">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('RATIOS')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('RATIO')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -162,10 +178,9 @@
                                     <span style="font-size: 0.74rem; font-weight: 600; color: #b45309;">(Haz clic para
                                         activar)</span>
                                 </h:panelGroup>
-
                                 <p:dataTable id="userRatiosTable" value="#{dashboardBean.userRatiosList}" var="r"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserRatio}"
-                                    rowKey="#{r.id}" emptyMessage="No hay ratios registrados" scrollable="true"
+                                    rowKey="#{r.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay ratios registrados' : 'Sin activos con movimiento (marca el check para ver todos)'}" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{r.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onRowSelect}" process="@this"
@@ -224,7 +239,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{r.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onOperarToggle(r)}" process="@this"
-                                                    update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1PortfolioPlaRatios :aetherForm:growl :aetherForm:mainTabView:leftAccordion:btnBorrarRatio" />
+                                                    update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1CountRatios :aetherForm:mainTabView:leftAccordion:sec1PortfolioPlaRatios :aetherForm:growl :aetherForm:mainTabView:leftAccordion:btnBorrarRatio" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -232,7 +247,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarRatioRow(r)}"
                                                 disabled="#{dashboardBean.readOnly or r.hasOpenTrades or r.operar}" process="@this"
-                                                update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:growl"
+                                                update=":aetherForm:mainTabView:leftAccordion:userRatiosTable :aetherForm:mainTabView:leftAccordion:sec1CountRatios :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{r.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (r.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar ratio')}">
                                                 <p:confirm header="Confirmar Eliminación"

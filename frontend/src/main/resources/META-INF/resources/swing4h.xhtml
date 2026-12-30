@@ -118,6 +118,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllSwing4h"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1CountSwing4h" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountSwing4h">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('SWING4H')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('SWING4H')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -139,10 +155,9 @@
                                         </div>
                                     </div>
                                 </f:facet>
-
                                 <p:dataTable id="userSwing4hTable" value="#{dashboardBean.userSwing4hList}" var="uv"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSwing4h}"
-                                    rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en SWING4H"
+                                    rowKey="#{uv.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay emisoras registradas en SWING4H' : 'Sin activos con movimiento (marca el check para ver todos)'}"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSwing4hRowSelect}"
@@ -188,7 +203,7 @@
                                             <p:inputSwitch value="#{uv.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSwing4hOperarToggle(uv)}"
                                                     process="@this"
-                                                    update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl :aetherForm:swing4hTabView:swing4hLeftAccordion:btnBorrarSwing4h" />
+                                                    update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1CountSwing4h :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl :aetherForm:swing4hTabView:swing4hLeftAccordion:btnBorrarSwing4h" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -196,7 +211,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.deleteUserSwing4h(uv)}"
                                                 disabled="#{dashboardBean.readOnly or uv.hasOpenTrades or uv.operar}" process="@this"
-                                                update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl"
+                                                update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1CountSwing4h :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uv.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SWING4H')}">
                                                 <p:confirm header="Confirmar Eliminación"
@@ -238,7 +253,7 @@
                                                 style="color: #{dashboardBean.swing4hOperar ? '#0369a1' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.swing4hOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSwing4hOperarToggle}"
-                                                    update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl :aetherForm:swing4hTabView:swing4hLeftAccordion:btnBorrarSwing4h" />
+                                                    update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1CountSwing4h :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl :aetherForm:swing4hTabView:swing4hLeftAccordion:btnBorrarSwing4h" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
@@ -414,7 +429,7 @@
                                             actionListener="#{dashboardBean.borrarCurrentSwing4h}"
                                             disabled="#{dashboardBean.isDeleteDisabled('SWING4H')}"
                                             rendered="#{dashboardBean.swing4hExistsInDb}" process="@this"
-                                            update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl"
+                                            update=":aetherForm:swing4hTabView:swing4hLeftAccordion:userSwing4hTable :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1CountSwing4h :aetherForm:swing4hTabView:swing4hLeftAccordion:sec1PortfolioPlaSwing4h :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
                                             title="#{dashboardBean.isDeleteDisabled('SWING4H') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par SWING4H'}">
                                             <p:confirm header="Confirmar Eliminación"

@@ -2069,6 +2069,49 @@
                 background-color: #e2eaf2 !important;
             }
 
+            /* Check de filtro en el título de Sección 1: ocultar/mostrar desactivados o sin movimiento */
+            .atalaia-sec1-title-check {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 2px 6px;
+                border-radius: 6px;
+                background: rgba(248, 250, 252, 0.85);
+                border: 1px solid rgba(148, 163, 184, 0.35);
+                margin-right: 2px;
+            }
+            .atalaia-sec1-title-check .ui-chkbox {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 4px !important;
+                margin: 0 !important;
+            }
+            .atalaia-sec1-title-check .ui-chkbox-box {
+                width: 15px !important;
+                height: 15px !important;
+                margin: 0 !important;
+            }
+            .atalaia-sec1-title-check .ui-chkbox-label {
+                font-size: 0.74rem !important;
+                font-weight: 700 !important;
+                color: #334155 !important;
+                margin: 0 !important;
+                cursor: pointer !important;
+                user-select: none;
+                white-space: nowrap;
+            }
+            .atalaia-sec1-filter-count {
+                font-size: 0.70rem;
+                font-weight: 800;
+                color: #475569;
+                background: rgba(100, 116, 139, 0.12);
+                border: 1px solid rgba(148, 163, 184, 0.30);
+                border-radius: 999px;
+                padding: 0 5px;
+                line-height: 1.35;
+                white-space: nowrap;
+            }
+
             /* Tablas de Pares de la Sección 1 (Ratios, RIDER, SNIPER): Acomodo dinámico, ancho mínimo según texto del par */
             #userRatiosTable.ui-datatable,
             #userCartTable.ui-datatable,

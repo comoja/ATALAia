@@ -124,6 +124,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllCart"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1CountCart" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountCart">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('CART')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('RIDER')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -159,10 +175,9 @@
                                     <span style="font-size: 0.74rem; font-weight: 600; color: #b45309;">(Haz clic para
                                         activar)</span>
                                 </h:panelGroup>
-
                                 <p:dataTable id="userCartTable" value="#{dashboardBean.userCartList}" var="uc"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserCart}"
-                                    rowKey="#{uc.id}" emptyMessage="No hay pares RIDER registrados" scrollable="true"
+                                    rowKey="#{uc.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay pares RIDER registrados' : 'Sin activos con movimiento (marca el check para ver todos)'}" scrollable="true"
                                     scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uc.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onCartRowSelect}"
@@ -214,7 +229,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:inputSwitch value="#{uc.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onCartOperarToggle(uc)}" process="@this"
-                                                    update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1PortfolioPlaCart :aetherForm:growl :aetherForm:cartTabView:cartLeftAccordion:btnBorrarCart" />
+                                                    update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1CountCart :aetherForm:cartTabView:cartLeftAccordion:sec1PortfolioPlaCart :aetherForm:growl :aetherForm:cartTabView:cartLeftAccordion:btnBorrarCart" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -222,7 +237,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarCartRow(uc)}"
                                                 disabled="#{dashboardBean.readOnly or uc.hasOpenTrades or uc.operar}" process="@this"
-                                                update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:growl"
+                                                update=":aetherForm:cartTabView:cartLeftAccordion:userCartTable :aetherForm:cartTabView:cartLeftAccordion:sec1CountCart :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{uc.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uc.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par RIDER')}">
                                                 <p:confirm header="Confirmar Eliminación"

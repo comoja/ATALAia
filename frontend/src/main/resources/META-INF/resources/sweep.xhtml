@@ -118,6 +118,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllSweep"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1CountSweep" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountSweep">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('SWEEP')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('SWEEP')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -139,10 +155,9 @@
                                         </div>
                                     </div>
                                 </f:facet>
-
                                 <p:dataTable id="userSweepTable" value="#{dashboardBean.userSweepList}" var="uv"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserSweep}"
-                                    rowKey="#{uv.id}" emptyMessage="No hay emisoras registradas en SWEEP"
+                                    rowKey="#{uv.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay emisoras registradas en SWEEP' : 'Sin activos con movimiento (marca el check para ver todos)'}"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onSweepRowSelect}"
@@ -188,7 +203,7 @@
                                             <p:inputSwitch value="#{uv.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSweepOperarToggle(uv)}"
                                                     process="@this"
-                                                    update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl :aetherForm:sweepTabView:sweepLeftAccordion:btnBorrarSweep" />
+                                                    update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1CountSweep :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl :aetherForm:sweepTabView:sweepLeftAccordion:btnBorrarSweep" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -196,7 +211,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.deleteUserSweep(uv)}"
                                                 disabled="#{dashboardBean.readOnly or uv.hasOpenTrades or uv.operar}" process="@this"
-                                                update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl"
+                                                update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1CountSweep :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{uv.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uv.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par SWEEP')}">
                                                 <p:confirm header="Confirmar Eliminación"
@@ -238,7 +253,7 @@
                                                 style="color: #{dashboardBean.sweepOperar ? '#166534' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.sweepOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onSweepOperarToggle}"
-                                                    update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl :aetherForm:sweepTabView:sweepLeftAccordion:btnBorrarSweep" />
+                                                    update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1CountSweep :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl :aetherForm:sweepTabView:sweepLeftAccordion:btnBorrarSweep" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
@@ -399,7 +414,7 @@
                                             actionListener="#{dashboardBean.borrarCurrentSweep}"
                                             disabled="#{dashboardBean.isDeleteDisabled('SWEEP')}"
                                             rendered="#{dashboardBean.sweepExistsInDb}" process="@this"
-                                            update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl"
+                                            update=":aetherForm:sweepTabView:sweepLeftAccordion:userSweepTable :aetherForm:sweepTabView:sweepLeftAccordion:sec1CountSweep :aetherForm:sweepTabView:sweepLeftAccordion:sec1PortfolioPlaSweep :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
                                             title="#{dashboardBean.isDeleteDisabled('SWEEP') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par SWEEP'}">
                                             <p:confirm header="Confirmar Eliminación"

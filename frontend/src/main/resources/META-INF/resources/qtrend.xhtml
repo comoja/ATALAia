@@ -122,6 +122,22 @@
                                             </h:panelGroup>
                                         </div>
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                            <div class="atalaia-sec1-title-check"
+                                                onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
+                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                <p:selectBooleanCheckbox id="chkSec1ShowAllQTrend"
+                                                    value="#{dashboardBean.sec1ShowInactiveAndIdle}"
+                                                    itemLabel="Todos">
+                                                    <p:ajax process="@this"
+                                                        update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1CountQTrend" />
+                                                </p:selectBooleanCheckbox>
+                                                <h:panelGroup id="sec1CountQTrend">
+                                                    <span class="atalaia-sec1-filter-count"
+                                                        title="Activos mostrados / Total registrados">
+                                                        #{dashboardBean.getSec1FilterSummary('QTREND')}
+                                                    </span>
+                                                </h:panelGroup>
+                                            </div>
                                             <p:commandLink action="#{dashboardBean.abrirQuickAddPar('QTREND')}"
                                                 rendered="#{not dashboardBean.readOnly}"
                                                 process="@this" update=":quickAddParForm:quickAddParDlg"
@@ -143,10 +159,9 @@
                                         </div>
                                     </div>
                                 </f:facet>
-
                                 <p:dataTable id="userQTrendTable" value="#{dashboardBean.userQTrendList}" var="uqt"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserQTrend}"
-                                    rowKey="#{uqt.id}" emptyMessage="No hay emisoras registradas en QTREND"
+                                    rowKey="#{uqt.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay emisoras registradas en QTREND' : 'Sin activos con movimiento (marca el check para ver todos)'}"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uqt.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onQTrendRowSelect}"
@@ -192,7 +207,7 @@
                                             <p:inputSwitch value="#{uqt.operar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onQTrendOperarToggle(uqt)}"
                                                     process="@this"
-                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
+                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1CountQTrend :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
                                             </p:inputSwitch>
                                         </div>
                                     </p:column>
@@ -200,7 +215,7 @@
                                         <div class="atalaia-cell-stop" onclick="event.stopPropagation();" onmousedown="event.stopPropagation();">
                                             <p:commandButton icon="pi pi-trash" action="#{dashboardBean.borrarQTrendRow(uqt)}"
                                                 disabled="#{dashboardBean.readOnly or uqt.hasOpenTrades or uqt.operar}" process="@this"
-                                                update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
+                                                update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1CountQTrend :aetherForm:growl"
                                                 styleClass="ui-button-danger ui-button-outlined atalaia-row-del-btn"
                                                 title="#{uqt.hasOpenTrades ? 'Bloqueado: tiene posiciones abiertas' : (uqt.operar ? 'Bloqueado: desactiva primero para eliminar' : 'Eliminar par QTREND')}">
                                                 <p:confirm header="Confirmar Eliminación"
@@ -242,7 +257,7 @@
                                                 style="color: #{dashboardBean.qtrendOperar ? '#6d28d9' : '#475569'};">Operar</span>
                                             <p:inputSwitch value="#{dashboardBean.qtrendOperar}" disabled="#{dashboardBean.readOnly}">
                                                 <p:ajax listener="#{dashboardBean.onQTrendOperarToggle}"
-                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
+                                                    update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1CountQTrend :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1PortfolioPlaQTrend :aetherForm:growl :aetherForm:qtrendTabView:qtrendLeftAccordion:btnBorrarQTrend" />
                                             </p:inputSwitch>
                                         </div>
                                         <div class="atalaia-sec2-kpi-stack">
@@ -426,7 +441,7 @@
                                             actionListener="#{dashboardBean.borrarQTrend}"
                                             disabled="#{dashboardBean.isDeleteDisabled('QTREND')}"
                                             rendered="#{dashboardBean.qtrendExistsInDb}" process="@this"
-                                            update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:growl"
+                                            update=":aetherForm:qtrendTabView:qtrendLeftAccordion:userQTrendTable :aetherForm:qtrendTabView:qtrendLeftAccordion:sec1CountQTrend :aetherForm:growl"
                                             styleClass="ui-button-danger ui-button-outlined calib-btn-delete"
                                             title="#{dashboardBean.isDeleteDisabled('QTREND') ? 'Bloqueado: desactiva y cierra posiciones abiertas antes de eliminar' : 'Eliminar par QTREND'}">
                                             <p:confirm header="Confirmar Eliminación"
