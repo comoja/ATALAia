@@ -2946,18 +2946,60 @@ def apply_weekly_performance_matrix_activations(
             pass
 
 
+def meets_daily_reactivation_gate(metrics: Dict[str, Any]) -> Tuple[bool, str]:
+    """
+    Puerta de RE-ACTIVACIÓN con histéresis para la Guardia Diaria (01:00 AM L-V).
+    Exige mejora comprobada muy por encima del umbral de apagado para evitar parpadeo:
+      - Baja Liquidez / Verano: WR$ >= 62.0%, Rend >= 5.0%, PF >= 1.50, Ops >= 6, WR >= 35%
+      - Modo Normal:            WR$ >= 59.0%, Rend >= 4.0%, PF >= 1.50, Ops >= 6, WR >= 35%
+    """
+    m = metrics or {}
+    pf = float(m.get("profitFactor") or 0.0)
+    wr = float(m.get("winRate") or 0.0)
+    pnl = float(m.get("netProfit") or 0.0)
+    wr_usd = float(m.get("wrUsd") or (round((pf / (pf + 1.0)) * 100.0, 1) if pf > 0 else 0.0))
+    tr_cnt = int(m.get("totalTrades") or 0)
+    ret_pct = m.get("totalReturnPct")
+    if ret_pct is None:
+        init_cap = float(m.get("initialCapital") or 1000.0)
+        if init_cap > 0 and pnl != 0.0:
+            ret_pct = round((pnl / init_cap) * 100.0, 2)
+
+    low_liq = False
+    try:
+        from backend.services.riskGuardService import getSeasonalRegimeMode
+        low_liq = getSeasonalRegimeMode().get("mode") in ("LOW_LIQ", "TRANSITION")
+    except Exception:
+        pass
+
+    wr_usd_min = 62.0 if low_liq else 59.0
+    rend_min = 5.0 if low_liq else 4.0
+    if tr_cnt < 6:
+        return False, f"Ops {tr_cnt} < 6"
+    if wr < 35.0:
+        return False, f"WR {wr:.1f}% < 35.0%"
+    if pnl <= 0.0 or ret_pct is None or float(ret_pct) < rend_min:
+        return False, f"Rend {float(ret_pct or 0.0):.2f}% < {rend_min:.1f}%"
+    if wr_usd < wr_usd_min:
+        return False, f"WR$ {wr_usd:.1f}% < {wr_usd_min:.1f}%"
+    if pf < 1.50:
+        return False, f"PF {pf:.2f} < 1.50"
+    return True, f"OK_REACTIVAR (WR$={wr_usd:.1f}%, Rend={float(ret_pct):.1f}%, PF={pf:.2f}, WR={wr:.1f}%)"
+
+
 def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool = True) -> Dict[str, Any]:
     """
-    Guardia diaria entre semana (L–V 06:00 AM CDMX):
-      - Audita en vivo todos los activos con `operar = 1` en las 13 estrategias y todas las cuentas activas
+    Guardia diaria entre semana (L–V 01:00 AM CDMX, pre-Londres):
+      - Audita en vivo todos los activos (activos e inactivos) en las estrategias y cuentas activas
         usando el capital real asignado a cada cuenta.
-      - Desactiva (`operar = 0`) únicamente los que hayan caído debajo de la puerta estricta de temporada
-        (WR <= 0%, WR$ < umbral estacional, Rend < umbral estacional, PF < 1.30 o Ops < 4)
-        SIEMPRE Y CUANDO NO TENGAN POSICIÓN ABIERTA (`status = 'OPEN'`).
+      - Si operar=1: desactiva (`operar=0`) si cayó debajo de la puerta estricta Y NO tiene posición abierta.
+      - Si operar=0: re-activa (`operar=1`) solo si supera la puerta de histéresis (`meets_daily_reactivation_gate`),
+        es compatible con la estrategia y la cuenta tiene capital suficiente.
       - No modifica parámetros en vivo ni toca operaciones abiertas.
     """
     import urllib.request
     import urllib.parse
+    from backend.api.routes import check_account_capital_for_symbol, annotate_strategy_list_compatibility
 
     t0 = time.time()
     db = SessionLocal()
@@ -3053,53 +3095,93 @@ def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool 
 
     tot_checked = 0
     tot_deact = 0
+    tot_react = 0
     tot_prot = 0
-    by_strat: Dict[str, int] = {}
+    by_strat_off: Dict[str, int] = {}
+    by_strat_on: Dict[str, int] = {}
 
     for strat, tbl, aliases in recompute_strats:
         db = SessionLocal()
         try:
-            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND operar=1 AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+            compat_items = [{"symbol": str(r["symbol"]).strip()} for r in rows]
+            try:
+                annotate_strategy_list_compatibility(db, strat, compat_items)
+            except Exception:
+                pass
+            incompat_syms = {str(it["symbol"]).strip().upper() for it in compat_items if it.get("compatible") is False}
         finally:
             db.close()
         tot_checked += len(rows)
         to_off: List[int] = []
+        to_on: List[int] = []
         for r in rows:
             idc = int(r["idCuenta"])
             sym = str(r["symbol"]).strip()
+            cur_op = int(r.get("operar") or 0)
             cfg = _cfg_for(strat, r)
             try:
                 m = _recompute_realistic_metrics_for_winner(strat, sym, cfg, {}, idCuenta=idc)
-                ok, _ = meets_quality_activation_gate(m, cfg, strat)
             except Exception:
                 continue
-            if not ok:
-                if _has_open(idc, aliases, sym):
-                    tot_prot += 1
-                else:
-                    to_off.append(int(r["id"]))
-        if to_off and not dry_run:
+            if cur_op == 1:
+                ok, _ = meets_quality_activation_gate(m, cfg, strat)
+                if not ok:
+                    if _has_open(idc, aliases, sym):
+                        tot_prot += 1
+                    else:
+                        to_off.append(int(r["id"]))
+            else:
+                if sym.upper() in incompat_syms:
+                    continue
+                ok_re, _ = meets_daily_reactivation_gate(m)
+                if ok_re:
+                    db_c = SessionLocal()
+                    try:
+                        can_aff, _, _ = check_account_capital_for_symbol(db_c, idc, sym, strategy=strat)
+                    finally:
+                        db_c.close()
+                    if can_aff:
+                        to_on.append(int(r["id"]))
+        if (to_off or to_on) and not dry_run:
             db = SessionLocal()
             try:
-                db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                if to_off:
+                    db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                if to_on:
+                    db.execute(text(f"UPDATE `{tbl}` SET operar = 1 WHERE id IN ({','.join(str(x) for x in to_on)})"))
                 db.commit()
             finally:
                 db.close()
         tot_deact += len(to_off)
+        tot_react += len(to_on)
+        st_lbl = "MOMENTUM" if strat == "VWAP" else strat
         if to_off:
-            by_strat["MOMENTUM" if strat == "VWAP" else strat] = len(to_off)
+            by_strat_off[st_lbl] = len(to_off)
+        if to_on:
+            by_strat_on[st_lbl] = len(to_on)
 
     for strat, tbl, ep, aliases in live_api_strats:
         db = SessionLocal()
         try:
-            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND operar=1 AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+            compat_items = [{"symbol": str(r["symbol"]).strip()} for r in rows]
+            try:
+                annotate_strategy_list_compatibility(db, strat, compat_items)
+            except Exception:
+                pass
+            incompat_syms = {str(it["symbol"]).strip().upper() for it in compat_items if it.get("compatible") is False}
         finally:
             db.close()
         tot_checked += len(rows)
         to_off = []
+        to_on = []
         for r in rows:
             idc = int(r["idCuenta"])
             sym = str(r["symbol"]).strip()
+            cur_op = int(r.get("operar") or 0)
+            if cur_op == 0 and sym.upper() in incompat_syms:
+                continue
             params: Dict[str, Any] = {"idCuenta": idc, "timeframe": str(r.get("Temporalidad") or "1h").lower(), "days": int(r.get("periodo") or 90)}
             if strat == "SILVERBULLET":
                 for k in ("ventana", "fvgMinPct", "minAdx", "minRr", "maxRr", "modoEntrada"):
@@ -3146,39 +3228,57 @@ def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool 
                 "netProfit": float(m.get("netProfit") or 0.0),
                 "totalReturnPct": float(m.get("totalReturnPct") if m.get("totalReturnPct") is not None else -999.0),
             }
-            ok, _ = meets_quality_activation_gate(m_eval, r, strat)
-            if not ok:
-                if _has_open(idc, aliases, sym):
-                    tot_prot += 1
-                else:
-                    to_off.append(int(r["id"]))
-        if to_off and not dry_run:
+            if cur_op == 1:
+                ok, _ = meets_quality_activation_gate(m_eval, r, strat)
+                if not ok:
+                    if _has_open(idc, aliases, sym):
+                        tot_prot += 1
+                    else:
+                        to_off.append(int(r["id"]))
+            else:
+                ok_re, _ = meets_daily_reactivation_gate(m_eval)
+                if ok_re:
+                    db_c = SessionLocal()
+                    try:
+                        can_aff, _, _ = check_account_capital_for_symbol(db_c, idc, sym, strategy=strat)
+                    finally:
+                        db_c.close()
+                    if can_aff:
+                        to_on.append(int(r["id"]))
+        if (to_off or to_on) and not dry_run:
             db = SessionLocal()
             try:
-                db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                if to_off:
+                    db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                if to_on:
+                    db.execute(text(f"UPDATE `{tbl}` SET operar = 1 WHERE id IN ({','.join(str(x) for x in to_on)})"))
                 db.commit()
             finally:
                 db.close()
         tot_deact += len(to_off)
+        tot_react += len(to_on)
         if to_off:
-            by_strat[strat] = len(to_off)
+            by_strat_off[strat] = len(to_off)
+        if to_on:
+            by_strat_on[strat] = len(to_on)
 
     elapsed = round(time.time() - t0, 1)
     logger.info(
-        f"🛡️ [DailyStrictGuard] Revisadas={tot_checked} | Desactivadas={tot_deact} | Protegidas(open)={tot_prot} | "
-        f"Detalle={by_strat} ({elapsed}s)"
+        f"🛡️ [DailyStrictGuard] Revisadas={tot_checked} | Desactivadas={tot_deact} | Re-activadas(histéresis)={tot_react} | "
+        f"Protegidas(open)={tot_prot} | OFF={by_strat_off} | ON={by_strat_on} ({elapsed}s)"
     )
 
     if notify_telegram and not dry_run:
         try:
             from middleware.utils.communications import alertaInmediata
-            det_str = ", ".join(f"{k}: {v}" for k, v in sorted(by_strat.items(), key=lambda x: -x[1])) if by_strat else "Ninguna"
+            det_off = ", ".join(f"{k}: {v}" for k, v in sorted(by_strat_off.items(), key=lambda x: -x[1])) if by_strat_off else "Ninguna"
+            det_on = ", ".join(f"{k}: {v}" for k, v in sorted(by_strat_on.items(), key=lambda x: -x[1])) if by_strat_on else "Ninguna"
             msg = (
-                f"🛡️ <b>Guardia Diaria Estricta ATALAia</b>\n"
+                f"🛡️ <b>Guardia Diaria Pre-Londres (01:00 AM)</b>\n"
                 f"• Activos revisados: <b>{tot_checked}</b>\n"
-                f"• Desactivados (WR$/Rend en rojo, sin posición): <b>{tot_deact}</b>\n"
-                f"• Protegidos (con posición abierta): <b>{tot_prot}</b>\n"
-                f"• Desglose: {det_str}"
+                f"• 🔴 Desactivados (sin pos. abierta): <b>{tot_deact}</b> ({det_off})\n"
+                f"• 🟢 Re-activados (histéresis mejora): <b>{tot_react}</b> ({det_on})\n"
+                f"• 🔒 Protegidos (posición abierta): <b>{tot_prot}</b>"
             )
             alertaInmediata(msg)
         except Exception as exc_tg:
@@ -3189,7 +3289,9 @@ def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool 
         "dryRun": dry_run,
         "checked": tot_checked,
         "deactivated": tot_deact,
+        "reactivated": tot_react,
         "protectedOpen": tot_prot,
-        "byStrategy": by_strat,
+        "byStrategyOff": by_strat_off,
+        "byStrategyOn": by_strat_on,
         "elapsedSec": elapsed,
     }
