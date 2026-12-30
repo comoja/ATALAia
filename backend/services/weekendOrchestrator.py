@@ -1596,20 +1596,32 @@ def runFullWeekendPipeline(force: bool = False) -> None:
 
 def runDaemonScheduler(targetWeekday: int = 5, targetHour: int = 2, targetMinute: int = 0) -> None:
     """
-    Modo demonio permanente que dispara el pipeline automáticamente todos los sábados a las 02:00 AM.
+    Modo demonio permanente:
+      - Sábados 02:00 AM: Pipeline Maestro Completo (recalibración, descubrimiento, matriz y PDFs).
+      - Lunes a Viernes 01:00 AM CDMX (pre-apertura Londres todo el año): Guardia Diaria Estricta.
     """
-    logger.info("🚀 Demonio weekendOrchestrator activado (Programado: Sábados 02:00 AM)...")
+    logger.info("🚀 Demonio weekendOrchestrator activado (Sábados 02:00 AM + Guardia Diaria L-V 01:00 AM pre-Londres)...")
     lastRunDate = None
+    lastDailyGuardDate = None
     while True:
         try:
             now = datetime.now()
+            todayDate = now.date()
             if now.weekday() == targetWeekday and now.hour == targetHour and now.minute >= targetMinute:
-                todayDate = now.date()
                 if lastRunDate != todayDate:
                     logger.info("⏰ HORARIO SABATINO DETECTADO: Disparando Pipeline Maestro de Fin de Semana...")
                     runFullWeekendPipeline(force=True)
                     lastRunDate = todayDate
                     logger.info("🛌 Pipeline concluido. Demonio en reposo hasta el próximo sábado.")
+            elif now.weekday() in (0, 1, 2, 3, 4) and now.hour == 1 and now.minute >= 0:
+                if lastDailyGuardDate != todayDate:
+                    logger.info("🛡️ GUARDIA DIARIA ESTRICTA (01:00 AM L-V pre-Londres): Auditando activos activos en todas las cuentas...")
+                    try:
+                        from backend.services.strategyCalibrator import run_daily_strict_quality_guard
+                        run_daily_strict_quality_guard(dry_run=False, notify_telegram=True)
+                    except Exception as e_dg:
+                        logger.error(f"❌ Error en Guardia Diaria Estricta: {e_dg}", exc_info=True)
+                    lastDailyGuardDate = todayDate
             time.sleep(30)
         except KeyboardInterrupt:
             logger.info("🛑 Deteniendo weekendOrchestrator.")
@@ -1622,7 +1634,8 @@ def runDaemonScheduler(targetWeekday: int = 5, targetHour: int = 2, targetMinute
 def main():
     parser = argparse.ArgumentParser(description="Orquestador Maestro Sabatino de Portafolio y Calibración")
     parser.add_argument("--run-now", action="store_true", help="Ejecutar el pipeline sabatino completo de inmediato")
-    parser.add_argument("--daemon", action="store_true", help="Ejecutar en modo demonio permanente los sábados a las 02:00 AM")
+    parser.add_argument("--daily-guard", action="store_true", help="Ejecutar la guardia diaria estricta (L-V) de inmediato")
+    parser.add_argument("--daemon", action="store_true", help="Ejecutar en modo demonio permanente (Sábados 02:00 AM + Guardia L-V 06:00 AM)")
     parser.add_argument("--pdf-only", action="store_true", help="Solo generar los reportes PDF con los datos más recientes")
     parser.add_argument("--send-telegram", action="store_true", help="Despacha los PDFs personalizados a cada usuario con Telegram")
 
@@ -1654,6 +1667,9 @@ def main():
                     generateOwnerPortfolioPdf(fullNom, user_plans, u_pdf, u_html)
         finally:
             db.close()
+    elif args.daily_guard:
+        from backend.services.strategyCalibrator import run_daily_strict_quality_guard
+        print(run_daily_strict_quality_guard(dry_run=False, notify_telegram=True))
     elif args.daemon:
         runDaemonScheduler()
     elif args.run_now:

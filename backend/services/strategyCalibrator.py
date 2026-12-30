@@ -2944,3 +2944,252 @@ def apply_weekly_performance_matrix_activations(
             db.close()
         except Exception:
             pass
+
+
+def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool = True) -> Dict[str, Any]:
+    """
+    Guardia diaria entre semana (L–V 06:00 AM CDMX):
+      - Audita en vivo todos los activos con `operar = 1` en las 13 estrategias y todas las cuentas activas
+        usando el capital real asignado a cada cuenta.
+      - Desactiva (`operar = 0`) únicamente los que hayan caído debajo de la puerta estricta de temporada
+        (WR <= 0%, WR$ < umbral estacional, Rend < umbral estacional, PF < 1.30 o Ops < 4)
+        SIEMPRE Y CUANDO NO TENGAN POSICIÓN ABIERTA (`status = 'OPEN'`).
+      - No modifica parámetros en vivo ni toca operaciones abiertas.
+    """
+    import urllib.request
+    import urllib.parse
+
+    t0 = time.time()
+    db = SessionLocal()
+    try:
+        accounts = db.execute(text("""
+            SELECT idCuenta, Nombre FROM cuenta
+            WHERE Activo = 1 AND COALESCE(Concentradora, 0) = 0 AND idCuenta > 1
+            ORDER BY idCuenta ASC
+        """)).fetchall()
+        open_rows = db.execute(text("""
+            SELECT idCuenta, UPPER(COALESCE(strategy, '')), UPPER(REPLACE(COALESCE(symbol, ''), '/', '')), UPPER(COALESCE(setup, ''))
+            FROM trades WHERE status = 'OPEN'
+        """)).fetchall()
+    finally:
+        db.close()
+
+    acc_map = {int(r[0]): str(r[1]) for r in accounts}
+    if not acc_map:
+        return {"status": "ok", "checked": 0, "deactivated": 0, "protectedOpen": 0}
+    acc_in = ",".join(str(a) for a in acc_map.keys())
+    open_keys = {(int(r[0]), str(r[1]), str(r[2]), str(r[3])) for r in open_rows}
+
+    def _has_open(idc: int, aliases: List[str], sym: str) -> bool:
+        sc, su = sym.replace("/", "").upper(), sym.upper()
+        return any(o[0] == idc and any(a in o[1] for a in aliases) and (o[2] == sc or o[3] == su) for o in open_keys)
+
+    def _cfg_for(strat: str, r: Dict[str, Any]) -> Dict[str, Any]:
+        tf = str(r.get("Temporalidad") or "1h").lower()
+        per = int(r.get("periodo") or 90)
+        if strat == "VWAP":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "emaFast": int(r.get("emaFast") or 9), "emaSlow": int(r.get("emaSlow") or 21),
+                "adxPeriod": int(r.get("adxPeriod") or 14), "minAdx": float(r.get("minAdx") or 20.0),
+                "minRr": float(r.get("minRr") or 2.0), "maxCrossAge": int(r.get("maxCrossAge") or 6),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
+        if strat == "PATRON4H":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "fvgMinPct": float(r.get("fvgMinPct") or 0.001), "displacementPct": float(r.get("displacementPct") or 0.003),
+                "atrMult": float(r.get("atrMult") or 1.2), "minRr": float(r.get("minRr") or 2.0),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
+        if strat == "SPEEDBOT":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "atrMult": float(r.get("atrMult") or 1.2), "bodyRatio": float(r.get("bodyRatio") or 0.65),
+                "confirmRatio": float(r.get("confirmRatio") or 0.30), "minRr": float(r.get("minRr") or 2.0),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
+        if strat == "SWING4H":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "donchianPeriod": int(r.get("donchianPeriod") or 15), "emaPeriod": int(r.get("emaPeriod") or 50),
+                "minAdx": float(r.get("minAdx") or 18.0), "slAtrMult": float(r.get("slAtrMult") or 1.8),
+                "trailAtrMult": float(r.get("trailAtrMult") or 1.5), "minRr": float(r.get("minRr") or 3.0),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", True)),
+            }
+        if strat == "PENDULUM":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "maxAdx": float(r.get("maxAdx") or 22.0), "bbStd": float(r.get("bbStd") or 2.0),
+                "rsiLow": float(r.get("rsiLow") or 34.0), "slAtrMult": float(r.get("slAtrMult") or 1.5),
+                "minRr": float(r.get("minRr") or 1.5),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
+        if strat == "SWEEP":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "lookback": int(r.get("lookback") or 20), "minWickRatio": float(r.get("minWickRatio") or 0.35),
+                "slAtrBuffer": float(r.get("slAtrBuffer") or 0.30), "minRr": float(r.get("minRr") or 2.0),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
+        return {"temporalidad": tf, "periodo": per}
+
+    recompute_strats = [
+        ("VWAP", "userVWAP", ["VWAP", "MOMENTUM"]),
+        ("PATRON4H", "userPATRON4H", ["PATRON4H"]),
+        ("SPEEDBOT", "userSPEEDBOT", ["SPEEDBOT"]),
+        ("SWING4H", "userSWING4H", ["SWING4H"]),
+        ("PENDULUM", "userPENDULUM", ["PENDULUM"]),
+        ("SWEEP", "userSWEEP", ["SWEEP"]),
+    ]
+    live_api_strats = [
+        ("SILVERBULLET", "userSILVERBULLET", "silverbullet", ["SILVERBULLET", "SILVER BULLET"]),
+        ("BREAKOUT", "userBREAKOUT", "breakout", ["BREAKOUT"]),
+        ("QTREND", "userQTREND", "qtrend", ["QTREND"]),
+        ("ICHIMOKU", "userICHIMOKU", "ichimoku", ["ICHIMOKU"]),
+        ("RIDER", "userCART", "cart", ["RIDER", "CART"]),
+        ("SNIPER", "userSNIPER", "sniper", ["SNIPER"]),
+    ]
+
+    tot_checked = 0
+    tot_deact = 0
+    tot_prot = 0
+    by_strat: Dict[str, int] = {}
+
+    for strat, tbl, aliases in recompute_strats:
+        db = SessionLocal()
+        try:
+            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND operar=1 AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+        finally:
+            db.close()
+        tot_checked += len(rows)
+        to_off: List[int] = []
+        for r in rows:
+            idc = int(r["idCuenta"])
+            sym = str(r["symbol"]).strip()
+            cfg = _cfg_for(strat, r)
+            try:
+                m = _recompute_realistic_metrics_for_winner(strat, sym, cfg, {}, idCuenta=idc)
+                ok, _ = meets_quality_activation_gate(m, cfg, strat)
+            except Exception:
+                continue
+            if not ok:
+                if _has_open(idc, aliases, sym):
+                    tot_prot += 1
+                else:
+                    to_off.append(int(r["id"]))
+        if to_off and not dry_run:
+            db = SessionLocal()
+            try:
+                db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                db.commit()
+            finally:
+                db.close()
+        tot_deact += len(to_off)
+        if to_off:
+            by_strat["MOMENTUM" if strat == "VWAP" else strat] = len(to_off)
+
+    for strat, tbl, ep, aliases in live_api_strats:
+        db = SessionLocal()
+        try:
+            rows = [dict(r) for r in db.execute(text(f"SELECT * FROM `{tbl}` WHERE idCuenta IN ({acc_in}) AND operar=1 AND COALESCE(borrado,0)=0")).mappings().fetchall()]
+        finally:
+            db.close()
+        tot_checked += len(rows)
+        to_off = []
+        for r in rows:
+            idc = int(r["idCuenta"])
+            sym = str(r["symbol"]).strip()
+            params: Dict[str, Any] = {"idCuenta": idc, "timeframe": str(r.get("Temporalidad") or "1h").lower(), "days": int(r.get("periodo") or 90)}
+            if strat == "SILVERBULLET":
+                for k in ("ventana", "fvgMinPct", "minAdx", "minRr", "maxRr", "modoEntrada"):
+                    if r.get(k) is not None and str(r.get(k)).strip() != "": params[k] = r[k]
+                for bk in ("usarFiltroHtf", "usarBreakEven"):
+                    if r.get(bk) is not None: params[bk] = str(bool(r[bk])).lower()
+                if r.get("multiplicadorRiesgo") is not None: params["multiplicadorRiesgo"] = float(r["multiplicadorRiesgo"])
+            elif strat == "BREAKOUT":
+                for k in ("minRr", "maxRr", "atrMult", "slAtrMult", "tpAtrMult", "bufferPips", "horaInicio", "horaFin"):
+                    if r.get(k) is not None and str(r.get(k)).strip() != "": params[k] = r[k]
+                for bk in ("usarBreakEven", "usarTSL", "usarFiltroTendencia"):
+                    if r.get(bk) is not None: params[bk] = str(bool(r[bk])).lower()
+            elif strat == "QTREND":
+                for k in ("minRr", "atrMult", "period", "minAdx"):
+                    if r.get(k) is not None and str(r.get(k)).strip() != "": params[k] = r[k]
+                for bk in ("usarBreakEven", "usarTSL"):
+                    if r.get(bk) is not None: params[bk] = str(bool(r[bk])).lower()
+            elif strat == "ICHIMOKU":
+                for k in ("minRr", "tenkan", "kijun", "senkouB"):
+                    if r.get(k) is not None and str(r.get(k)).strip() != "": params[k] = r[k]
+                for bk in ("usarBreakEven", "usarTSL"):
+                    if r.get(bk) is not None: params[bk] = str(bool(r[bk])).lower()
+            elif strat == "RIDER":
+                for src, dst in (("EMARapida", "emaRapida"), ("EMALenta", "emaLenta"), ("carWindow", "carWindow"), ("carMultiplier", "carMultiplier")):
+                    if r.get(src) is not None: params[dst] = r[src]
+                for bk in ("salirBreakeven", "usarTSL"):
+                    if r.get(bk) is not None: params[bk] = str(bool(r[bk])).lower()
+            elif strat == "SNIPER":
+                for k in ("minRr", "rsiOversold", "rsiOverbought"):
+                    if r.get(k) is not None and str(r.get(k)).strip() != "": params[k] = r[k]
+            url = f"http://127.0.0.1:8004/api/v1/{ep}/analysis/{urllib.parse.quote(sym, safe='/')}?{urllib.parse.urlencode(params)}"
+            try:
+                d = json.loads(urllib.request.urlopen(url, timeout=30).read().decode())
+                m = (d.get("backtest") or {}).get("metrics") or d.get("backtestMetrics") or d.get("metrics") or {}
+            except Exception:
+                continue
+            pf = float(m.get("profitFactor") or 0.0)
+            wr_usd = round((pf / (pf + 1.0)) * 100.0, 1) if pf > 0 else 0.0
+            m_eval = {
+                "totalTrades": int(m.get("totalTrades") or 0),
+                "winRate": float(m.get("winRate") or 0.0),
+                "wrUsd": wr_usd,
+                "profitFactor": pf,
+                "netProfit": float(m.get("netProfit") or 0.0),
+                "totalReturnPct": float(m.get("totalReturnPct") if m.get("totalReturnPct") is not None else -999.0),
+            }
+            ok, _ = meets_quality_activation_gate(m_eval, r, strat)
+            if not ok:
+                if _has_open(idc, aliases, sym):
+                    tot_prot += 1
+                else:
+                    to_off.append(int(r["id"]))
+        if to_off and not dry_run:
+            db = SessionLocal()
+            try:
+                db.execute(text(f"UPDATE `{tbl}` SET operar = 0 WHERE id IN ({','.join(str(x) for x in to_off)})"))
+                db.commit()
+            finally:
+                db.close()
+        tot_deact += len(to_off)
+        if to_off:
+            by_strat[strat] = len(to_off)
+
+    elapsed = round(time.time() - t0, 1)
+    logger.info(
+        f"🛡️ [DailyStrictGuard] Revisadas={tot_checked} | Desactivadas={tot_deact} | Protegidas(open)={tot_prot} | "
+        f"Detalle={by_strat} ({elapsed}s)"
+    )
+
+    if notify_telegram and not dry_run:
+        try:
+            from middleware.utils.communications import alertaInmediata
+            det_str = ", ".join(f"{k}: {v}" for k, v in sorted(by_strat.items(), key=lambda x: -x[1])) if by_strat else "Ninguna"
+            msg = (
+                f"🛡️ <b>Guardia Diaria Estricta ATALAia</b>\n"
+                f"• Activos revisados: <b>{tot_checked}</b>\n"
+                f"• Desactivados (WR$/Rend en rojo, sin posición): <b>{tot_deact}</b>\n"
+                f"• Protegidos (con posición abierta): <b>{tot_prot}</b>\n"
+                f"• Desglose: {det_str}"
+            )
+            alertaInmediata(msg)
+        except Exception as exc_tg:
+            logger.debug(f"[DailyStrictGuard] No se pudo enviar alerta Telegram: {exc_tg}")
+
+    return {
+        "status": "success",
+        "dryRun": dry_run,
+        "checked": tot_checked,
+        "deactivated": tot_deact,
+        "protectedOpen": tot_prot,
+        "byStrategy": by_strat,
+        "elapsedSec": elapsed,
+    }
