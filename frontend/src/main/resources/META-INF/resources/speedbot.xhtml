@@ -1256,13 +1256,37 @@
                 if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit && !activeTrade.closeTime) {
                     var atStart = parseSpbDateMs(activeTrade.openTime) || minTs;
                     var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1;
+                                        var _beInp = document.querySelector("[id$='chkSpbBe_input']");
+                    var _tslInp = document.querySelector("[id$='chkSpbTsl_input']");
+                    var _hasBe = _beInp ? Boolean(_beInp.checked) : (activeTrade.hasBe !== undefined ? Boolean(activeTrade.hasBe) : true);
+                    var _hasTsl = _tslInp ? Boolean(_tslInp.checked) : Boolean(activeTrade.hasTsl);
+                    var _tslRefPx = null;
+                    if (typeof emaFastPts !== 'undefined' && Array.isArray(emaFastPts)) {
+                        for (var _si = emaFastPts.length - 1; _si >= 0; _si--) {
+                            if (emaFastPts[_si] && emaFastPts[_si].y !== null && emaFastPts[_si].y !== undefined && !isNaN(Number(emaFastPts[_si].y))) {
+                                _tslRefPx = Number(emaFastPts[_si].y); break;
+                            }
+                        }
+                    }
+                    var _slNum = Number(activeTrade.stopLoss);
+                    var _beDone = Boolean(activeTrade.isBreakEven);
+                    var _tslActive = Boolean(_hasTsl && (_beDone || !_hasBe) && _tslRefPx !== null && ((atIsBuy && _tslRefPx >= _slNum - 1e-6) || (!atIsBuy && _tslRefPx <= _slNum + 1e-6)));
+                    var _effSl = _tslActive ? _tslRefPx : _slNum;
                     tradeBoxes.push({
                         isBuy: atIsBuy, entry: Number(activeTrade.entryPrice),
                         currentPrice: Number(activeTrade.currentPrice || activeTrade.entryPrice),
                         pnl: Number(activeTrade.pnl || 0),
                         progressPct: Number(activeTrade.progressPct || 0),
-                        tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss), tpPnlUsd: activeTrade.tpPnlUsd, slPnlUsd: activeTrade.slPnlUsd,
-                        startTs: atStart, endTs: maxTs, exitReason: null, isLive: true
+                        tp: Number(activeTrade.takeProfit), sl: _effSl, tpPnlUsd: activeTrade.tpPnlUsd, slPnlUsd: activeTrade.slPnlUsd,
+                        startTs: atStart, endTs: maxTs, exitReason: null, isLive: true,
+                        origSl: _slNum,
+                        isBreakEven: _beDone,
+                        hasBe: _hasBe,
+                        bePrice: activeTrade.bePrice,
+                        hasTsl: _hasTsl,
+                        isTslActive: _tslActive,
+                        tslPrice: _tslRefPx !== null ? _tslRefPx : activeTrade.tslPrice,
+                        tslLabelPrefix: 'TSL EMA 9'
                     });
                     var atEntPt = {
                         x: atStart, y: Number(activeTrade.entryPrice), isMarker: true,
@@ -1393,6 +1417,9 @@
                                 ctx.strokeRect(xBoxStart, topSl, tBoxW, hSl); ctx.setLineDash([]);
                                 ctx.fillStyle = '#dc2626'; ctx.font = 'bold 11px sans-serif';
                                 var slUsdStr = (tb.slPnlUsd !== null && tb.slPnlUsd !== undefined && !isNaN(Number(tb.slPnlUsd))) ? (' · ' + (Number(tb.slPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tb.slPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')' + slUsdStr, xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
+                                if (tb.isLive && typeof window.atalaiaDrawTradeProtectionLines === 'function') {
+                                    window.atalaiaDrawTradeProtectionLines(ctx, xScale, yScale, tb, xBoxStart, xBoxRight, dPlaces, { supportsTsl: true });
+                                }
 
                                 // Línea Entrada
                                 ctx.strokeStyle = tb.isBuy ? '#16a34a' : '#dc2626';

@@ -15592,6 +15592,36 @@ public class DashboardBean implements Serializable {
         return isSeasonalStrictRegime() ? 3.0 : 2.0;
     }
 
+    public static double getReactivationWrUsdThreshold() {
+        return isSeasonalStrictRegime() ? 62.0 : 59.0;
+    }
+
+    public static double getReactivationRendThreshold() {
+        return isSeasonalStrictRegime() ? 5.0 : 4.0;
+    }
+
+    private boolean isSec2OperarActive(String strategy) {
+        String s = strategy != null ? strategy.trim().toUpperCase() : "";
+        switch (s) {
+            case "RATIO":
+            case "RATIOS": return this.operar;
+            case "RIDER":
+            case "CART": return this.cartOperar;
+            case "SNIPER": return this.sniperOperar;
+            case "BREAKOUT": return this.breakoutOperar;
+            case "SILVERBULLET": return this.silverBulletOperar;
+            case "QTREND": return this.qtrendOperar;
+            case "ICHIMOKU": return this.ichimokuOperar;
+            case "VWAP": return this.vwapOperar;
+            case "PATRON4H": return this.patron4hOperar;
+            case "SPEEDBOT": return this.speedBotOperar;
+            case "SWING4H": return this.swing4hOperar;
+            case "PENDULUM": return this.pendulumOperar;
+            case "SWEEP": return this.sweepOperar;
+            default: return false;
+        }
+    }
+
     private double computeSec2WrUsd(SignalBacktestMetricsDto m) {
         double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
         double ret = computeSec2ReturnPct(m);
@@ -15600,28 +15630,48 @@ public class DashboardBean implements Serializable {
         return 0.0;
     }
 
-    public String getSec2WinRateColor(String strategy) {
+    /** 2 = verde (apto), 1 = ámbar (zona intermedia / histéresis), 0 = rojo (reprobado), -1 = sin datos */
+    private int getSec2WinRateTier(String strategy) {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
-            return "#475569";
+            return -1;
         }
+        int ops = m.getTotalTrades();
+        double wrCount = m.getWinRate();
+        double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
         double wrUsd = computeSec2WrUsd(m);
         double wrMin = getActiveWrUsdThreshold();
-        if (wrUsd >= 60.0) return "#15803d";
-        if (wrUsd >= wrMin) return "#b45309";
+        if (isSec2OperarActive(strategy)) {
+            if (ops < 4 || wrUsd < wrMin) return 0;
+            if (wrUsd >= 60.0) return 2;
+            return 1;
+        } else {
+            // Inactiva: solo verde si cumple histéresis completa de reactivación
+            double reactWrUsd = getReactivationWrUsdThreshold();
+            if (ops >= 6 && wrCount >= 35.0 && pf >= 1.50 && wrUsd >= reactWrUsd) {
+                return 2;
+            }
+            if (ops >= 4 && wrUsd >= wrMin) {
+                return 1; // En zona de histéresis (no reactivar aún)
+            }
+            return 0;
+        }
+    }
+
+    public String getSec2WinRateColor(String strategy) {
+        int tier = getSec2WinRateTier(strategy);
+        if (tier < 0) return "#475569";
+        if (tier == 2) return "#15803d";
+        if (tier == 1) return "#b45309";
         return "#b91c1c";
     }
 
     public String getSec2WinRateBoxStyle(String strategy) {
         String base = "border-radius: 999px; padding: 2px 9px; ";
-        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
-        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
-            return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
-        }
-        double wrUsd = computeSec2WrUsd(m);
-        double wrMin = getActiveWrUsdThreshold();
-        if (wrUsd >= 60.0) return base + "background: #dcfce7; border: 1px solid #86efac;";
-        if (wrUsd >= wrMin) return base + "background: #fef3c7; border: 1px solid #fcd34d;";
+        int tier = getSec2WinRateTier(strategy);
+        if (tier < 0) return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
+        if (tier == 2) return base + "background: #dcfce7; border: 1px solid #86efac;";
+        if (tier == 1) return base + "background: #fef3c7; border: 1px solid #fcd34d;";
         return base + "background: #fee2e2; border: 1px solid #fca5a5;";
     }
 
@@ -15629,12 +15679,22 @@ public class DashboardBean implements Serializable {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         String modeLbl = isSeasonalStrictRegime() ? "Baja Liquidez/Verano" : "Modo Normal";
         double wrMin = getActiveWrUsdThreshold();
+        double reactWrUsd = getReactivationWrUsdThreshold();
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0 || m.getWinRate() == null) {
             return String.format(java.util.Locale.US, "Sin operaciones en backtest (mínimo vigente %s: WR$ >= %.0f%%)", modeLbl, wrMin);
         }
         double wrUsd = computeSec2WrUsd(m);
-        return String.format(java.util.Locale.US, "WR por conteo: %.1f%% | WR$ real: %.1f%% (mínimo vigente %s: >= %.0f%%)",
-            m.getWinRate(), wrUsd, modeLbl, wrMin);
+        double pf = m.getProfitFactor() != null ? m.getProfitFactor() : 0.0;
+        int ops = m.getTotalTrades();
+        if (isSec2OperarActive(strategy)) {
+            return String.format(java.util.Locale.US, "Activa · WR conteo: %.1f%% | WR$ real: %.1f%% | PF: %.2f | Ops: %d (mínimo %s: WR$ >= %.0f%%)",
+                m.getWinRate(), wrUsd, pf, ops, modeLbl, wrMin);
+        }
+        int tier = getSec2WinRateTier(strategy);
+        String status = (tier == 2) ? "Cumple histéresis" : (tier == 1 ? "Zona de histéresis (no reactivar aún)" : "Debajo de estándar");
+        return String.format(java.util.Locale.US,
+            "Inactiva (%s) · WR: %.1f%% (req >= 35%%) | WR$: %.1f%% (req >= %.0f%%) | PF: %.2f (req >= 1.50) | Ops: %d (req >= 6)",
+            status, m.getWinRate(), wrUsd, reactWrUsd, pf, ops);
     }
 
     private double computeSec2ReturnPct(SignalBacktestMetricsDto m) {
@@ -15656,26 +15716,38 @@ public class DashboardBean implements Serializable {
         return String.format(java.util.Locale.US, "%s%.1f%%", ret > 0 ? "+" : "", ret);
     }
 
-    public String getSec2ReturnColor(String strategy) {
+    /** 2 = verde (apto), 1 = ámbar (zona de histéresis), 0 = rojo (reprobado), -1 = sin datos */
+    private int getSec2ReturnTier(String strategy) {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
-            return "#475569";
+            return -1;
         }
         double val = computeSec2ReturnPct(m);
         double rendMin = getActiveRendThreshold();
-        if (val >= rendMin) return "#15803d";
+        if (isSec2OperarActive(strategy)) {
+            return (val >= rendMin) ? 2 : 0;
+        } else {
+            double reactRend = getReactivationRendThreshold();
+            if (val >= reactRend) return 2;
+            if (val >= rendMin) return 1; // En zona de histéresis (no reactivar aún)
+            return 0;
+        }
+    }
+
+    public String getSec2ReturnColor(String strategy) {
+        int tier = getSec2ReturnTier(strategy);
+        if (tier < 0) return "#475569";
+        if (tier == 2) return "#15803d";
+        if (tier == 1) return "#b45309";
         return "#b91c1c";
     }
 
     public String getSec2ReturnBoxStyle(String strategy) {
         String base = "border-radius: 999px; padding: 2px 9px; ";
-        SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
-        if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
-            return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
-        }
-        double val = computeSec2ReturnPct(m);
-        double rendMin = getActiveRendThreshold();
-        if (val >= rendMin) return base + "background: #dcfce7; border: 1px solid #86efac;";
+        int tier = getSec2ReturnTier(strategy);
+        if (tier < 0) return base + "background: #f1f5f9; border: 1px solid #cbd5e1;";
+        if (tier == 2) return base + "background: #dcfce7; border: 1px solid #86efac;";
+        if (tier == 1) return base + "background: #fef3c7; border: 1px solid #fcd34d;";
         return base + "background: #fee2e2; border: 1px solid #fca5a5;";
     }
 
@@ -15683,12 +15755,19 @@ public class DashboardBean implements Serializable {
         SignalBacktestMetricsDto m = getMetricsDtoForStrategy(strategy);
         String modeLbl = isSeasonalStrictRegime() ? "Baja Liquidez/Verano" : "Modo Normal";
         double rendMin = getActiveRendThreshold();
+        double reactRend = getReactivationRendThreshold();
         if (m == null || m.getTotalTrades() == null || m.getTotalTrades() <= 0) {
             return String.format(java.util.Locale.US, "Sin operaciones en backtest (mínimo vigente %s: Rend >= %.1f%%)", modeLbl, rendMin);
         }
         double val = computeSec2ReturnPct(m);
-        return String.format(java.util.Locale.US, "Rendimiento realista: %s%.2f%% (mínimo vigente %s: >= %.1f%%)",
-            val > 0 ? "+" : "", val, modeLbl, rendMin);
+        if (isSec2OperarActive(strategy)) {
+            return String.format(java.util.Locale.US, "Activa · Rendimiento realista: %s%.2f%% (mínimo vigente %s: >= %.1f%%)",
+                val > 0 ? "+" : "", val, modeLbl, rendMin);
+        }
+        int tier = getSec2ReturnTier(strategy);
+        String status = (tier == 2) ? "Cumple histéresis" : (tier == 1 ? "Zona de histéresis (no reactivar aún)" : "Debajo de estándar");
+        return String.format(java.util.Locale.US, "Inactiva (%s) · Rendimiento realista: %s%.2f%% (requiere >= %.1f%% en %s para reactivar)",
+            status, val > 0 ? "+" : "", val, reactRend, modeLbl);
     }
 
     // =========================================================================

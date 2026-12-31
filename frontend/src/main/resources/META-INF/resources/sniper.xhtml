@@ -2145,37 +2145,60 @@
                             fill: false
                         });
                     }
+                    var snUsdPerUnit = null;
+                    if (effectiveEntryPx && activeTrade.takeProfit && activeTrade.tpPnlUsd !== undefined && activeTrade.tpPnlUsd !== null && Math.abs(Number(activeTrade.takeProfit) - effectiveEntryPx) > 1e-7) {
+                        snUsdPerUnit = Math.abs(Number(activeTrade.tpPnlUsd)) / Math.abs(Number(activeTrade.takeProfit) - effectiveEntryPx);
+                    } else if (effectiveEntryPx && activeTrade.stopLoss && activeTrade.slPnlUsd !== undefined && activeTrade.slPnlUsd !== null && Math.abs(effectiveEntryPx - Number(activeTrade.stopLoss)) > 1e-7) {
+                        snUsdPerUnit = Math.abs(Number(activeTrade.slPnlUsd)) / Math.abs(effectiveEntryPx - Number(activeTrade.stopLoss));
+                    }
+                    var snFmtUsd = function (pxVal) {
+                        if (!snUsdPerUnit || !effectiveEntryPx || pxVal === null || pxVal === undefined || isNaN(Number(pxVal))) return '';
+                        var dPx = isBuy ? (Number(pxVal) - effectiveEntryPx) : (effectiveEntryPx - Number(pxVal));
+                        var est = dPx * snUsdPerUnit;
+                        if (!isFinite(est)) return '';
+                        if (Math.abs(est) < 0.005) est = 0;
+                        return ' · ' + (est >= 0 ? '+$' : '-$') + Math.abs(est).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    };
                     if (activeTrade.stopLoss) {
+                        var snSlActive = !activeTrade.isBreakEven && !(activeTrade.hasTsl && activeTrade.tslPrice);
                         datasets.push({
-                            label: 'Stop Loss (SL)',
+                            label: (snSlActive ? 'Stop Loss (SL)' : 'Stop Loss (SL Ref)') + snFmtUsd(activeTrade.stopLoss),
                             data: [{ x: lineStartTs, y: activeTrade.stopLoss }, { x: lineExtendTs, y: activeTrade.stopLoss }],
-                            borderColor: '#ef4444',
-                            borderWidth: 2,
-                            borderDash: [6, 4],
+                            borderColor: snSlActive ? 'rgba(239, 68, 68, 1.0)' : 'rgba(239, 68, 68, 0.35)',
+                            borderWidth: snSlActive ? 2.2 : 1.5,
+                            borderDash: snSlActive ? [6, 4] : [3, 4],
                             pointRadius: 0,
                             fill: false
                         });
                     }
-                    // BreakEven (si tiene)
-                    if (activeTrade.hasBe && activeTrade.bePrice) {
+                    // BreakEven (siempre visible: 100% activo, 35% inactivo/pendiente)
+                    var snBePx = (activeTrade.bePrice && Number(activeTrade.bePrice) > 0)
+                        ? Number(activeTrade.bePrice)
+                        : (effectiveEntryPx && activeTrade.takeProfit ? (effectiveEntryPx + (Number(activeTrade.takeProfit) - effectiveEntryPx) * 0.5) : null);
+                    if (snBePx !== null) {
+                        var snBeActive = Boolean(activeTrade.hasBe && activeTrade.isBreakEven);
                         datasets.push({
-                            label: activeTrade.isBreakEven ? 'BreakEven (Asegurado)' : 'Trigger BreakEven (50%)',
-                            data: [{ x: lineStartTs, y: activeTrade.bePrice }, { x: lineExtendTs, y: activeTrade.bePrice }],
-                            borderColor: '#3b82f6',
-                            borderWidth: 2,
-                            borderDash: [4, 4],
+                            label: (snBeActive ? 'BreakEven (Asegurado)' : (activeTrade.hasBe ? 'BreakEven (Pend.)' : 'BreakEven (Off)')) + snFmtUsd(snBePx),
+                            data: [{ x: lineStartTs, y: snBePx }, { x: lineExtendTs, y: snBePx }],
+                            borderColor: snBeActive ? 'rgba(59, 130, 246, 1.0)' : 'rgba(59, 130, 246, 0.35)',
+                            borderWidth: snBeActive ? 2.2 : 1.5,
+                            borderDash: snBeActive ? [6, 3] : [3, 4],
                             pointRadius: 0,
                             fill: false
                         });
                     }
-                    // Trailing Stop Loss (si tiene)
-                    if (activeTrade.hasTsl && activeTrade.tslPrice) {
+                    // Trailing Stop Loss (siempre visible: 100% activo, 35% inactivo/pendiente)
+                    var snTslPx = (activeTrade.tslPrice && Number(activeTrade.tslPrice) > 0)
+                        ? Number(activeTrade.tslPrice)
+                        : (activeTrade.stopLoss ? Number(activeTrade.stopLoss) : null);
+                    if (snTslPx !== null) {
+                        var snTslActive = Boolean(activeTrade.hasTsl && activeTrade.tslPrice);
                         datasets.push({
-                            label: 'Trailing Stop Loss (TSL)',
-                            data: [{ x: lineStartTs, y: activeTrade.tslPrice }, { x: lineExtendTs, y: activeTrade.tslPrice }],
-                            borderColor: '#d97706',
-                            borderWidth: 2,
-                            borderDash: [3, 3],
+                            label: (snTslActive ? 'Trailing Stop Loss (TSL)' : 'Trailing Stop Loss (TSL Off)') + snFmtUsd(snTslPx),
+                            data: [{ x: lineStartTs, y: snTslPx }, { x: lineExtendTs, y: snTslPx }],
+                            borderColor: snTslActive ? 'rgba(217, 119, 6, 1.0)' : 'rgba(217, 119, 6, 0.35)',
+                            borderWidth: snTslActive ? 2.2 : 1.5,
+                            borderDash: snTslActive ? [5, 3] : [3, 4],
                             pointRadius: 0,
                             fill: false
                         });

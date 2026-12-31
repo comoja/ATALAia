@@ -2163,10 +2163,12 @@
                                 var beTriggerMult = 0.80;
                                 var beFloorMult = 0.25;
                                 var beArmedChart = false;
-                                var beFloorChartPx = usarBe ? (isBuy ? Math.max(chartEntryPx, chartEntryPx + beFloorMult * atrVal) : Math.min(chartEntryPx, chartEntryPx - beFloorMult * atrVal)) : null;
+                                var beFloorChartPx = (isBuy ? Math.max(chartEntryPx, chartEntryPx + beFloorMult * atrVal) : Math.min(chartEntryPx, chartEntryPx - beFloorMult * atrVal));
 
                                 var runningExtreme = chartEntryPx;
-                                var currentSl = isBuy ? (chartEntryPx * (1.0 - slRate)) : (chartEntryPx * (1.0 + slRate));
+                                var staticSlPx = isBuy ? (chartEntryPx * (1.0 - slRate)) : (chartEntryPx * (1.0 + slRate));
+                                var currentSl = staticSlPx;
+                                var tslRefPx = staticSlPx;
                                 var lastBoundaryPx = null;
                                 var isBoundaryAtCar = true;
 
@@ -2188,9 +2190,10 @@
                                                     if (curY > runningExtreme) {
                                                         runningExtreme = curY;
                                                     }
+                                                    var candidateSlRef = runningExtreme * (1.0 - slRate);
+                                                    tslRefPx = Math.max(tslRefPx, candidateSlRef);
                                                     if (usarTslChart) {
-                                                        var candidateSl = runningExtreme * (1.0 - slRate);
-                                                        currentSl = Math.max(currentSl, candidateSl); // NUNCA DISMINUYE
+                                                        currentSl = Math.max(currentSl, candidateSlRef); // NUNCA DISMINUYE
                                                     }
                                                     // BreakEven independiente basado en ATR(14) real (Gatillo 0.80 ATR | Piso +0.25 ATR)
                                                     if (usarBe && chartEntryPx && atrVal > 0 && runningExtreme >= (chartEntryPx + beTriggerMult * atrVal)) {
@@ -2218,9 +2221,10 @@
                                                     if (curY < runningExtreme) {
                                                         runningExtreme = curY;
                                                     }
+                                                    var candidateSlRef = runningExtreme * (1.0 + slRate);
+                                                    tslRefPx = Math.min(tslRefPx, candidateSlRef);
                                                     if (usarTslChart) {
-                                                        var candidateSl = runningExtreme * (1.0 + slRate);
-                                                        currentSl = Math.min(currentSl, candidateSl); // NUNCA AUMENTA
+                                                        currentSl = Math.min(currentSl, candidateSlRef); // NUNCA AUMENTA
                                                     }
                                                     // BreakEven independiente basado en ATR(14) real (Gatillo -0.80 ATR | Piso -0.25 ATR)
                                                     if (usarBe && chartEntryPx && atrVal > 0 && runningExtreme <= (chartEntryPx - beTriggerMult * atrVal)) {
@@ -2327,21 +2331,24 @@
                                     };
 
                                     // Línea de BreakEven independiente basada en ATR(14) real (0.80 ATR gatillo -> ±0.25 ATR piso)
-                                    if (usarBe && beFloorChartPx !== null) {
+                                    // Siempre visible: 100% si está activo/armado, 35% si está desactivado o pendiente
+                                    if (beFloorChartPx !== null) {
+                                        var beActiveVisual = (usarBe && beArmedChart);
+                                        var beAlpha = beActiveVisual ? 1.0 : 0.35;
                                         annotations['cartBreakEvenLine_' + annotId] = {
                                             type: 'line',
                                             scaleID: 'y',
                                             value: beFloorChartPx,
                                             xMin: entryTs,
                                             xMax: slEndTs,
-                                            borderColor: '#2563eb',
-                                            borderWidth: beArmedChart ? 2.4 : 1.6,
-                                            borderDash: beArmedChart ? [6, 3] : [3, 4],
+                                            borderColor: 'rgba(37, 99, 235, ' + beAlpha + ')',
+                                            borderWidth: beActiveVisual ? 2.4 : 1.6,
+                                            borderDash: beActiveVisual ? [6, 3] : [3, 4],
                                             label: {
                                                 display: true,
-                                                content: (beArmedChart ? 'BE ARMADO @ ' : 'BE Pendiente @ ') + beFloorChartPx.toFixed(pairDec) + fmtProjUsd(beFloorChartPx),
+                                                content: (beActiveVisual ? 'BE ARMADO @ ' : (!usarBe ? 'BE (Off) @ ' : 'BE Pendiente @ ')) + beFloorChartPx.toFixed(pairDec) + fmtProjUsd(beFloorChartPx),
                                                 position: 'center',
-                                                backgroundColor: beArmedChart ? 'rgba(37, 99, 235, 0.95)' : 'rgba(59, 130, 246, 0.72)',
+                                                backgroundColor: 'rgba(37, 99, 235, ' + beAlpha + ')',
                                                 color: '#ffffff',
                                                 font: { size: 10, weight: 'bold' },
                                                 padding: 4
@@ -2380,19 +2387,65 @@
                                         value: lastBoundaryPx,
                                         xMin: entryTs,
                                         xMax: slEndTs,
-                                        borderColor: isBoundaryAtCar ? '#059669' : '#dc2626',
+                                        borderColor: isBoundaryAtCar ? 'rgba(5, 150, 105, 1.0)' : (isTslMovedInProfit ? 'rgba(217, 119, 6, 1.0)' : 'rgba(220, 38, 38, 1.0)'),
                                         borderWidth: 2,
                                         borderDash: isBoundaryAtCar ? [5, 3] : [4, 3],
                                         label: {
                                             display: true,
                                             content: labelContent,
                                             position: 'end',
-                                            backgroundColor: isBoundaryAtCar ? 'rgba(5, 150, 105, 0.90)' : 'rgba(220, 38, 38, 0.90)',
+                                            backgroundColor: isBoundaryAtCar ? 'rgba(5, 150, 105, 1.0)' : (isTslMovedInProfit ? 'rgba(217, 119, 6, 1.0)' : 'rgba(220, 38, 38, 1.0)'),
                                             color: '#ffffff',
                                             font: { size: 10, weight: 'bold' },
                                             padding: 4
                                         }
                                     };
+
+                                    // Referencia TSL inactivo (35% transparencia) cuando TSL está apagado
+                                    if (!usarTslChart && tslRefPx !== null && tslRefPx !== undefined && Math.abs(tslRefPx - lastBoundaryPx) > 1e-7) {
+                                        annotations['cartTslInactiveLine_' + annotId] = {
+                                            type: 'line',
+                                            scaleID: 'y',
+                                            value: tslRefPx,
+                                            xMin: entryTs,
+                                            xMax: slEndTs,
+                                            borderColor: 'rgba(217, 119, 6, 0.35)',
+                                            borderWidth: 1.5,
+                                            borderDash: [3, 4],
+                                            label: {
+                                                display: true,
+                                                content: 'TSL (Off): ' + tslRefPx.toFixed(pairDec) + fmtProjUsd(tslRefPx),
+                                                position: 'start',
+                                                backgroundColor: 'rgba(217, 119, 6, 0.35)',
+                                                color: '#ffffff',
+                                                font: { size: 10, weight: 'bold' },
+                                                padding: 3
+                                            }
+                                        };
+                                    }
+
+                                    // Referencia SL inactivo (35% transparencia) cuando CAR o TSL es la frontera activa
+                                    if ((isBoundaryAtCar || isTslMovedInProfit) && staticSlPx !== null && staticSlPx !== undefined && Math.abs(staticSlPx - lastBoundaryPx) > 1e-7) {
+                                        annotations['cartSlInactiveLine_' + annotId] = {
+                                            type: 'line',
+                                            scaleID: 'y',
+                                            value: staticSlPx,
+                                            xMin: entryTs,
+                                            xMax: slEndTs,
+                                            borderColor: 'rgba(220, 38, 38, 0.35)',
+                                            borderWidth: 1.5,
+                                            borderDash: [3, 4],
+                                            label: {
+                                                display: true,
+                                                content: 'SL (Ref): ' + staticSlPx.toFixed(pairDec) + fmtProjUsd(staticSlPx),
+                                                position: 'end',
+                                                backgroundColor: 'rgba(220, 38, 38, 0.35)',
+                                                color: '#ffffff',
+                                                font: { size: 10, weight: 'bold' },
+                                                padding: 3
+                                            }
+                                        };
+                                    }
                                 }
                             }
                         }
@@ -2860,19 +2913,19 @@
                             {
                                 label: 'RIDE (' + carWin + ')',
                                 data: emaSeries,
-                                borderColor: '#6366f1',
-                                borderWidth: 1.5,
+                                borderColor: 'rgba(99, 102, 241, 0.35)',
+                                borderWidth: 1.6,
                                 borderDash: [4, 3],
                                 pointRadius: 0,
                                 fill: false,
                                 tension: 0,
-                                hidden: true,
+                                hidden: false,
                                 order: 5
                             },
                             {
                                 label: 'CAR Superior (+' + carMult + 'σ)',
                                 data: carMaxSeries,
-                                borderColor: 'rgba(16, 185, 129, 0.85)',
+                                borderColor: 'rgba(16, 185, 129, 0.35)',
                                 borderWidth: 1.7,
                                 borderDash: [5, 3],
                                 pointRadius: 0,
@@ -2883,7 +2936,7 @@
                             {
                                 label: 'CAR Inferior (-' + carMult + 'σ)',
                                 data: carMinSeries,
-                                borderColor: 'rgba(239, 68, 68, 0.85)',
+                                borderColor: 'rgba(239, 68, 68, 0.35)',
                                 backgroundColor: 'rgba(13, 148, 136, 0.08)',
                                 borderWidth: 1.7,
                                 borderDash: [5, 3],

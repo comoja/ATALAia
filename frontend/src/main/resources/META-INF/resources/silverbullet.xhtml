@@ -1244,11 +1244,27 @@
                     var atCurPx = (activeTrade.currentPrice !== null && activeTrade.currentPrice !== undefined && !isNaN(Number(activeTrade.currentPrice)))
                         ? Number(activeTrade.currentPrice)
                         : (pricePoints.length > 0 ? pricePoints[pricePoints.length - 1].y : Number(activeTrade.entryPrice));
+                    var _sbBeInp = document.querySelector("[id$='chkSbBe_input']");
+                    var _sbTslInp = document.querySelector("[id$='chkSbTsl_input']");
+                    var _sbHasBe = _sbBeInp ? Boolean(_sbBeInp.checked) : (activeTrade.hasBe !== undefined ? Boolean(activeTrade.hasBe) : true);
+                    var _sbHasTsl = _sbTslInp ? Boolean(_sbTslInp.checked) : Boolean(activeTrade.hasTsl);
+                    var _sbSlNum = Number(activeTrade.stopLoss);
+                    var _sbBeDone = Boolean(activeTrade.isBreakEven);
+                    var _sbTslRef = (activeTrade.tslPrice && Number(activeTrade.tslPrice) > 0) ? Number(activeTrade.tslPrice) : null;
+                    var _sbTslActive = Boolean(_sbHasTsl && (_sbBeDone || !_sbHasBe) && _sbTslRef !== null && ((atIsBuy && _sbTslRef >= _sbSlNum - 1e-6) || (!atIsBuy && _sbTslRef <= _sbSlNum + 1e-6)));
                     tradeBoxes.push({
                         isBuy: atIsBuy,
                         entry: Number(activeTrade.entryPrice),
                         tp: Number(activeTrade.takeProfit),
-                        sl: Number(activeTrade.stopLoss),
+                        sl: _sbTslActive ? _sbTslRef : _sbSlNum,
+                        origSl: _sbSlNum,
+                        isBreakEven: _sbBeDone,
+                        hasBe: _sbHasBe,
+                        bePrice: activeTrade.bePrice,
+                        hasTsl: _sbHasTsl,
+                        isTslActive: _sbTslActive,
+                        tslPrice: _sbTslRef,
+                        tslLabelPrefix: 'TSL',
                         tpPnlUsd: activeTrade.tpPnlUsd,
                         slPnlUsd: activeTrade.slPnlUsd,
                         startTs: atStart,
@@ -1503,6 +1519,9 @@
                                 ctx.fillStyle = '#dc2626';
                                 ctx.font = 'bold 11px sans-serif';
                                 var slUsdStr = (tb.slPnlUsd !== null && tb.slPnlUsd !== undefined && !isNaN(Number(tb.slPnlUsd))) ? (' · ' + (Number(tb.slPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tb.slPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')' + slUsdStr, xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
+                                if (tb.isLive && typeof window.atalaiaDrawTradeProtectionLines === 'function') {
+                                    window.atalaiaDrawTradeProtectionLines(ctx, xScale, yScale, tb, xBoxStart, xBoxRight, dPlaces, { supportsTsl: true });
+                                }
 
                                 // --- LÍNEA DIVISORIA DE ENTRADA ---
                                 ctx.strokeStyle = tb.isBuy ? '#16a34a' : '#dc2626';

@@ -4078,6 +4078,120 @@
                 });
             }
 
+            window.atalaiaDrawTradeProtectionLines = function (ctx, xScale, yScale, tb, xBoxStart, xBoxRight, dPlaces, opts) {
+                if (!ctx || !xScale || !yScale || !tb || !tb.entry || !tb.tp || !tb.sl) return;
+                opts = opts || {};
+                var alphaInactive = 0.35;
+                var alphaActive = 1.0;
+                var isBuy = !!tb.isBuy;
+                var entry = Number(tb.entry);
+                var tp = Number(tb.tp);
+                var sl = Number(tb.origSl !== undefined && tb.origSl !== null ? tb.origSl : tb.sl);
+                var cur = (tb.currentPrice !== undefined && tb.currentPrice !== null && !isNaN(Number(tb.currentPrice))) ? Number(tb.currentPrice) : entry;
+                var hasBe = (tb.hasBe !== undefined) ? Boolean(tb.hasBe) : (opts.hasBe !== undefined ? Boolean(opts.hasBe) : true);
+                var isBeActive = Boolean(tb.isBreakEven);
+                var hasTsl = (tb.hasTsl !== undefined) ? Boolean(tb.hasTsl) : (opts.hasTsl !== undefined ? Boolean(opts.hasTsl) : false);
+                var isTslActive = Boolean(tb.isTslActive || (hasTsl && tb.tslPrice && ((isBuy && Number(tb.tslPrice) > sl) || (!isBuy && Number(tb.tslPrice) < sl))));
+                var showTsl = (opts.supportsTsl !== false);
+
+                // 1. SL (100% si está activo, 35% si BE o TSL ya lo superaron)
+                var slActive = !isBeActive && !isTslActive;
+                var slAlpha = slActive ? alphaActive : alphaInactive;
+                var ySlLine = yScale.getPixelForValue(sl);
+                if (!isNaN(ySlLine) && ySlLine >= yScale.top - 10 && ySlLine <= yScale.bottom + 10) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(220, 38, 38, ' + slAlpha + ')';
+                    ctx.lineWidth = slActive ? 2.2 : 1.5;
+                    ctx.setLineDash(slActive ? [6, 3] : [3, 4]);
+                    ctx.beginPath(); ctx.moveTo(xBoxStart, ySlLine); ctx.lineTo(xBoxRight, ySlLine); ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.restore();
+                }
+
+                // Factor USD por unidad de precio (desde tpPnlUsd / slPnlUsd / pnl vivo) para mostrar monto $ en BE y TSL
+                var usdPerUnit = null;
+                if (tb.tpPnlUsd !== undefined && tb.tpPnlUsd !== null && !isNaN(Number(tb.tpPnlUsd)) && Math.abs(tp - entry) > 1e-7) {
+                    var fTp = Math.abs(Number(tb.tpPnlUsd)) / Math.abs(tp - entry);
+                    if (isFinite(fTp) && fTp > 0) usdPerUnit = fTp;
+                }
+                if (usdPerUnit === null && tb.slPnlUsd !== undefined && tb.slPnlUsd !== null && !isNaN(Number(tb.slPnlUsd)) && Math.abs(entry - sl) > 1e-7) {
+                    var fSl = Math.abs(Number(tb.slPnlUsd)) / Math.abs(entry - sl);
+                    if (isFinite(fSl) && fSl > 0) usdPerUnit = fSl;
+                }
+                if (usdPerUnit === null && tb.pnl !== undefined && tb.pnl !== null && Math.abs(Number(tb.pnl)) > 0.005 && Math.abs(cur - entry) > 1e-7) {
+                    var fCur = Math.abs(Number(tb.pnl)) / Math.abs(cur - entry);
+                    if (isFinite(fCur) && fCur > 0) usdPerUnit = fCur;
+                }
+                var fmtProjUsd = function (targetPx) {
+                    if (usdPerUnit === null || targetPx === null || targetPx === undefined || isNaN(Number(targetPx))) return '';
+                    var dPx = isBuy ? (Number(targetPx) - entry) : (entry - Number(targetPx));
+                    var estUsd = dPx * usdPerUnit;
+                    if (!isFinite(estUsd)) return '';
+                    if (Math.abs(estUsd) < 0.005) estUsd = 0;
+                    return ' · ' + (estUsd >= 0 ? '+$' : '-$') + Math.abs(estUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                };
+
+                // 2. BreakEven (BE) — siempre visible: 100% si activo, 35% si inactivo/pendiente
+                var bePx = (tb.bePrice !== undefined && tb.bePrice !== null && !isNaN(Number(tb.bePrice)) && Number(tb.bePrice) > 0)
+                    ? Number(tb.bePrice)
+                    : (isBeActive ? entry : (entry + (tp - entry) * 0.5));
+                var beActiveNow = (hasBe && isBeActive);
+                var beAlpha = beActiveNow ? alphaActive : alphaInactive;
+                var yBe = yScale.getPixelForValue(bePx);
+                if (!isNaN(yBe) && yBe >= yScale.top - 10 && yBe <= yScale.bottom + 10) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(37, 99, 235, ' + beAlpha + ')';
+                    ctx.lineWidth = beActiveNow ? 2.2 : 1.5;
+                    ctx.setLineDash(beActiveNow ? [6, 3] : [3, 4]);
+                    ctx.beginPath(); ctx.moveTo(xBoxStart, yBe); ctx.lineTo(xBoxRight, yBe); ctx.stroke();
+                    ctx.setLineDash([]);
+                    var beLbl = (beActiveNow
+                        ? ('BE ACTIVO @ ' + bePx.toFixed(dPlaces))
+                        : ((hasBe ? 'BE (Pend.) @ ' : 'BE (Off) @ ') + bePx.toFixed(dPlaces))) + fmtProjUsd(bePx);
+                    ctx.font = 'bold 10px sans-serif';
+                    var beTw = ctx.measureText(beLbl).width + 10;
+                    var beBx = Math.max(xBoxStart + 4, xBoxStart + (xBoxRight - xBoxStart - beTw) * 0.5);
+                    var beBy = Math.max(yScale.top + 3, Math.min(yScale.bottom - 18, yBe - 16));
+                    ctx.fillStyle = 'rgba(37, 99, 235, ' + beAlpha + ')';
+                    ctx.fillRect(beBx, beBy, beTw, 15);
+                    ctx.fillStyle = 'rgba(255, 255, 255, ' + (beActiveNow ? 1.0 : 0.90) + ')';
+                    ctx.fillText(beLbl, beBx + 5, beBy + 11);
+                    ctx.restore();
+                }
+
+                // 3. Trailing Stop Loss (TSL) — siempre visible donde aplica: 100% si activo, 35% si inactivo/pendiente
+                if (showTsl) {
+                    var slDist = Math.abs(entry - sl);
+                    var tslPx = (tb.tslPrice !== undefined && tb.tslPrice !== null && !isNaN(Number(tb.tslPrice)) && Number(tb.tslPrice) > 0)
+                        ? Number(tb.tslPrice)
+                        : (isBuy ? Math.max(sl, cur - slDist) : Math.min(sl, cur + slDist));
+                    var tslActiveNow = (hasTsl && isTslActive);
+                    var tslAlpha = tslActiveNow ? alphaActive : alphaInactive;
+                    var yTsl = yScale.getPixelForValue(tslPx);
+                    if (!isNaN(yTsl) && yTsl >= yScale.top - 10 && yTsl <= yScale.bottom + 10) {
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(217, 119, 6, ' + tslAlpha + ')';
+                        ctx.lineWidth = tslActiveNow ? 2.2 : 1.5;
+                        ctx.setLineDash(tslActiveNow ? [5, 3] : [3, 4]);
+                        ctx.beginPath(); ctx.moveTo(xBoxStart, yTsl); ctx.lineTo(xBoxRight, yTsl); ctx.stroke();
+                        ctx.setLineDash([]);
+                        var tslBaseLbl = (tb.tslLabelPrefix || 'TSL');
+                        var tslLbl = (tslActiveNow
+                            ? (tslBaseLbl + ' ACTIVO @ ' + tslPx.toFixed(dPlaces))
+                            : ((hasTsl ? (tslBaseLbl + ' (Pend.) @ ') : (tslBaseLbl + ' (Off) @ ')) + tslPx.toFixed(dPlaces))) + fmtProjUsd(tslPx);
+                        ctx.font = 'bold 10px sans-serif';
+                        var tslTw = ctx.measureText(tslLbl).width + 10;
+                        var tslBx = Math.max(xBoxStart + 4, xBoxRight - tslTw - 4);
+                        var tslBy = Math.max(yScale.top + 3, Math.min(yScale.bottom - 18, yTsl + 3));
+                        ctx.fillStyle = 'rgba(217, 119, 6, ' + tslAlpha + ')';
+                        ctx.fillRect(tslBx, tslBy, tslTw, 15);
+                        ctx.fillStyle = 'rgba(255, 255, 255, ' + (tslActiveNow ? 1.0 : 0.90) + ')';
+                        ctx.fillText(tslLbl, tslBx + 5, tslBy + 11);
+                        ctx.restore();
+                    }
+                }
+            };
+
             function switchStrategyView(strat, skipRender) {
                 var s = (strat || 'RATIOS').toUpperCase();
                 if (s === 'RIDER') s = 'CART';

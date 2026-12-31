@@ -1273,7 +1273,7 @@
                     {
                         label: 'SuperTrend Alcista',
                         data: stBullPts,
-                        borderColor: '#16a34a',
+                        borderColor: 'rgba(22, 163, 74, 0.35)',
                         borderWidth: 2.2,
                         borderDash: [5, 3],
                         pointRadius: 0,
@@ -1284,7 +1284,7 @@
                     {
                         label: 'SuperTrend Bajista',
                         data: stBearPts,
-                        borderColor: '#dc2626',
+                        borderColor: 'rgba(220, 38, 38, 0.35)',
                         borderWidth: 2.2,
                         borderDash: [5, 3],
                         pointRadius: 0,
@@ -1320,13 +1320,32 @@
                 if (activeTrade && activeTrade.entryPrice && activeTrade.stopLoss && activeTrade.takeProfit && !activeTrade.closeTime) {
                     var atStart = parseQtDateMs(activeTrade.openTime) || minTs;
                     var atIsBuy = activeTrade.isLong || String(activeTrade.direction || '').toUpperCase().indexOf('LARG') !== -1;
+                    var qtBeInp = document.querySelector("[id$='chkQtBe_input']");
+                    var qtTslInp = document.querySelector("[id$='chkQtTsl_input']");
+                    var qtHasBe = qtBeInp ? Boolean(qtBeInp.checked) : (activeTrade.hasBe !== undefined ? Boolean(activeTrade.hasBe) : true);
+                    var qtHasTsl = qtTslInp ? Boolean(qtTslInp.checked) : Boolean(activeTrade.hasTsl);
+                    var qtLastSt = null;
+                    for (var si = stBullPts.length - 1; si >= 0; si--) {
+                        if (stBullPts[si] && stBullPts[si].y !== null && stBullPts[si].y !== undefined) { qtLastSt = Number(stBullPts[si].y); break; }
+                        if (stBearPts[si] && stBearPts[si].y !== null && stBearPts[si].y !== undefined) { qtLastSt = Number(stBearPts[si].y); break; }
+                    }
+                    var qtSlNum = Number(activeTrade.stopLoss);
+                    var qtBeDone = Boolean(activeTrade.isBreakEven);
+                    var qtTslActive = Boolean(qtHasTsl && (qtBeDone || !qtHasBe) && qtLastSt !== null && ((atIsBuy && qtLastSt >= qtSlNum - 1e-6) || (!atIsBuy && qtLastSt <= qtSlNum + 1e-6)));
                     tradeBoxes.push({
                         isBuy: atIsBuy, entry: Number(activeTrade.entryPrice),
                         currentPrice: Number(activeTrade.currentPrice || activeTrade.entryPrice),
                         pnl: Number(activeTrade.pnl || 0),
                         progressPct: Number(activeTrade.progressPct || 0),
-                        tp: Number(activeTrade.takeProfit), sl: Number(activeTrade.stopLoss), tpPnlUsd: activeTrade.tpPnlUsd, slPnlUsd: activeTrade.slPnlUsd,
-                        startTs: atStart, endTs: maxTs, exitReason: null, isLive: true
+                        tp: Number(activeTrade.takeProfit), sl: (qtTslActive && qtLastSt !== null ? qtLastSt : qtSlNum), origSl: qtSlNum, tpPnlUsd: activeTrade.tpPnlUsd, slPnlUsd: activeTrade.slPnlUsd,
+                        startTs: atStart, endTs: maxTs, exitReason: null, isLive: true,
+                        isBreakEven: qtBeDone,
+                        hasBe: qtHasBe,
+                        bePrice: activeTrade.bePrice,
+                        hasTsl: qtHasTsl,
+                        isTslActive: qtTslActive,
+                        tslPrice: qtLastSt !== null ? qtLastSt : activeTrade.tslPrice,
+                        tslLabelPrefix: 'TSL SuperTrend'
                     });
                     var atEntPt = {
                         x: atStart, y: Number(activeTrade.entryPrice), isMarker: true,
@@ -1457,6 +1476,9 @@
                                 ctx.strokeRect(xBoxStart, topSl, tBoxW, hSl); ctx.setLineDash([]);
                                 ctx.fillStyle = '#dc2626'; ctx.font = 'bold 11px sans-serif';
                                 var slUsdStr = (tb.slPnlUsd !== null && tb.slPnlUsd !== undefined && !isNaN(Number(tb.slPnlUsd))) ? (' · ' + (Number(tb.slPnlUsd) >= 0 ? '+$' : '-$') + Math.abs(Number(tb.slPnlUsd)).toFixed(2)) : ''; ctx.fillText('Zona SL (' + tb.sl.toFixed(dPlaces) + ')' + slUsdStr, xBoxStart + 6, Math.min(yScale.bottom - 6, topSl + 15));
+                                if (tb.isLive && typeof window.atalaiaDrawTradeProtectionLines === 'function') {
+                                    window.atalaiaDrawTradeProtectionLines(ctx, xScale, yScale, tb, xBoxStart, xBoxRight, dPlaces, { supportsTsl: true });
+                                }
 
                                 // Línea Entrada
                                 ctx.strokeStyle = tb.isBuy ? '#16a34a' : '#dc2626';
