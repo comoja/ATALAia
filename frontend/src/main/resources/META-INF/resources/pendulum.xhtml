@@ -120,7 +120,7 @@
                                         <div style="display: inline-flex; align-items: center; gap: 4px;">
                                             <div class="atalaia-sec1-title-check"
                                                 onclick="event.stopPropagation();" onmousedown="event.stopPropagation();"
-                                                title="Mostrar u ocultar activos desactivados y/o sin movimiento">
+                                                title="Mostrar u ocultar activos desactivados sin movimiento">
                                                 <p:selectBooleanCheckbox id="chkSec1ShowAllPendulum"
                                                     value="#{dashboardBean.sec1ShowInactiveAndIdle}"
                                                     itemLabel="Todos">
@@ -157,7 +157,7 @@
                                 </f:facet>
                                 <p:dataTable id="userPendulumTable" value="#{dashboardBean.userPendulumList}" var="uv"
                                     selectionMode="single" selection="#{dashboardBean.selectedUserPendulum}"
-                                    rowKey="#{uv.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay emisoras registradas en PENDULUM' : 'Sin activos con movimiento (marca el check para ver todos)'}"
+                                    rowKey="#{uv.id}" emptyMessage="#{dashboardBean.sec1ShowInactiveAndIdle ? 'No hay emisoras registradas en PENDULUM' : 'Sin activos habilitados o con movimiento (marca Todos para ver inactivos sin mov.)'}"
                                     scrollable="true" scrollHeight="330px" styleClass="aether-table-compact atalaia-sec1-table"
                                     rowStyleClass="#{uv.sec1RowStyleClass}">
                                     <p:ajax event="rowSelect" listener="#{dashboardBean.onPendulumRowSelect}"

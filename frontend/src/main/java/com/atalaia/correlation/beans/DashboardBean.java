@@ -8652,7 +8652,7 @@ public class DashboardBean implements Serializable {
         if (this.sec1ShowInactiveAndIdle) return true;
         boolean activo = Boolean.TRUE.equals(dto.getOperar());
         boolean conMovimiento = dto.isHasWeeklyActivity() || Boolean.TRUE.equals(dto.getHasOpenTrades());
-        return activo && conMovimiento;
+        return activo || conMovimiento;
     }
 
     private List<UserRatioDto> filterSec1List(List<UserRatioDto> source) {
