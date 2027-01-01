@@ -16899,6 +16899,9 @@ public class DashboardBean implements Serializable {
                         dto.setSlAtrBuffer(n.path("slAtrBuffer").asDouble(0.30));
                         dto.setPivotLen(n.path("pivotLen").asInt(5));
                         dto.setMinImpAtr(n.path("minImpAtr").asDouble(2.5));
+                        if (n.has("minAdx") && !n.get("minAdx").isNull()) {
+                            dto.setMinAdx(n.path("minAdx").asDouble(18.0));
+                        }
                         dto.setTpMode(n.path("tpMode").asText("swing0"));
                         list.add(dto);
                     }

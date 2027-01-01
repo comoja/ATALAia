@@ -1642,9 +1642,9 @@ def _recompute_realistic_metrics_for_winner(
         from backend.services.microSweep import calculateSweepAnalysis
         from backend.services.microFibonacci import calculateFibonacciAnalysis
 
-        tf = str(best_cfg.get("temporalidad") or ("4h" if strategy_tag == "SWING4H" else "15min")).strip().lower()
-        days = max(120 if strategy_tag == "SWING4H" else 15, int(best_cfg.get("periodo") or (180 if strategy_tag == "SWING4H" else 60)))
-        df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=2500)
+        tf = str(best_cfg.get("temporalidad") or ("4h" if strategy_tag == "SWING4H" else ("1h" if strategy_tag == "FIBONACCI" else "15min"))).strip().lower()
+        days = max(120 if strategy_tag in ("SWING4H", "FIBONACCI") else 15, int(best_cfg.get("periodo") or (180 if strategy_tag in ("SWING4H", "FIBONACCI") else 60)))
+        df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=days, limit=3000 if strategy_tag == "FIBONACCI" else 2500)
         if df is None or df.empty:
             return best_metrics
 

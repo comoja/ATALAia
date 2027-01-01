@@ -61,7 +61,7 @@
                                 <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 0;">
                                     <span class="aether-calibracion-title"
                                         style="font-weight: 800; color: #d97706; font-size: 1.22rem; letter-spacing: -0.2px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" stroke-opacity="0.35" /><path d="M21 21A18 18 0 0 1 3 3" /><path d="M3 3A11 11 0 0 1 14 14" /><path d="M14 14A7 7 0 0 1 7 21" /><path d="M7 21A4 4 0 0 1 3 17" /></svg>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="5.5" width="21" height="13" rx="1" stroke-width="1.2" stroke-opacity="0.55" /><line x1="14.5" y1="5.5" x2="14.5" y2="18.5" stroke-width="1.1" stroke-opacity="0.5" /><line x1="14.5" y1="13.5" x2="22.5" y2="13.5" stroke-width="1.1" stroke-opacity="0.5" /><line x1="17.5" y1="13.5" x2="17.5" y2="18.5" stroke-width="1.0" stroke-opacity="0.5" /><line x1="14.5" y1="15.5" x2="17.5" y2="15.5" stroke-width="1.0" stroke-opacity="0.5" /><line x1="16.5" y1="13.5" x2="16.5" y2="15.5" stroke-width="0.9" stroke-opacity="0.5" /><path d="M1.5 18.5 A13 13 0 0 1 14.5 5.5 A8 8 0 0 1 22.5 13.5 A5 5 0 0 1 17.5 18.5 A3 3 0 0 1 14.5 15.5 A2 2 0 0 1 16.5 13.5 A1 1 0 0 1 17.5 14.5" stroke-width="2.1" /></svg>
                                         FIBONACCI
                                     </span>
                                 </div>
@@ -289,8 +289,9 @@
                                                 disabled="#{dashboardBean.fibonacciHasActivePosition}"
                                                 styleClass="aether-input" style="width: 100% !important; font-weight: 700;">
                                                 <f:selectItem itemLabel="60 días" itemValue="60" />
-                                                <f:selectItem itemLabel="90 días (Estándar)" itemValue="90" />
+                                                <f:selectItem itemLabel="90 días" itemValue="90" />
                                                 <f:selectItem itemLabel="120 días" itemValue="120" />
+                                                <f:selectItem itemLabel="180 días (Recomendado)" itemValue="180" />
                                                 <p:ajax listener="#{dashboardBean.analyzeFibonacciPair}" process="@this"
                                                     update=":aetherForm:fibonacciHistoryJsonData :aetherForm:fibonacciStateJsonData :aetherForm:fibonacciSignalsJsonData :aetherForm:fibonacciTabView:fibBtInnerTabs:fibBtTradesTable :aetherForm:fibonacciTabView:fibBtTradesJsonData :aetherForm:fibonacciTabView:fibonacciLeftAccordion:tabCalibFibonacci"
                                                     oncomplete="renderFibonacciChart(false);" />
@@ -452,7 +453,7 @@
 
                             <h:panelGroup id="fibChartHeaderTitle" layout="block"
                                 style="font-weight: 900; color: #14532d; letter-spacing: 0.4px; white-space: nowrap; font-size: 1.22rem; display: flex; align-items: center; gap: 6px;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" stroke-opacity="0.35" /><path d="M21 21A18 18 0 0 1 3 3" /><path d="M3 3A11 11 0 0 1 14 14" /><path d="M14 14A7 7 0 0 1 7 21" /><path d="M7 21A4 4 0 0 1 3 17" /></svg>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="5.5" width="21" height="13" rx="1" stroke-width="1.2" stroke-opacity="0.55" /><line x1="14.5" y1="5.5" x2="14.5" y2="18.5" stroke-width="1.1" stroke-opacity="0.5" /><line x1="14.5" y1="13.5" x2="22.5" y2="13.5" stroke-width="1.1" stroke-opacity="0.5" /><line x1="17.5" y1="13.5" x2="17.5" y2="18.5" stroke-width="1.0" stroke-opacity="0.5" /><line x1="14.5" y1="15.5" x2="17.5" y2="15.5" stroke-width="1.0" stroke-opacity="0.5" /><line x1="16.5" y1="13.5" x2="16.5" y2="15.5" stroke-width="0.9" stroke-opacity="0.5" /><path d="M1.5 18.5 A13 13 0 0 1 14.5 5.5 A8 8 0 0 1 22.5 13.5 A5 5 0 0 1 17.5 18.5 A3 3 0 0 1 14.5 15.5 A2 2 0 0 1 16.5 13.5 A1 1 0 0 1 17.5 14.5" stroke-width="2.1" /></svg>
                                 <span>FIBONACCI (<span id="fibHeaderPairSpan" style="color: #d97706; font-weight: 900;">#{dashboardBean.selectedFibonacciPair}</span>
                                     - <span style="color: #64748b; font-weight: 700;">#{dashboardBean.fibonacciTimeframe}</span>)</span>
                             </h:panelGroup>
