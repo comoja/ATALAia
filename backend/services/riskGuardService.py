@@ -646,7 +646,7 @@ def getSeasonalRegimeMode(now_ny=None) -> dict:
                 "reason": "🎆 Modo Baja Liquidez (Independencia de EE. UU.): riesgo al 50% y filtro estricto",
             }
         easter = _easter_sunday(y)
-        if d in (easter - timedelta(days=3), easter - timedelta(days=2)):
+        if (easter - timedelta(days=6)) <= d <= (easter + timedelta(days=2)):
             return {
                 "mode": "LOW_LIQ",
                 "risk_mult": HOLIDAY_RISK_MULTIPLIER,
@@ -703,13 +703,14 @@ def getSeasonalRegimeMode(now_ny=None) -> dict:
 
 def isYearEndBlackout(now_ny=None) -> Tuple[bool, str]:
     """
-    Blackout institucional de fin de año (sin nuevas entradas):
+    Blackout institucional de festivos prolongados (sin nuevas entradas):
       - 24 al 26 de diciembre (Nochebuena / Navidad)
       - 30 de diciembre al 2 de enero (cierre anual de libros y Año Nuevo)
+      - Semana Santa: Jueves Santo a Lunes de Pascua (easter - 3 a easter + 1)
     Las posiciones ya abiertas continúan gestionándose normalmente con su TP/SL/BE/TSL.
     """
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         import pytz
         tz_ny = pytz.timezone("America/New_York")
         dt = now_ny if now_ny is not None else datetime.now(tz_ny)
@@ -717,11 +718,15 @@ def isYearEndBlackout(now_ny=None) -> Tuple[bool, str]:
             dt = tz_ny.localize(dt)
         else:
             dt = dt.astimezone(tz_ny)
-        mo, dy = dt.month, dt.day
+        d = dt.date()
+        mo, dy = d.month, d.day
         if mo == 12 and 24 <= dy <= 26:
             return True, "🛑 Blackout Fin de Año (24–26 dic): nuevas entradas pausadas por liquidez mínima (Navidad)"
         if (mo == 12 and dy >= 30) or (mo == 1 and dy <= 2):
             return True, "🛑 Blackout Fin de Año (30 dic – 2 ene): nuevas entradas pausadas por cierre de libros y Año Nuevo"
+        easter = _easter_sunday(d.year)
+        if (easter - timedelta(days=3)) <= d <= (easter + timedelta(days=1)):
+            return True, "🛑 Blackout Semana Santa (Jueves Santo – Lunes de Pascua): nuevas entradas pausadas por festivo bancario prolongado"
     except Exception as exc:
         logger.debug(f"isYearEndBlackout omitido: {exc}")
     return False, ""
