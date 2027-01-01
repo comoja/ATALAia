@@ -1190,6 +1190,8 @@ def calibrate_strategy(strategy: str, **kwargs) -> Dict[str, Any]:
         return calibrate_pendulum(**kwargs)
     if s in ("SWEEP", "TURTLESOUP"):
         return calibrate_sweep(**kwargs)
+    if s in ("FIBONACCI", "FIBO", "GOLDEN"):
+        return calibrate_fibonacci(**kwargs)
     return {"status": "ERROR", "message": f"Estrategia no soportada: {strategy}"}
 
 
@@ -1547,6 +1549,75 @@ def calibrate_sweep(
     }
 
 
+def _worker_fibonacci_tf(task: Tuple[str, str, int, float]) -> Tuple[int, Optional[Dict[str, Any]]]:
+    symbol, tf, days, capital = task
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microFibonacci import calculateFibonacciAnalysis
+
+    df = fetchVwapCandlesHistory(symbol=symbol, timeframe=tf, days=max(120, days), limit=3000)
+    if df is None or df.empty or len(df) < 220:
+        return 0, None
+
+    tested = 0
+    best_item = None
+    for piv in (4, 5):
+        for tp_m in ("swing0", "ext1272"):
+            for imp_m in (2.0, 2.5):
+                tested += 1
+                res = calculateFibonacciAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    pivotLen=piv, minImpAtr=imp_m, minAdx=18.0, tpMode=tp_m,
+                    minRr=1.3, usarBreakEven=True, usarTSL=False,
+                    initialCapital=capital, riskPct=1.0,
+                )
+                m = res.get("backtestMetrics") or {}
+                trades = int(m.get("totalTrades") or 0)
+                if trades < 4:
+                    continue
+                pnl = float(m.get("netProfit") or 0.0)
+                pf = float(m.get("profitFactor") or 0.0)
+                if best_item is None or _is_better_candidate(
+                    pnl, trades, pf, best_item["pnl"], best_item["trades"], best_item["pf"]
+                ):
+                    best_item = {
+                        "pnl": pnl, "trades": trades, "pf": pf,
+                        "metrics": _extract_metrics_summary(m, initial_capital=capital),
+                        "cfg": {
+                            "temporalidad": tf, "periodo": max(120, days),
+                            "pivotLen": piv, "minImpAtr": imp_m, "minAdx": 18.0,
+                            "tpMode": tp_m, "minRr": 1.3,
+                            "usarBreakEven": True, "usarTSL": False,
+                        },
+                    }
+    return tested, best_item
+
+
+def calibrate_fibonacci(
+    symbol: str,
+    days: int = 180,
+    idCuenta: Optional[int] = None,
+    capital: float = 1000.0,
+) -> Dict[str, Any]:
+    t0 = time.time()
+    eff_days = max(120, int(days or 180))
+    timeframes = ["1h", "4h"]
+    tasks = [(symbol, tf, eff_days, capital) for tf in timeframes]
+    outputs = _map_parallel(_worker_fibonacci_tf, tasks)
+    tested, best_cfg, best_metrics = _reduce_tf_results(outputs)
+    if not best_cfg:
+        return {
+            "status": "ERROR", "strategy": "FIBONACCI", "symbol": symbol,
+            "message": f"Datos insuficientes o sin operaciones para calibrar FIBONACCI en {symbol}.",
+            "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+        }
+    best_metrics = _recompute_realistic_metrics_for_winner("FIBONACCI", symbol, best_cfg, best_metrics, idCuenta=idCuenta, fallback_capital=capital)
+    return {
+        "status": "success", "strategy": "FIBONACCI", "symbol": symbol,
+        "bestParams": best_cfg, "metrics": best_metrics,
+        "testedCount": tested, "elapsedSec": round(time.time() - t0, 2),
+    }
+
+
 def _recompute_realistic_metrics_for_winner(
     strategy_tag: str,
     symbol: str,
@@ -1569,6 +1640,7 @@ def _recompute_realistic_metrics_for_winner(
         from backend.services.microSwing4h import calculateSwing4hAnalysis
         from backend.services.microPendulum import calculatePendulumAnalysis
         from backend.services.microSweep import calculateSweepAnalysis
+        from backend.services.microFibonacci import calculateFibonacciAnalysis
 
         tf = str(best_cfg.get("temporalidad") or ("4h" if strategy_tag == "SWING4H" else "15min")).strip().lower()
         days = max(120 if strategy_tag == "SWING4H" else 15, int(best_cfg.get("periodo") or (180 if strategy_tag == "SWING4H" else 60)))
@@ -1650,6 +1722,18 @@ def _recompute_realistic_metrics_for_winner(
                     usarTSL=bool(best_cfg.get("usarTSL", False)),
                     initialCapital=cap, riskPct=1.0,
                 )
+            elif strategy_tag == "FIBONACCI":
+                calc = calculateFibonacciAnalysis(
+                    df=df, symbol=symbol, timeframe=tf,
+                    pivotLen=int(best_cfg.get("pivotLen") or 5),
+                    minImpAtr=float(best_cfg.get("minImpAtr") or 2.5),
+                    minAdx=float(best_cfg.get("minAdx") or 18.0),
+                    tpMode=str(best_cfg.get("tpMode") or "swing0"),
+                    minRr=float(best_cfg.get("minRr") or 1.3),
+                    usarBreakEven=bool(best_cfg.get("usarBreakEven", True)),
+                    usarTSL=bool(best_cfg.get("usarTSL", False)),
+                    initialCapital=cap, riskPct=1.0,
+                )
             else:
                 return best_metrics
 
@@ -1726,6 +1810,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
         "SWING4H": "SWING4H", "SWING": "SWING4H",
         "PENDULUM": "PENDULUM", "RANGO": "PENDULUM", "REVERSION": "PENDULUM",
         "SWEEP": "SWEEP", "TURTLESOUP": "SWEEP",
+        "FIBONACCI": "FIBONACCI", "FIBO": "FIBONACCI", "GOLDEN": "FIBONACCI",
     }
     strat = alias_map.get(s_raw, s_raw)
     t0 = time.time()
@@ -1803,6 +1888,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
             "SWING4H": ("userSWING4H", "SWING4H", "%SWING4H%"),
             "PENDULUM": ("userPENDULUM", "PENDULUM", "%PENDULUM%"),
             "SWEEP": ("userSWEEP", "SWEEP", "%SWEEP%"),
+            "FIBONACCI": ("userFIBONACCI", "FIBONACCI", "%FIBONACCI%"),
         }.get(strat)
         if not tbl_info:
             return {"strategy": strat, "calibrated": 0, "updated": 0, "skippedOpen": 0}
@@ -2031,6 +2117,20 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
                         "be": 1 if best.get("usarBreakEven", True) else 0,
                         "tsl": 1 if best.get("usarTSL", False) else 0, "rid": r["id"],
                     })
+                elif strat == "FIBONACCI":
+                    db.execute(text("""
+                        UPDATE userFIBONACCI SET Temporalidad = :tf, periodo = :per,
+                            pivotLen = :pl, minImpAtr = :mia, minAdx = :ma, tpMode = :tpm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "pl": int(best.get("pivotLen", 5)), "mia": float(best.get("minImpAtr", 2.5)),
+                        "ma": float(best.get("minAdx", 18.0)), "tpm": str(best.get("tpMode", "swing0")),
+                        "rr": float(best.get("minRr", 1.3)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": r["id"],
+                    })
                 q_ok_row, q_rsn_row = meets_quality_activation_gate(res.get("metrics") or {}, best, strat)
                 if not q_ok_row:
                     db.execute(
@@ -2047,7 +2147,7 @@ def run_saturday_calibration_for_strategy(strategy_key: str, account_ids: Option
     # y agregar automáticamente las ganadoras en TODAS las cuentas activas no concentradoras
     # (con operar=0 en cuentas de Raúl idUsuario=3 y operar=1 en el resto).
     discovered_added = 0
-    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
+    if account_ids is None and strat in ("RIDER", "SNIPER", "BREAKOUT", "SILVERBULLET", "QTREND", "ICHIMOKU", "VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP", "FIBONACCI"):
         try:
             disc_res = discover_and_add_winning_symbols_for_accounts(
                 strategy_key=strat,
@@ -2157,6 +2257,7 @@ def discover_and_add_winning_symbols_for_accounts(
         "SWING4H": "SWING4H", "SWING": "SWING4H",
         "PENDULUM": "PENDULUM", "RANGO": "PENDULUM", "REVERSION": "PENDULUM",
         "SWEEP": "SWEEP", "TURTLESOUP": "SWEEP",
+        "FIBONACCI": "FIBONACCI", "FIBO": "FIBONACCI", "GOLDEN": "FIBONACCI",
     }
     strat = alias_map.get(strat, strat)
     tbl_map = {
@@ -2172,6 +2273,7 @@ def discover_and_add_winning_symbols_for_accounts(
         "SWING4H": "userSWING4H",
         "PENDULUM": "userPENDULUM",
         "SWEEP": "userSWEEP",
+        "FIBONACCI": "userFIBONACCI",
     }
     tbl = tbl_map.get(strat)
     if not tbl:
@@ -2277,7 +2379,7 @@ def discover_and_add_winning_symbols_for_accounts(
                     logger.info(f"⛔ [SaturdayDiscover] {strat} omitió {sym} en Cuenta #{cid}: {cap_rsn}")
                     continue
                 # Validar la puerta estricta con el capital real asignado a ESTA cuenta (evita falsos positivos por lotaje/capital)
-                if strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
+                if strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP", "FIBONACCI"):
                     m_acc = _recompute_realistic_metrics_for_winner(strat, sym, best, m, idCuenta=cid)
                     q_ok_acc, q_rsn_acc = meets_quality_activation_gate(m_acc, best, strat)
                     if not q_ok_acc:
@@ -2632,6 +2734,36 @@ def discover_and_add_winning_symbols_for_accounts(
                                 'OPTIMIZADOR', 'NUEVA', NOW())
                         """), p)
 
+                elif strat == "FIBONACCI":
+                    p = {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "pl": int(best.get("pivotLen", 5)), "mia": float(best.get("minImpAtr", 2.5)),
+                        "ma": float(best.get("minAdx", 18.0)), "tpm": str(best.get("tpMode", "swing0")),
+                        "rr": float(best.get("minRr", 1.3)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "op": acc_op_val,
+                    }
+                    if del_id:
+                        p["rid"] = del_id
+                        db_w.execute(text("""
+                            UPDATE userFIBONACCI SET Temporalidad=:tf, periodo=:per,
+                                pivotLen=:pl, minImpAtr=:mia, minAdx=:ma, tpMode=:tpm, minRr=:rr,
+                                usarBreakEven=:be, usarTSL=:tsl, operar=:op, borrado=0,
+                                origen='OPTIMIZADOR', estadoRecomendacion='NUEVA', fechaRecomendacion=NOW()
+                            WHERE id=:rid
+                        """), p)
+                    else:
+                        p.update({"uid": uid, "cid": cid, "sym": sym})
+                        db_w.execute(text("""
+                            INSERT INTO userFIBONACCI (idUsuario, idCuenta, symbol, Temporalidad, periodo,
+                                pivotLen, minImpAtr, minAdx, tpMode, minRr, usarBreakEven, usarTSL,
+                                multiplicadorRiesgo, operar, borrado, accionCierre, tipoCierre,
+                                origen, estadoRecomendacion, fechaRecomendacion)
+                            VALUES (:uid, :cid, :sym, :tf, :per, :pl, :mia, :ma, :tpm, :rr,
+                                :be, :tsl, 1.0, :op, 0, 'Continua', 'Estructural',
+                                'OPTIMIZADOR', 'NUEVA', NOW())
+                        """), p)
+
                 added_rows += 1
                 sym_added_any = True
             if sym_added_any:
@@ -2695,6 +2827,7 @@ def apply_weekly_performance_matrix_activations(
         ("SWING4H", "userSWING4H", ("SWING4H",)),
         ("PENDULUM", "userPENDULUM", ("PENDULUM",)),
         ("SWEEP", "userSWEEP", ("SWEEP",)),
+        ("FIBONACCI", "userFIBONACCI", ("FIBONACCI",)),
         ("BREAKOUT", "userBREAKOUT", ("BREAKOUT",)),
     ]
 
@@ -3074,6 +3207,14 @@ def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool 
                 "slAtrBuffer": float(r.get("slAtrBuffer") or 0.30), "minRr": float(r.get("minRr") or 2.0),
                 "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
             }
+        if strat == "FIBONACCI":
+            return {
+                "temporalidad": tf, "periodo": per,
+                "pivotLen": int(r.get("pivotLen") or 5), "minImpAtr": float(r.get("minImpAtr") or 2.5),
+                "minAdx": float(r.get("minAdx") or 18.0), "tpMode": str(r.get("tpMode") or "swing0"),
+                "minRr": float(r.get("minRr") or 1.3),
+                "usarBreakEven": bool(r.get("usarBreakEven", True)), "usarTSL": bool(r.get("usarTSL", False)),
+            }
         return {"temporalidad": tf, "periodo": per}
 
     recompute_strats = [
@@ -3083,6 +3224,7 @@ def run_daily_strict_quality_guard(dry_run: bool = False, notify_telegram: bool 
         ("SWING4H", "userSWING4H", ["SWING4H"]),
         ("PENDULUM", "userPENDULUM", ["PENDULUM"]),
         ("SWEEP", "userSWEEP", ["SWEEP"]),
+        ("FIBONACCI", "userFIBONACCI", ["FIBONACCI"]),
     ]
     live_api_strats = [
         ("SILVERBULLET", "userSILVERBULLET", "silverbullet", ["SILVERBULLET", "SILVER BULLET"]),

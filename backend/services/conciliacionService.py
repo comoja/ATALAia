@@ -1029,6 +1029,7 @@ def _infer_account_and_strategy_for_broker_orphan(
         ("SWING4H", "userSWING4H"),
         ("PENDULUM", "userPENDULUM"),
         ("SWEEP", "userSWEEP"),
+        ("FIBONACCI", "userFIBONACCI"),
     ]
     active_matches = []
     for st_name, tbl in strat_tables:

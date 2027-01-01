@@ -6398,6 +6398,7 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
         is_swing4h_strategy = bool(strategy and "SWING4H" in str(strategy).upper())
         is_pendulum_strategy = bool(strategy and "PENDULUM" in str(strategy).upper())
         is_sweep_strategy = bool(strategy and "SWEEP" in str(strategy).upper())
+        is_fibonacci_strategy = bool(strategy and "FIBONACCI" in str(strategy).upper())
         clean_pA = pairA.replace("/", "").replace("_", "").upper()
         if is_cart_strategy:
             query = """
@@ -6489,8 +6490,8 @@ def _get_real_trades_movimientos_data(pairA: str, pairB: str, idCuenta: Optional
                   )
             """
             params = {"pA": pairA, "clean_pA": clean_pA}
-        elif is_vwap_strategy or is_patron4h_strategy or is_speedbot_strategy or is_swing4h_strategy or is_pendulum_strategy or is_sweep_strategy:
-            strat_tag = "VWAP" if is_vwap_strategy else ("PATRON4H" if is_patron4h_strategy else ("SPEEDBOT" if is_speedbot_strategy else ("SWING4H" if is_swing4h_strategy else ("PENDULUM" if is_pendulum_strategy else "SWEEP"))))
+        elif is_vwap_strategy or is_patron4h_strategy or is_speedbot_strategy or is_swing4h_strategy or is_pendulum_strategy or is_sweep_strategy or is_fibonacci_strategy:
+            strat_tag = "VWAP" if is_vwap_strategy else ("PATRON4H" if is_patron4h_strategy else ("SPEEDBOT" if is_speedbot_strategy else ("SWING4H" if is_swing4h_strategy else ("PENDULUM" if is_pendulum_strategy else ("SWEEP" if is_sweep_strategy else "FIBONACCI")))))
             query = """
                 SELECT 
                     idTrade, idCuenta, strategy, setup, symbol, status, direction,
@@ -10983,8 +10984,8 @@ def getItemsCuentaEstrategia(estrategia: str, idCuenta: int, db: Session = Depen
                 sym = str(r.symbol or "").strip()
                 if sym and sym not in items:
                     items.append(sym)
-        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
-            tbl_map = {"VWAP": "userVWAP", "PATRON4H": "userPATRON4H", "SPEEDBOT": "userSPEEDBOT", "SWING4H": "userSWING4H", "PENDULUM": "userPENDULUM", "SWEEP": "userSWEEP"}
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP", "FIBONACCI"):
+            tbl_map = {"VWAP": "userVWAP", "PATRON4H": "userPATRON4H", "SPEEDBOT": "userSPEEDBOT", "SWING4H": "userSWING4H", "PENDULUM": "userPENDULUM", "SWEEP": "userSWEEP", "FIBONACCI": "userFIBONACCI"}
             tbl_q = tbl_map[strat]
             rows = db.execute(text(f"""
                 SELECT DISTINCT symbol FROM `{tbl_q}`
@@ -11628,7 +11629,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                     ))
                     insertedCount += 1
                 copiedCount += 1
-        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP"):
+        elif strat in ("VWAP", "PATRON4H", "SPEEDBOT", "SWING4H", "PENDULUM", "SWEEP", "FIBONACCI"):
             tbl_cols = {
                 "VWAP": ("userVWAP", ["Temporalidad", "periodo", "emaFast", "emaSlow", "adxPeriod", "minAdx", "minRr", "maxCrossAge", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
                 "PATRON4H": ("userPATRON4H", ["Temporalidad", "periodo", "fvgMinPct", "displacementPct", "atrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
@@ -11636,6 +11637,7 @@ def copiarParametrizacionesEstrategia(payload: CopiarParametrizacionesRequest, d
                 "SWING4H": ("userSWING4H", ["Temporalidad", "periodo", "donchianPeriod", "emaPeriod", "minAdx", "slAtrMult", "trailAtrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
                 "PENDULUM": ("userPENDULUM", ["Temporalidad", "periodo", "maxAdx", "bbStd", "rsiLow", "slAtrMult", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
                 "SWEEP": ("userSWEEP", ["Temporalidad", "periodo", "lookback", "minWickRatio", "slAtrBuffer", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
+                "FIBONACCI": ("userFIBONACCI", ["Temporalidad", "periodo", "pivotLen", "minImpAtr", "minAdx", "tpMode", "minRr", "operar", "accionCierre", "tipoCierre", "usarBreakEven", "usarTSL", "multiplicadorRiesgo", "origen", "estadoRecomendacion", "fechaRecomendacion"]),
             }
             tbl_name, cols = tbl_cols[strat]
             col_sql = ", ".join(f"`{c}`" for c in cols)
@@ -14844,6 +14846,7 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
             "SWING4H": "userSWING4H", "SWING": "userSWING4H",
             "PENDULUM": "userPENDULUM", "RANGO": "userPENDULUM", "REVERSION": "userPENDULUM",
             "SWEEP": "userSWEEP", "TURTLESOUP": "userSWEEP",
+            "FIBONACCI": "userFIBONACCI", "FIBO": "userFIBONACCI", "GOLDEN": "userFIBONACCI",
         }
         _tbl_off = _tbl_map_cal.get(s)
         if autoSave and idCuenta and _tbl_off and s not in ("RATIO", "RATIOS"):
@@ -15105,6 +15108,22 @@ def calibrateStrategyEndpoint(strategy: str, payload: Dict[str, Any], db: Sessio
                         "tsl": 1 if best.get("usarTSL", False) else 0, "rid": int(recordId),
                     })
                     saved_to_db = True
+                elif s in ("FIBONACCI", "FIBO", "GOLDEN"):
+                    db.execute(text("""
+                        UPDATE userFIBONACCI
+                        SET Temporalidad = :tf, periodo = :per, pivotLen = :pl, minImpAtr = :mia,
+                            minAdx = :ma, tpMode = :tpm, minRr = :rr,
+                            usarBreakEven = :be, usarTSL = :tsl, fechaRecomendacion = NOW()
+                        WHERE id = :rid
+                    """), {
+                        "tf": best["temporalidad"], "per": int(best.get("periodo", 180)),
+                        "pl": int(best.get("pivotLen", 5)), "mia": float(best.get("minImpAtr", 2.5)),
+                        "ma": float(best.get("minAdx", 18.0)), "tpm": str(best.get("tpMode", "swing0")),
+                        "rr": float(best.get("minRr", 1.3)),
+                        "be": 1 if best.get("usarBreakEven", True) else 0,
+                        "tsl": 1 if best.get("usarTSL", False) else 0, "rid": int(recordId),
+                    })
+                    saved_to_db = True
                 elif s in ("VWAP", "VWAPPULSE"):
                     where_sql = "id = :rid AND idCuenta = :idc" if recordId else "idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"
                     params = {
@@ -15260,6 +15279,10 @@ def quickAddUserStrategyPair(payload: Dict[str, Any], db: Session = Depends(get_
             "SWEEP": ("userSWEEP", """
                 INSERT INTO userSWEEP (idUsuario, idCuenta, symbol, Temporalidad, periodo, lookback, minWickRatio, slAtrBuffer, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
                 VALUES (:uid, :idc, :sym, '1h', 90, 20, 0.35, 0.30, 2.0, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
+            """),
+            "FIBONACCI": ("userFIBONACCI", """
+                INSERT INTO userFIBONACCI (idUsuario, idCuenta, symbol, Temporalidad, periodo, pivotLen, minImpAtr, minAdx, tpMode, minRr, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+                VALUES (:uid, :idc, :sym, '1h', 180, 5, 2.5, 18.0, 'swing0', 1.3, 0, 0, 'Continua', 'Estructural', 1, 0, 1.0, 'MANUAL', 'MANUAL', NOW())
             """),
             "VWAP": ("userVWAP", """
                 INSERT INTO userVWAP (idUsuario, idCuenta, symbol, Temporalidad, periodo, emaFast, emaSlow, adxPeriod, minAdx, minRr, maxCrossAge, operar, borrado, accionCierre, tipoCierre, usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
@@ -15754,7 +15777,7 @@ def _list_single_strategy_rows(db: Session, table_name: str, strategy_tag: str, 
             "incompatibleReason": "",
         }
         for col in extra_cols:
-            item[col] = float(r[col]) if r[col] is not None else 0.0
+            item[col] = r[col] if isinstance(r[col], str) else (float(r[col]) if r[col] is not None else 0.0)
         out.append(item)
     return annotate_strategy_list_compatibility(db, strategy_tag, out)
 
@@ -16403,6 +16426,111 @@ async def getSweepAnalysis(
     return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "SWEEP", df, calc_res, ["rangeHigh", "rangeLow", "ema20", "atr14"])
 
 
+# --- FIBONACCI (Golden Zone 0.50 - 0.618) ---
+@router.get("/user-fibonacci/{idUsuario}")
+def listUserFibonacci(idUsuario: int, idCuenta: Optional[int] = None, db: Session = Depends(get_db)):
+    return _list_single_strategy_rows(db, "userFIBONACCI", "FIBONACCI", idUsuario, idCuenta, ["pivotLen", "minImpAtr", "minAdx", "tpMode"])
+
+
+@router.post("/user-fibonacci/guardar")
+def saveUserFibonacci(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    idUsuario = int(payload.get("idUsuario") or 1)
+    idCuenta = int(payload.get("idCuenta") or 0)
+    symbol = str(payload.get("symbol") or "").strip()
+    if not idCuenta or not symbol:
+        raise HTTPException(status_code=400, detail="idCuenta y symbol requeridos")
+    p = {
+        "uid": idUsuario, "idc": idCuenta, "sym": symbol,
+        "tf": str(payload.get("temporalidad") or "1h"), "per": int(payload.get("periodo") or 180),
+        "pl": int(payload.get("pivotLen") or 5), "mia": float(payload.get("minImpAtr") or 2.5),
+        "ma": float(payload.get("minAdx") or 18.0), "tpm": str(payload.get("tpMode") or "swing0"),
+        "rr": float(payload.get("minRr") or 1.3),
+        "op": 1 if payload.get("operar") else 0,
+        "be": 1 if payload.get("usarBreakEven", True) else 0,
+        "tsl": 1 if payload.get("usarTSL", False) else 0,
+    }
+    ex = db.execute(text("SELECT id FROM userFIBONACCI WHERE idCuenta=:idc AND symbol=:sym ORDER BY id DESC LIMIT 1"), {"idc": idCuenta, "sym": symbol}).fetchone()
+    if ex:
+        p["rid"] = int(ex[0])
+        db.execute(text("""
+            UPDATE userFIBONACCI SET Temporalidad=:tf, periodo=:per, pivotLen=:pl, minImpAtr=:mia,
+                minAdx=:ma, tpMode=:tpm, minRr=:rr, operar=:op, usarBreakEven=:be, usarTSL=:tsl, borrado=0
+            WHERE id=:rid
+        """), p)
+        db.commit()
+        return {"status": "success", "id": p["rid"]}
+    r = db.execute(text("""
+        INSERT INTO userFIBONACCI (idUsuario, idCuenta, symbol, Temporalidad, periodo, pivotLen, minImpAtr,
+            minAdx, tpMode, minRr, operar, borrado, accionCierre, tipoCierre,
+            usarBreakEven, usarTSL, multiplicadorRiesgo, origen, estadoRecomendacion, createdAt)
+        VALUES (:uid, :idc, :sym, :tf, :per, :pl, :mia, :ma, :tpm, :rr, :op, 0,
+            'Continua', 'Estructural', :be, :tsl, 1.0, 'MANUAL', 'MANUAL', NOW())
+    """), p)
+    db.commit()
+    return {"status": "success", "id": int(r.lastrowid or 0)}
+
+
+@router.post("/user-fibonacci/borrar")
+def deleteUserFibonacci(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    if rid:
+        db.execute(text("UPDATE userFIBONACCI SET borrado = 1, operar = 0 WHERE id = :id"), {"id": int(rid)})
+        db.commit()
+    return {"status": "success"}
+
+
+@router.post("/user-fibonacci/update-operar")
+def updateUserFibonacciOperar(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    rid = payload.get("id")
+    op = 1 if payload.get("operar") else 0
+    if rid:
+        db.execute(text("UPDATE userFIBONACCI SET operar = :op WHERE id = :id"), {"op": op, "id": int(rid)})
+    elif payload.get("idCuenta") and payload.get("symbol"):
+        db.execute(text("UPDATE userFIBONACCI SET operar = :op WHERE idCuenta = :idc AND symbol = :sym AND (borrado = 0 OR borrado IS NULL)"),
+                   {"op": op, "idc": int(payload["idCuenta"]), "sym": str(payload["symbol"])})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.get("/trades/active-summary-fibonacci/{idCuenta}")
+def activeSummaryFibonacci(idCuenta: int, db: Session = Depends(get_db)):
+    return _active_summary_single_strategy(db, idCuenta, "FIBONACCI")
+
+
+@router.post("/trades/close-fibonacci/{idCuenta}")
+async def closeFibonacciManual(idCuenta: int, payload: Dict[str, Any] = {}, db: Session = Depends(get_db)):
+    try:
+        return await _execute_manual_strategy_close(
+            db, idCuenta, "FIBONACCI", "UPPER(strategy) LIKE '%%FIBONACCI%%'", payload
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/fibonacci/analysis/{symbol:path}")
+async def getFibonacciAnalysis(
+    symbol: str, timeframe: str = "1h", days: int = 180, idCuenta: Optional[int] = None,
+    pivotLen: int = 5, minImpAtr: float = 2.5, minAdx: float = 18.0, tpMode: str = "swing0",
+    minRr: float = 1.3, usarBreakEven: bool = True, usarTSL: bool = False,
+    db: Session = Depends(get_db),
+):
+    from backend.services.microVwap import fetchVwapCandlesHistory
+    from backend.services.microFibonacci import calculateFibonacciAnalysis
+    tf_lower = (timeframe or "1h").strip().lower()
+    df = await asyncio.to_thread(fetchVwapCandlesHistory, symbol=symbol, timeframe=tf_lower, days=max(90, int(days or 180)), limit=3000)
+    if df is None or df.empty:
+        return {"status": "error", "message": f"Sin velas para {symbol} ({tf_lower})"}
+    cap = _get_strategy_allocated_capital(db, idCuenta, "FIBONACCI", 1000.0)
+    calc_res = await asyncio.to_thread(
+        calculateFibonacciAnalysis, df=df, symbol=symbol, timeframe=tf_lower,
+        pivotLen=pivotLen, minImpAtr=minImpAtr, minAdx=minAdx, tpMode=tpMode,
+        minRr=minRr, usarBreakEven=usarBreakEven, usarTSL=usarTSL, initialCapital=cap, riskPct=1.0,
+    )
+    return _build_strategy_analysis_payload(db, idCuenta, symbol, tf_lower, "FIBONACCI", df, calc_res, ["ema50", "fib50", "fib618", "fib786", "atr14"])
+
+
 
 # ==============================================================================
 # MATRIZ DE RENDIMIENTO (ACTIVOS x ESTRATEGIAS) POR PERIODO
@@ -16417,6 +16545,7 @@ PERF_MATRIX_STRATEGIES = [
     "PATRON4H",
     "SWING4H",
     "PENDULUM",
+    "FIBONACCI",
     "SNIPER",
     "SPEEDBOT",
     "SWEEP",
@@ -16563,6 +16692,7 @@ def get_performance_matrix(
         "SNIPER": "SNIPER",
         "SPEEDBOT": "SPEEDBOT",
         "SWEEP": "SWEEP",
+        "FIBONACCI": "FIBONACCI",
         "BREAKOUT": "BREAKOUT",
     }
 
@@ -16814,7 +16944,7 @@ def getEmisoraDashboardSymbols(
         if idCuenta and int(idCuenta) > 0:
             cfg_tables = (
                 "userCART", "userSNIPER", "userBREAKOUT", "userSILVERBULLET",
-                "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT", "userSWING4H", "userPENDULUM", "userSWEEP"
+                "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT", "userSWING4H", "userPENDULUM", "userSWEEP", "userFIBONACCI"
             )
             for tbl in cfg_tables:
                 try:
@@ -17052,6 +17182,7 @@ def getEmisoraDashboardOverview(
                 "SWING4H": "userSWING4H",
                 "PENDULUM": "userPENDULUM",
                 "SWEEP": "userSWEEP",
+                "FIBONACCI": "userFIBONACCI",
             }
             for _st_k, _tbl in _tbl_map.items():
                 try:

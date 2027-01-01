@@ -120,6 +120,7 @@ _STRATEGY_USER_TABLE_MAP: Dict[str, Tuple[str, str, str]] = {
     "SWING4H": ("userSWING4H", "SWING4H", "UPPER(strategy) LIKE '%SWING4H%'"),
     "PENDULUM": ("userPENDULUM", "PENDULUM", "UPPER(strategy) LIKE '%PENDULUM%'"),
     "SWEEP": ("userSWEEP", "SWEEP", "UPPER(strategy) LIKE '%SWEEP%'"),
+    "FIBONACCI": ("userFIBONACCI", "FIBONACCI", "UPPER(strategy) LIKE '%FIBONACCI%'"),
 }
 
 
@@ -234,7 +235,7 @@ def enforce_pla_alert_auto_disable(
                 WHERE idCuenta = :idc AND operar = 1 AND (borrado = 0 OR borrado IS NULL)
             """), {"idc": int(idCuenta)}).mappings().fetchall()
         else:
-            has_min_rr = tbl in ("userBREAKOUT", "userSILVERBULLET", "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT", "userSWING4H", "userPENDULUM", "userSWEEP")
+            has_min_rr = tbl in ("userBREAKOUT", "userSILVERBULLET", "userQTREND", "userICHIMOKU", "userVWAP", "userPATRON4H", "userSPEEDBOT", "userSWING4H", "userPENDULUM", "userSWEEP", "userFIBONACCI")
             rr_sel = ", COALESCE(minRr, 1.5) AS minRr" if has_min_rr else ", 1.5 AS minRr"
             active_rows = db.execute(text(f"""
                 SELECT id, symbol{rr_sel} FROM `{tbl}`

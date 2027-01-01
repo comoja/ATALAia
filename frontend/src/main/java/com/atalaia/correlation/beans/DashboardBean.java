@@ -3068,6 +3068,8 @@ public class DashboardBean implements Serializable {
                     loadUserPendulumList();
                 } else if ("SWEEP".equals(strat)) {
                     loadUserSweepList();
+                } else if ("FIBONACCI".equals(strat)) {
+                    loadUserFibonacciList();
                 }
 
                 org.primefaces.PrimeFaces.current().executeScript("PF('dlgCopiarEstrategia').hide();");
@@ -3942,12 +3944,21 @@ public class DashboardBean implements Serializable {
         private Integer lookback = 20;
         private Double minWickRatio = 0.35;
         private Double slAtrBuffer = 0.30;
+        private Integer pivotLen = 5;
+        private Double minImpAtr = 2.5;
+        private String tpMode = "swing0";
         public Integer getLookback() { return lookback != null ? lookback : 20; }
         public void setLookback(Integer v) { this.lookback = v; }
         public Double getMinWickRatio() { return minWickRatio != null ? minWickRatio : 0.35; }
         public void setMinWickRatio(Double v) { this.minWickRatio = v; }
         public Double getSlAtrBuffer() { return slAtrBuffer != null ? slAtrBuffer : 0.30; }
         public void setSlAtrBuffer(Double v) { this.slAtrBuffer = v; }
+        public Integer getPivotLen() { return pivotLen != null ? pivotLen : 5; }
+        public void setPivotLen(Integer v) { this.pivotLen = v; }
+        public Double getMinImpAtr() { return minImpAtr != null ? minImpAtr : 2.5; }
+        public void setMinImpAtr(Double v) { this.minImpAtr = v; }
+        public String getTpMode() { return tpMode != null && !tpMode.isEmpty() ? tpMode : "swing0"; }
+        public void setTpMode(String v) { this.tpMode = v; }
         public Double getMaxAdx() { return maxAdx != null ? maxAdx : 22.0; }
         public void setMaxAdx(Double v) { this.maxAdx = v; }
         public Double getBbStd() { return bbStd != null ? bbStd : 2.0; }
@@ -4424,6 +4435,9 @@ public class DashboardBean implements Serializable {
             case "SWEEP":
                 list = this.userSweepList;
                 break;
+            case "FIBONACCI":
+                list = this.userFibonacciList;
+                break;
             default:
                 list = java.util.Collections.emptyList();
         }
@@ -4831,6 +4845,8 @@ public class DashboardBean implements Serializable {
             initPendulumState();
         } else if ("SWEEP".equals(this.activeStrategy)) {
             initSweepState();
+        } else if ("FIBONACCI".equals(this.activeStrategy)) {
+            initFibonacciState();
         }
     }
 
@@ -6241,6 +6257,8 @@ public class DashboardBean implements Serializable {
             initPendulumState();
         } else if ("SWEEP".equals(this.activeStrategy)) {
             initSweepState();
+        } else if ("FIBONACCI".equals(this.activeStrategy)) {
+            initFibonacciState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -6304,6 +6322,8 @@ public class DashboardBean implements Serializable {
             initPendulumState();
         } else if ("SWEEP".equals(this.activeStrategy)) {
             initSweepState();
+        } else if ("FIBONACCI".equals(this.activeStrategy)) {
+            initFibonacciState();
         }
         try {
             if (org.primefaces.PrimeFaces.current() != null && org.primefaces.PrimeFaces.current().isAjaxRequest()) {
@@ -8688,6 +8708,7 @@ public class DashboardBean implements Serializable {
         if ("SWING4H".equals(s)) return this.userSwing4hList;
         if ("PENDULUM".equals(s)) return this.userPendulumList;
         if ("SWEEP".equals(s)) return this.userSweepList;
+        if ("FIBONACCI".equals(s)) return this.userFibonacciList;
         return this.userRatiosList;
     }
 
@@ -8746,6 +8767,9 @@ public class DashboardBean implements Serializable {
         } else if ("SWEEP".equals(s)) {
             this.activeSweepTabIndex = 0;
             this.activeSweepAccordionIndex = "0";
+        } else if ("FIBONACCI".equals(s)) {
+            this.activeFibonacciTabIndex = 0;
+            this.activeFibonacciAccordionIndex = "0";
         } else {
             this.activeMainTabIndex = 0;
             this.activeAccordionIndex = "0";
@@ -8843,6 +8867,8 @@ public class DashboardBean implements Serializable {
             initPendulumState();
         } else if ("SWEEP".equals(this.activeStrategy)) {
             initSweepState();
+        } else if ("FIBONACCI".equals(this.activeStrategy)) {
+            initFibonacciState();
         }
         resetStrategyToSection1(this.activeStrategy);
     }
@@ -15555,6 +15581,7 @@ public class DashboardBean implements Serializable {
             case "SWING4H": return swing4hBtMetrics;
             case "PENDULUM": return pendulumBtMetrics;
             case "SWEEP": return sweepBtMetrics;
+            case "FIBONACCI": return fibonacciBtMetrics;
             default: return null;
         }
     }
@@ -15579,6 +15606,7 @@ public class DashboardBean implements Serializable {
         if ("SWING4H".equals(s)) return swing4hMinRr > 0 ? swing4hMinRr : 3.0;
         if ("PENDULUM".equals(s)) return pendulumMinRr > 0 ? pendulumMinRr : 1.5;
         if ("SWEEP".equals(s)) return sweepMinRr > 0 ? sweepMinRr : 2.0;
+        if ("FIBONACCI".equals(s)) return fibonacciMinRr > 0 ? fibonacciMinRr : 1.3;
         return 0.0; // RIDER, RATIO, SNIPER (sin R:R fijo)
     }
 
@@ -15623,6 +15651,7 @@ public class DashboardBean implements Serializable {
             case "SWING4H": return this.swing4hOperar;
             case "PENDULUM": return this.pendulumOperar;
             case "SWEEP": return this.sweepOperar;
+            case "FIBONACCI": return this.fibonacciOperar;
             default: return false;
         }
     }
@@ -15910,6 +15939,9 @@ public class DashboardBean implements Serializable {
             case "SWEEP":
                 return hasOpenTradeInList(this.userSweepList, this.selectedSweepPair)
                         || hasActiveTradeInJson(this.sweepActiveTradesJson);
+            case "FIBONACCI":
+                return hasOpenTradeInList(this.userFibonacciList, this.selectedFibonacciPair)
+                        || hasActiveTradeInJson(this.fibonacciActiveTradesJson);
             default:
                 return false;
         }
@@ -15947,6 +15979,8 @@ public class DashboardBean implements Serializable {
                 return this.pendulumOperar;
             case "SWEEP":
                 return this.sweepOperar;
+            case "FIBONACCI":
+                return this.fibonacciOperar;
             default:
                 return false;
         }
@@ -16067,6 +16101,12 @@ public class DashboardBean implements Serializable {
                 body.put("days", this.sweepDaysBack > 0 ? this.sweepDaysBack : 90);
                 if (this.selectedUserSweep != null && this.selectedUserSweep.getId() != null) {
                     body.put("recordId", this.selectedUserSweep.getId());
+                }
+            } else if ("FIBONACCI".equals(s)) {
+                body.put("symbol", this.selectedFibonacciPair);
+                body.put("days", this.fibonacciDaysBack > 0 ? this.fibonacciDaysBack : 180);
+                if (this.selectedUserFibonacci != null && this.selectedUserFibonacci.getId() != null) {
+                    body.put("recordId", this.selectedUserFibonacci.getId());
                 }
             }
 
@@ -16241,6 +16281,18 @@ public class DashboardBean implements Serializable {
                 if (bp.has("usarTSL")) this.sweepUsarTSL = bp.path("usarTSL").asBoolean(this.sweepUsarTSL);
                 analyzeSweepPair();
                 if (savedToDb) loadUserSweepList();
+            } else if ("FIBONACCI".equals(s)) {
+                if (bp.has("temporalidad")) this.fibonacciTimeframe = bp.path("temporalidad").asText(this.fibonacciTimeframe);
+                if (bp.has("periodo")) this.fibonacciDaysBack = bp.path("periodo").asInt(this.fibonacciDaysBack);
+                if (bp.has("pivotLen")) this.fibonacciPivotLen = bp.path("pivotLen").asInt(this.fibonacciPivotLen);
+                if (bp.has("minImpAtr")) this.fibonacciMinImpAtr = bp.path("minImpAtr").asDouble(this.fibonacciMinImpAtr);
+                if (bp.has("minAdx")) this.fibonacciMinAdx = bp.path("minAdx").asDouble(this.fibonacciMinAdx);
+                if (bp.has("tpMode")) this.fibonacciTpMode = bp.path("tpMode").asText(this.fibonacciTpMode);
+                if (bp.has("minRr")) this.fibonacciMinRr = bp.path("minRr").asDouble(this.fibonacciMinRr);
+                if (bp.has("usarBreakEven")) this.fibonacciUsarBreakEven = bp.path("usarBreakEven").asBoolean(this.fibonacciUsarBreakEven);
+                if (bp.has("usarTSL")) this.fibonacciUsarTSL = bp.path("usarTSL").asBoolean(this.fibonacciUsarTSL);
+                analyzeFibonacciPair();
+                if (savedToDb) loadUserFibonacciList();
             }
 
             String saveNote = savedToDb ? "Guardado automáticamente en BD."
@@ -16845,6 +16897,9 @@ public class DashboardBean implements Serializable {
                         dto.setLookback(n.path("lookback").asInt(20));
                         dto.setMinWickRatio(n.path("minWickRatio").asDouble(0.35));
                         dto.setSlAtrBuffer(n.path("slAtrBuffer").asDouble(0.30));
+                        dto.setPivotLen(n.path("pivotLen").asInt(5));
+                        dto.setMinImpAtr(n.path("minImpAtr").asDouble(2.5));
+                        dto.setTpMode(n.path("tpMode").asText("swing0"));
                         list.add(dto);
                     }
                 }
@@ -18396,6 +18451,329 @@ public class DashboardBean implements Serializable {
         closeSweepManual((sym != null && !sym.trim().isEmpty()) ? sym.trim() : this.selectedSweepPair, idTrade);
     }
 
+    // --- FIBONACCI (Golden Zone 0.50 - 0.618) ---
+    private List<UserRatioDto> userFibonacciList = new ArrayList<>();
+    private UserRatioDto selectedUserFibonacci;
+    private Integer currentFibonacciId;
+    private boolean fibonacciExistsInDb = false;
+    private String selectedFibonacciPair = "EUR/USD";
+    private String fibonacciTimeframe = "1h";
+    private int fibonacciDaysBack = 180;
+    private int fibonacciPivotLen = 5;
+    private double fibonacciMinImpAtr = 2.5;
+    private double fibonacciMinAdx = 18.0;
+    private String fibonacciTpMode = "swing0";
+    private double fibonacciMinRr = 1.3;
+    private boolean fibonacciOperar = false;
+    private boolean fibonacciUsarBreakEven = true;
+    private boolean fibonacciUsarTSL = false;
+    private int activeFibonacciTabIndex = 0;
+    private String activeFibonacciAccordionIndex = "0";
+    private String fibonacciHistoryJson = "[]";
+    private String fibonacciStateJson = "{}";
+    private String fibonacciSignalsJson = "[]";
+    private String fibonacciActiveTradesJson = "[]";
+    private String fibonacciRealTradesJson = "[]";
+    private List<SignalTradeDto> fibonacciBtTradesList = new ArrayList<>();
+    private SignalBacktestMetricsDto fibonacciBtMetrics = new SignalBacktestMetricsDto();
+    private List<RealTradeItemDto> fibonacciRealTradesList = new ArrayList<>();
+    private RealTradesSummaryDto fibonacciRealTradesSummary = new RealTradesSummaryDto();
+    private java.util.Date fibonacciRealTradesStartDate = new java.util.Date(System.currentTimeMillis() - 30L * 24 * 3600 * 1000);
+    private java.util.Date fibonacciRealTradesEndDate = new java.util.Date();
+
+    public List<UserRatioDto> getUserFibonacciList() { return filterSec1List(userFibonacciList); }
+    public UserRatioDto getSelectedUserFibonacci() { return selectedUserFibonacci; }
+    public void setSelectedUserFibonacci(UserRatioDto v) { this.selectedUserFibonacci = v; }
+    public Integer getCurrentFibonacciId() { return currentFibonacciId; }
+    public boolean isFibonacciExistsInDb() { return fibonacciExistsInDb; }
+    public String getSelectedFibonacciPair() { return selectedFibonacciPair; }
+    public void setSelectedFibonacciPair(String v) { this.selectedFibonacciPair = v; }
+    public String getFibonacciTimeframe() { return fibonacciTimeframe; }
+    public void setFibonacciTimeframe(String v) { this.fibonacciTimeframe = v; }
+    public int getFibonacciDaysBack() { return fibonacciDaysBack; }
+    public void setFibonacciDaysBack(int v) { this.fibonacciDaysBack = v; }
+    public int getFibonacciPivotLen() { return fibonacciPivotLen; }
+    public void setFibonacciPivotLen(int v) { this.fibonacciPivotLen = v; }
+    public double getFibonacciMinImpAtr() { return fibonacciMinImpAtr; }
+    public void setFibonacciMinImpAtr(double v) { this.fibonacciMinImpAtr = v; }
+    public double getFibonacciMinAdx() { return fibonacciMinAdx; }
+    public void setFibonacciMinAdx(double v) { this.fibonacciMinAdx = v; }
+    public String getFibonacciTpMode() { return fibonacciTpMode; }
+    public void setFibonacciTpMode(String v) { this.fibonacciTpMode = v; }
+    public double getFibonacciMinRr() { return fibonacciMinRr; }
+    public void setFibonacciMinRr(double v) { this.fibonacciMinRr = v; }
+    public boolean isFibonacciOperar() { return fibonacciOperar; }
+    public void setFibonacciOperar(boolean v) { this.fibonacciOperar = v; }
+    public boolean isFibonacciUsarBreakEven() { return fibonacciUsarBreakEven; }
+    public void setFibonacciUsarBreakEven(boolean v) { this.fibonacciUsarBreakEven = v; }
+    public boolean isFibonacciUsarTSL() { return fibonacciUsarTSL; }
+    public void setFibonacciUsarTSL(boolean v) { this.fibonacciUsarTSL = v; }
+    public int getActiveFibonacciTabIndex() { return activeFibonacciTabIndex; }
+    public void setActiveFibonacciTabIndex(int v) { this.activeFibonacciTabIndex = v; }
+    public String getActiveFibonacciAccordionIndex() { return activeFibonacciAccordionIndex; }
+    public void setActiveFibonacciAccordionIndex(String v) { this.activeFibonacciAccordionIndex = v; }
+    public String getFibonacciHistoryJson() { return fibonacciHistoryJson; }
+    public String getFibonacciStateJson() { return fibonacciStateJson; }
+    public String getFibonacciSignalsJson() { return fibonacciSignalsJson; }
+    public String getFibonacciActiveTradesJson() { return fibonacciActiveTradesJson; }
+    public String getFibonacciRealTradesJson() { return fibonacciRealTradesJson; }
+    public List<SignalTradeDto> getFibonacciBtTradesList() { return fibonacciBtTradesList; }
+    public SignalBacktestMetricsDto getFibonacciBtMetrics() { return fibonacciBtMetrics; }
+    public List<RealTradeItemDto> getFibonacciRealTradesList() { return fibonacciRealTradesList; }
+    public RealTradesSummaryDto getFibonacciRealTradesSummary() { return fibonacciRealTradesSummary; }
+    public java.util.Date getFibonacciRealTradesStartDate() { return fibonacciRealTradesStartDate; }
+    public void setFibonacciRealTradesStartDate(java.util.Date v) { this.fibonacciRealTradesStartDate = v; }
+    public java.util.Date getFibonacciRealTradesEndDate() { return fibonacciRealTradesEndDate; }
+    public void setFibonacciRealTradesEndDate(java.util.Date v) { this.fibonacciRealTradesEndDate = v; }
+    public void loadFibonacciRealTradesMovimientos() { this.fibonacciRealTradesList = loadGenericRealTradesList("FIBONACCI", this.selectedFibonacciPair, this.fibonacciRealTradesStartDate, this.fibonacciRealTradesEndDate); }
+    public void onFibonacciTabChange(org.primefaces.event.TabChangeEvent<?> event) {
+        if (event != null && event.getComponent() instanceof org.primefaces.component.tabview.TabView) {
+            this.activeFibonacciTabIndex = ((org.primefaces.component.tabview.TabView) event.getComponent()).getActiveIndex();
+            if (this.activeFibonacciTabIndex == 3) loadFibonacciRealTradesMovimientos();
+        }
+    }
+    public boolean isFibonacciHasActivePosition() { return hasOpenTradeInList(this.userFibonacciList, this.selectedFibonacciPair); }
+    public String getFibonacciCalibrationTabTitle() {
+        return (this.currentFibonacciId != null && this.currentFibonacciId > 0)
+            ? ("2. Calibración " + this.currentFibonacciId + " (" + (this.selectedFibonacciPair != null ? this.selectedFibonacciPair : "") + ")")
+            : ("2. Calibración (" + (this.selectedFibonacciPair != null ? this.selectedFibonacciPair : "") + ")");
+    }
+    public void onFibonacciAccordionTabChange(org.primefaces.event.TabChangeEvent<?> event) { loadFibonacciActiveCycles(); }
+
+    public void initFibonacciState() {
+        if (this.selectedAccountId == null || this.userAccountsCombo == null || this.userAccountsCombo.isEmpty()) {
+            loadUserAccounts();
+        }
+        this.activeFibonacciAccordionIndex = "0";
+        loadUserFibonacciList();
+        if (this.userFibonacciList != null && !this.userFibonacciList.isEmpty()) {
+            UserRatioDto target = this.userFibonacciList.get(0);
+            for (UserRatioDto d : this.userFibonacciList) {
+                if (this.selectedFibonacciPair != null && this.selectedFibonacciPair.equalsIgnoreCase(d.getNumerador())) { target = d; break; }
+            }
+            applyFibonacciDtoToForm(target);
+        }
+        loadFibonacciActiveCycles();
+        analyzeFibonacciPair();
+    }
+
+    private void applyFibonacciDtoToForm(UserRatioDto dto) {
+        if (dto == null) return;
+        this.selectedUserFibonacci = dto;
+        this.currentFibonacciId = dto.getId();
+        this.fibonacciExistsInDb = true;
+        this.selectedFibonacciPair = dto.getNumerador();
+        this.fibonacciTimeframe = dto.getTemporalidad() != null ? dto.getTemporalidad() : "1h";
+        this.fibonacciDaysBack = dto.getPeriodo() != null && dto.getPeriodo() > 0 ? dto.getPeriodo() : 180;
+        this.fibonacciPivotLen = dto.getPivotLen() != null ? dto.getPivotLen() : 5;
+        this.fibonacciMinImpAtr = dto.getMinImpAtr() != null ? dto.getMinImpAtr() : 2.5;
+        this.fibonacciMinAdx = dto.getMinAdx() != null ? dto.getMinAdx() : 18.0;
+        this.fibonacciTpMode = dto.getTpMode() != null ? dto.getTpMode() : "swing0";
+        this.fibonacciMinRr = dto.getMinRr() != null ? dto.getMinRr() : 1.3;
+        this.fibonacciOperar = Boolean.TRUE.equals(dto.getOperar());
+        this.fibonacciUsarBreakEven = Boolean.TRUE.equals(dto.getUsarBreakEven());
+        this.fibonacciUsarTSL = Boolean.TRUE.equals(dto.getUsarTSL());
+    }
+
+    public void loadUserFibonacciList() {
+        try {
+            Integer uid = getEffectiveUserId();
+            if (uid == null || this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/user-fibonacci/" + uid + "?idCuenta=" + this.selectedAccountId, String.class);
+            List<UserRatioDto> sl = parseGenericSingleStrategyList(resp);
+            sortSec1ByPlaDescThenAlpha(sl);
+            this.userFibonacciList = sl;
+        } catch (Exception e) { log.warn("Error cargando userFIBONACCI: {}", e.getMessage()); }
+    }
+
+    public void loadFibonacciActiveCycles() {
+        try {
+            if (this.selectedAccountId == null) return;
+            String resp = SHARED_REST_TEMPLATE.getForObject(backendUrl + "/api/v1/trades/active-summary-fibonacci/" + this.selectedAccountId, String.class);
+            this.fibonacciActiveTradesJson = (resp != null && !resp.isEmpty()) ? resp : "[]";
+        } catch (Exception e) { this.fibonacciActiveTradesJson = "[]"; }
+    }
+
+    public void pollFibonacciLive() {
+        if (!"FIBONACCI".equals(this.activeStrategy)) return;
+        loadFibonacciActiveCycles();
+    }
+
+    public void onFibonacciRowSelect(org.primefaces.event.SelectEvent<UserRatioDto> event) {
+        if (event != null && event.getObject() != null) { applyFibonacciDtoToForm(event.getObject()); analyzeFibonacciPair(); }
+    }
+
+    public void onSelectUserFibonacci(UserRatioDto dto) {
+        if (dto == null) return;
+        applyFibonacciDtoToForm(dto);
+        this.activeFibonacciAccordionIndex = "1";
+        analyzeFibonacciPair();
+        loadFibonacciActiveCycles();
+    }
+
+    public void onFibonacciSymbolChange() {
+        this.fibonacciExistsInDb = false; this.currentFibonacciId = null;
+        if (this.userFibonacciList != null && this.selectedFibonacciPair != null) {
+            for (UserRatioDto d : this.userFibonacciList) {
+                if (this.selectedFibonacciPair.equalsIgnoreCase(d.getNumerador())) { applyFibonacciDtoToForm(d); break; }
+            }
+        }
+        analyzeFibonacciPair();
+    }
+
+    public void onFibonacciBeTslChange() {
+        if (this.fibonacciExistsInDb && !isReadOnly()) saveUserFibonacci();
+        analyzeFibonacciPair();
+    }
+
+    public void onFibonacciOperarToggle() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (this.currentFibonacciId != null) p.put("id", this.currentFibonacciId);
+            p.put("idCuenta", this.selectedAccountId); p.put("symbol", this.selectedFibonacciPair); p.put("operar", this.fibonacciOperar);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-fibonacci/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserFibonacciList();
+        } catch (Exception e) { log.warn("Error toggle FIBONACCI: {}", e.getMessage()); }
+    }
+
+    public void onFibonacciOperarToggle(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("id", dto.getId()); p.put("operar", Boolean.TRUE.equals(dto.getOperar()));
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-fibonacci/update-operar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            if (this.currentFibonacciId != null && this.currentFibonacciId.equals(dto.getId())) this.fibonacciOperar = Boolean.TRUE.equals(dto.getOperar());
+            loadUserFibonacciList();
+        } catch (Exception e) { log.warn("Error toggle fila FIBONACCI: {}", e.getMessage()); }
+    }
+
+    public void saveUserFibonacci() {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            p.put("idUsuario", getEffectiveUserId()); p.put("idCuenta", this.selectedAccountId);
+            p.put("symbol", this.selectedFibonacciPair); p.put("temporalidad", this.fibonacciTimeframe);
+            p.put("periodo", this.fibonacciDaysBack); p.put("pivotLen", this.fibonacciPivotLen);
+            p.put("minImpAtr", this.fibonacciMinImpAtr); p.put("minAdx", this.fibonacciMinAdx);
+            p.put("tpMode", this.fibonacciTpMode); p.put("minRr", this.fibonacciMinRr);
+            p.put("operar", this.fibonacciOperar);
+            p.put("usarBreakEven", this.fibonacciUsarBreakEven); p.put("usarTSL", this.fibonacciUsarTSL);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+            h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> r = SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-fibonacci/guardar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            JsonNode n = SHARED_MAPPER.readTree(r.getBody());
+            if (n.has("id")) this.currentFibonacciId = n.path("id").asInt();
+            this.fibonacciExistsInDb = true;
+            loadUserFibonacciList(); analyzeFibonacciPair();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_INFO, "FIBONACCI Guardado", this.selectedFibonacciPair + " actualizado."));
+        } catch (Exception e) {
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error FIBONACCI", e.getMessage()));
+        }
+    }
+
+    public void deleteUserFibonacci(UserRatioDto dto) {
+        if (isReadOnly() || dto == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>(); p.put("id", dto.getId());
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            SHARED_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/user-fibonacci/borrar", new org.springframework.http.HttpEntity<>(p, h), String.class);
+            loadUserFibonacciList();
+        } catch (Exception e) { log.warn("Error borrando FIBONACCI: {}", e.getMessage()); }
+    }
+
+    public void borrarCurrentFibonacci() {
+        if (this.selectedUserFibonacci != null) { deleteUserFibonacci(this.selectedUserFibonacci); this.selectedUserFibonacci = null; this.currentFibonacciId = null; this.fibonacciExistsInDb = false; }
+    }
+
+    public void analyzeFibonacciPair() {
+        try {
+            if (this.selectedFibonacciPair == null || this.selectedFibonacciPair.trim().isEmpty()) return;
+            String encSym = java.net.URLEncoder.encode(this.selectedFibonacciPair, "UTF-8").replace("%2F", "/");
+            String url = backendUrl + "/api/v1/fibonacci/analysis/" + encSym
+                + "?timeframe=" + this.fibonacciTimeframe + "&days=" + this.fibonacciDaysBack
+                + "&pivotLen=" + this.fibonacciPivotLen + "&minImpAtr=" + this.fibonacciMinImpAtr
+                + "&minAdx=" + this.fibonacciMinAdx + "&tpMode=" + this.fibonacciTpMode
+                + "&minRr=" + this.fibonacciMinRr
+                + "&usarBreakEven=" + this.fibonacciUsarBreakEven + "&usarTSL=" + this.fibonacciUsarTSL
+                + (this.selectedAccountId != null ? ("&idCuenta=" + this.selectedAccountId) : "");
+            String resp = SHARED_REST_TEMPLATE.getForObject(url, String.class);
+            if (resp == null || resp.isEmpty()) return;
+            JsonNode root = SHARED_MAPPER.readTree(resp);
+            if (!"success".equalsIgnoreCase(root.path("status").asText())) return;
+            this.fibonacciHistoryJson = root.has("history") ? root.get("history").toString() : "[]";
+            this.fibonacciStateJson = root.has("currentState") ? root.get("currentState").toString() : "{}";
+            this.fibonacciSignalsJson = root.has("signals") ? root.get("signals").toString() : "[]";
+            this.fibonacciActiveTradesJson = root.has("activeTrades") ? root.get("activeTrades").toString() : "[]";
+            this.fibonacciRealTradesJson = root.has("realTrades") ? root.get("realTrades").toString() : "[]";
+            JsonNode bm = root.path("backtestMetrics");
+            SignalBacktestMetricsDto m = new SignalBacktestMetricsDto();
+            m.setTotalTrades(bm.path("totalTrades").asInt(0)); m.setWinningTrades(bm.path("winningTrades").asInt(0));
+            m.setLosingTrades(bm.path("losingTrades").asInt(0)); m.setWinRate(bm.path("winRate").asDouble(0.0));
+            m.setNetProfit(bm.path("netProfit").asDouble(0.0)); m.setProfitFactor(bm.path("profitFactor").asDouble(0.0));
+            m.setMaxDrawdown(bm.path("maxDrawdownPct").asDouble(0.0)); m.setTotalReturnPct(bm.path("totalReturnPct").asDouble(0.0));
+            applyStandardBtCapitalMetrics(m, bm, null);
+            this.fibonacciBtMetrics = m;
+            List<SignalTradeDto> btList = new ArrayList<>();
+            if (root.has("backtestTrades") && root.get("backtestTrades").isArray()) {
+                for (JsonNode tn : root.get("backtestTrades")) {
+                    SignalTradeDto td = new SignalTradeDto();
+                    td.setDirection(tn.path("direction").asText("")); td.setEntryDate(tn.path("entryDate").asText(""));
+                    td.setExitDate(tn.path("exitDate").asText("")); td.setEntryPriceA(tn.path("entryPriceA").asDouble(0.0));
+                    td.setExitPriceA(tn.path("exitPriceA").asDouble(0.0)); td.setPipsA(tn.path("pipsA").asDouble(0.0));
+                    double vp = tn.path("pnlUsd").asDouble(tn.path("pnl").asDouble(0.0)); td.setPnl(vp); td.setIsWin(vp >= 0.0);
+                    td.setExitReason(tn.path("exitReason").asText("")); applyStandardBtTradeFields(td, tn); btList.add(td);
+                }
+            }
+            this.fibonacciBtTradesList = btList;
+        } catch (Exception e) { log.warn("Error analizando FIBONACCI: {}", e.getMessage()); }
+    }
+
+    public void calibrarAutoFibonacci() { calibrarAutoStrategy("FIBONACCI"); }
+    public void closeFibonacciManual(String sym) { closeFibonacciManual(sym, null); }
+    public void closeFibonacciManual(String sym, Integer idTrade) {
+        if (isReadOnly() || this.selectedAccountId == null) return;
+        try {
+            java.util.Map<String, Object> p = new java.util.HashMap<>();
+            if (idTrade != null && idTrade > 0) p.put("idTrade", idTrade);
+            p.put("symbol", sym != null ? sym : this.selectedFibonacciPair);
+            org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders(); h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+            org.springframework.http.ResponseEntity<String> resp = OPTIMIZER_REST_TEMPLATE.postForEntity(backendUrl + "/api/v1/trades/close-fibonacci/" + this.selectedAccountId, new org.springframework.http.HttpEntity<>(p, h), String.class);
+            String msg = "Posición cerrada correctamente.";
+            javax.faces.application.FacesMessage.Severity sev = javax.faces.application.FacesMessage.SEVERITY_INFO;
+            if (resp != null && resp.getBody() != null) {
+                try {
+                    JsonNode jn = SHARED_MAPPER.readTree(resp.getBody());
+                    if (jn.has("message") && !jn.path("message").asText("").isEmpty()) msg = jn.path("message").asText();
+                    if ("error".equalsIgnoreCase(jn.path("status").asText(""))) sev = javax.faces.application.FacesMessage.SEVERITY_ERROR;
+                } catch (Exception ignored) {}
+            }
+            loadUserFibonacciList(); analyzeFibonacciPair(); loadFibonacciActiveCycles();
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(sev, "Cierre FIBONACCI", msg));
+        } catch (Exception e) {
+            log.warn("Error cierre FIBONACCI: {}", e.getMessage());
+            javax.faces.context.FacesContext.getCurrentInstance().addMessage(null,
+                new javax.faces.application.FacesMessage(javax.faces.application.FacesMessage.SEVERITY_ERROR, "Error Cierre FIBONACCI", e.getMessage()));
+        }
+    }
+
+    public void cerrarPosicionFibonacciPorParam() {
+        javax.faces.context.FacesContext fc = javax.faces.context.FacesContext.getCurrentInstance();
+        String sym = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeSymbol") : null;
+        String idStr = fc != null ? fc.getExternalContext().getRequestParameterMap().get("closeTradeId") : null;
+        Integer tid = null;
+        try { if (idStr != null && !idStr.trim().isEmpty()) tid = Integer.parseInt(idStr.trim()); } catch (Exception ignored) {}
+        closeFibonacciManual(sym, tid);
+    }
+
+
 
     private RealTradesSummaryDto buildRealTradesSummary(JsonNode sNode) {
         RealTradesSummaryDto sum = new RealTradesSummaryDto();
@@ -18437,6 +18815,7 @@ public class DashboardBean implements Serializable {
         else if ("SWING4H".equalsIgnoreCase(strategyKey)) src = this.swing4hBtTradesList;
         else if ("PENDULUM".equalsIgnoreCase(strategyKey)) src = this.pendulumBtTradesList;
         else if ("SWEEP".equalsIgnoreCase(strategyKey)) src = this.sweepBtTradesList;
+        else if ("FIBONACCI".equalsIgnoreCase(strategyKey)) src = this.fibonacciBtTradesList;
         if (src == null || src.isEmpty()) return "[]";
         try {
             List<java.util.Map<String, Object>> arr = new ArrayList<>();
@@ -18484,6 +18863,7 @@ public class DashboardBean implements Serializable {
             else if ("SWING4H".equalsIgnoreCase(strategyKey)) this.swing4hRealTradesSummary = sum;
             else if ("PENDULUM".equalsIgnoreCase(strategyKey)) this.pendulumRealTradesSummary = sum;
             else if ("SWEEP".equalsIgnoreCase(strategyKey)) this.sweepRealTradesSummary = sum;
+            else if ("FIBONACCI".equalsIgnoreCase(strategyKey)) this.fibonacciRealTradesSummary = sum;
             JsonNode tradesNode = root.path("trades");
             String rawTradesJson = (tradesNode != null && tradesNode.isArray()) ? tradesNode.toString() : "[]";
             if ("VWAP".equalsIgnoreCase(strategyKey)) this.vwapRealTradesJson = rawTradesJson;
@@ -18492,6 +18872,7 @@ public class DashboardBean implements Serializable {
             else if ("SWING4H".equalsIgnoreCase(strategyKey)) this.swing4hRealTradesJson = rawTradesJson;
             else if ("PENDULUM".equalsIgnoreCase(strategyKey)) this.pendulumRealTradesJson = rawTradesJson;
             else if ("SWEEP".equalsIgnoreCase(strategyKey)) this.sweepRealTradesJson = rawTradesJson;
+            else if ("FIBONACCI".equalsIgnoreCase(strategyKey)) this.fibonacciRealTradesJson = rawTradesJson;
             if (tradesNode.isArray()) {
                 for (JsonNode tn : tradesNode) {
                     RealTradeItemDto it = new RealTradeItemDto();
@@ -18749,6 +19130,12 @@ public class DashboardBean implements Serializable {
                     onSweepSymbolChange();
                 }
                 this.activeSweepAccordionIndex = "1";
+            } else if ("FIBONACCI".equals(st)) {
+                if (!sym.isEmpty()) {
+                    setSelectedFibonacciPair(sym);
+                    onFibonacciSymbolChange();
+                }
+                this.activeFibonacciAccordionIndex = "1";
             } else if ("RATIOS".equals(st)) {
                 if (!sym.isEmpty() && this.userRatiosList != null) {
                     for (UserRatioDto ur : this.userRatiosList) {

@@ -638,6 +638,7 @@
                 #strategySwing4hWrapper ,
                 #strategyPendulumWrapper ,
                 #strategySweepWrapper ,
+                #strategyFibonacciWrapper ,
                 #strategySpeedBotWrapper {
                     width: 100% !important;
                     max-width: 100% !important;
@@ -2678,6 +2679,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav ,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav ,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav ,
             #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav {
                 height: 48px !important;
                 min-height: 48px !important;
@@ -2876,6 +2878,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav ,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav ,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav ,
                 #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav {
                     height: 46px !important;
                     min-height: 46px !important;
@@ -2898,6 +2901,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
                 #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
                     flex-shrink: 0 !important;
                 }
@@ -2914,6 +2918,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
                 #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
                     padding: 0 5px !important;
                 }
@@ -2946,6 +2951,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav svg,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav svg,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav svg,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav svg,
                 #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategyVwapWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
@@ -2954,6 +2960,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
                 #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
                 #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
                 #strategyVwapWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
@@ -2962,6 +2969,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
                 #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
                 #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
                 #strategyVwapWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
@@ -2969,6 +2977,7 @@
                 #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
                 #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
                 #strategySweepWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
                 #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
                     width: 24px !important;
                     height: 22px !important;
@@ -3010,6 +3019,8 @@
             body.device-mobile #strategySwing4hWrapper .ui-tabs .ui-tabs-nav ,
             body.device-mobile #strategyPendulumWrapper .ui-tabs .ui-tabs-nav ,
             body.device-mobile #strategySweepWrapper .ui-tabs .ui-tabs-nav ,
+            body.device-mobile #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav ,
             body.device-mobile #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav {
                 height: 46px !important;
                 min-height: 46px !important;
@@ -3053,6 +3064,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header ,
             #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header {
                 flex-shrink: 0 !important;
                 height: 36px !important;
@@ -3084,6 +3096,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a ,
             #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header a {
                 height: 100% !important;
                 min-height: 100% !important;
@@ -3112,6 +3125,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a ,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a ,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a ,
             #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav li.ui-tabs-header:first-child a {
                 height: 100% !important;
                 padding: 0 10px !important;
@@ -3146,6 +3160,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav svg,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav svg,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav svg,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav svg,
             #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategyVwapWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
@@ -3154,6 +3169,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .grafica-tab-icon,
             #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
             #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
             #strategyVwapWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
@@ -3162,6 +3178,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .backtest-tab-icon,
             #strategyQTrendWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
             #strategyIchimokuWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
             #strategyVwapWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon,
@@ -3169,6 +3186,7 @@
             #strategySwing4hWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
             #strategyPendulumWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
             #strategySweepWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
+            #strategyFibonacciWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon ,
             #strategySpeedBotWrapper .ui-tabs .ui-tabs-nav .hechos-tab-icon {
                 width: 34px !important;
                 height: 30px !important;
@@ -3394,6 +3412,8 @@
             #strategyPendulumWrapper { border-top: 3.5px solid #c026d3 !important; border-radius: 14px !important; }
             .strategy-bar-sweep { background: linear-gradient(90deg, rgba(21,128,61,0.12), rgba(21,128,61,0.04)) !important; border-color: rgba(21,128,61,0.35) !important; }
             #strategySweepWrapper { border-top: 3.5px solid #15803d !important; border-radius: 14px !important; }
+            .strategy-bar-fibonacci { background: linear-gradient(90deg, rgba(217,119,6,0.14), rgba(217,119,6,0.04)) !important; border-color: rgba(217,119,6,0.38) !important; }
+            #strategyFibonacciWrapper { border-top: 3.5px solid #d97706 !important; border-radius: 14px !important; }
 
             /* --- ESTRATEGIA 8: VWAP (INDIGO / EMA 9/21 + VWAP + ADX #4f46e5) --- */
             .strategy-bar-vwap {
@@ -3743,7 +3763,7 @@
             <h:panelGroup id="strategyBarWrap" layout="block" style="width: 100%;">
             <h:inputHidden id="activeStrategyHidden" value="#{dashboardBean.activeStrategy}" />
             <div id="strategySelectorBar"
-                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : (dashboardBean.activeStrategy eq 'VWAP' ? 'strategy-bar-vwap' : (dashboardBean.activeStrategy eq 'PATRON4H' ? 'strategy-bar-patron4h' : (dashboardBean.activeStrategy eq 'SPEEDBOT' ? 'strategy-bar-speedbot' : (dashboardBean.activeStrategy eq 'SWING4H' ? 'strategy-bar-swing4h' : (dashboardBean.activeStrategy eq 'PENDULUM' ? 'strategy-bar-pendulum' : (dashboardBean.activeStrategy eq 'SWEEP' ? 'strategy-bar-sweep' : 'strategy-bar-ratios')))))))))))}"
+                class="#{dashboardBean.activeStrategy eq 'CART' ? 'strategy-bar-cart' : (dashboardBean.activeStrategy eq 'SNIPER' ? 'strategy-bar-sniper' : (dashboardBean.activeStrategy eq 'BREAKOUT' ? 'strategy-bar-breakout' : (dashboardBean.activeStrategy eq 'SILVERBULLET' ? 'strategy-bar-silverbullet' : (dashboardBean.activeStrategy eq 'QTREND' ? 'strategy-bar-qtrend' : (dashboardBean.activeStrategy eq 'ICHIMOKU' ? 'strategy-bar-ichimoku' : (dashboardBean.activeStrategy eq 'VWAP' ? 'strategy-bar-vwap' : (dashboardBean.activeStrategy eq 'PATRON4H' ? 'strategy-bar-patron4h' : (dashboardBean.activeStrategy eq 'SPEEDBOT' ? 'strategy-bar-speedbot' : (dashboardBean.activeStrategy eq 'SWING4H' ? 'strategy-bar-swing4h' : (dashboardBean.activeStrategy eq 'PENDULUM' ? 'strategy-bar-pendulum' : (dashboardBean.activeStrategy eq 'SWEEP' ? 'strategy-bar-sweep' : (dashboardBean.activeStrategy eq 'FIBONACCI' ? 'strategy-bar-fibonacci' : 'strategy-bar-ratios'))))))))))))}"
                 style="display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; height: 64px; min-height: 64px; max-height: 64px; box-sizing: border-box; margin-bottom: 6px; border: 1px solid var(--border-soft); border-radius: 12px; box-shadow: var(--neu-shadow-flat); flex-shrink: 0; transition: all 0.25s ease; width: 100%; max-width: 100%; overflow: hidden;">
                 <div style="display: flex; align-items: center; gap: 8px; height: 100%; flex-shrink: 0;">
                     <h:panelGroup id="globalUserSelectorGroup" layout="block" rendered="#{securityBean.admin}"
@@ -3952,6 +3972,24 @@
                         </svg>
                     </p:commandLink>
 
+                    <!-- RUBRO M: FIBONACCI -->
+                    <p:commandLink id="btnStratFibonacci" action="#{dashboardBean.selectStrategy('FIBONACCI')}"
+                        process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
+                        onclick="switchStrategyView('FIBONACCI', true);" oncomplete="switchStrategyView('FIBONACCI', false);"
+                        title="🟡 FIBONACCI: Golden Zone Pullback (0.50–0.618 · EMA 50/200 · 1h/4h)"
+                        styleClass="strategy-btn-circle"
+                        style="#{dashboardBean.activeStrategy eq 'FIBONACCI' ? 'background: linear-gradient(135deg, #d97706 0%, #b45309 100%); color: #ffffff; box-shadow: 0 6px 16px rgba(217, 119, 6, 0.45), 0 2px 4px rgba(180, 83, 9, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6); border: 1px solid #d97706; transform: translateY(-2px);' : 'background: var(--bg-surface); color: #d97706; border: 1px solid var(--border-soft); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);'}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"
+                            style="display: inline-block; vertical-align: middle; flex-shrink: 0; pointer-events: none;">
+                            <rect x="3" y="3" width="18" height="18" rx="2" stroke-opacity="0.35" />
+                            <path d="M21 21A18 18 0 0 1 3 3" />
+                            <path d="M3 3A11 11 0 0 1 14 14" />
+                            <path d="M14 14A7 7 0 0 1 7 21" />
+                            <path d="M7 21A4 4 0 0 1 3 17" />
+                        </svg>
+                    </p:commandLink>
+
                     <!-- RUBRO A: SNIPER -->
                     <p:commandLink id="btnStratSniper" action="#{dashboardBean.selectStrategy('SNIPER')}"
                         process="@this" update=":aetherForm:strategyBarWrap :aetherForm:activeStrategyContainer"
@@ -4094,6 +4132,11 @@
                 <h:panelGroup id="stratPanelSweep" layout="block" style="display: contents;" rendered="#{dashboardBean.activeStrategy eq 'SWEEP'}">
                     <ui:include src="/sweep.xhtml" />
                 </h:panelGroup>
+
+                <!-- ESTRATEGIA 14: FIBONACCI (Golden Zone Pullback 0.50 - 0.618) -->
+                <h:panelGroup id="stratPanelFibonacci" layout="block" style="display: contents;" rendered="#{dashboardBean.activeStrategy eq 'FIBONACCI'}">
+                    <ui:include src="/fibonacci.xhtml" />
+                </h:panelGroup>
             </h:panelGroup>
 
             <script>
@@ -4112,7 +4155,8 @@
                     'SPEEDBOT': 'speedBotLivePollWidget',
                     'SWING4H': 'swing4hLivePollWidget',
                     'PENDULUM': 'pendulumLivePollWidget',
-                    'SWEEP': 'sweepLivePollWidget'
+                    'SWEEP': 'sweepLivePollWidget',
+                    'FIBONACCI': 'fibonacciLivePollWidget'
                 };
                 Object.keys(pollMap).forEach(function (key) {
                     try {
@@ -4262,6 +4306,7 @@
                 var isSwing4h = (s === 'SWING4H');
                 var isPendulum = (s === 'PENDULUM');
                 var isSweep = (s === 'SWEEP');
+                var isFibonacci = (s === 'FIBONACCI');
                 syncStrategyLivePolls(s);
 
                 var rWrap = document.getElementById('strategyRatiosWrapper');
@@ -4277,16 +4322,17 @@
                 var sw4Wrap = document.getElementById('strategySwing4hWrapper');
                 var pndWrap = document.getElementById('strategyPendulumWrapper');
                 var swpWrap = document.getElementById('strategySweepWrapper');
+                var fibWrap = document.getElementById('strategyFibonacciWrapper');
                 var bar = document.getElementById('strategySelectorBar');
                 var barIcon = document.getElementById('activeStrategyBarIcon');
                 var badge = document.getElementById('activeStrategyBadge');
 
                 if (bar) {
-                    bar.classList.remove('strategy-bar-ratios', 'strategy-bar-cart', 'strategy-bar-sniper', 'strategy-bar-breakout', 'strategy-bar-silverbullet', 'strategy-bar-qtrend', 'strategy-bar-ichimoku', 'strategy-bar-vwap', 'strategy-bar-patron4h', 'strategy-bar-speedbot', 'strategy-bar-swing4h', 'strategy-bar-pendulum', 'strategy-bar-sweep');
-                    bar.classList.add(isCart ? 'strategy-bar-cart' : (isSniper ? 'strategy-bar-sniper' : (isBreakout ? 'strategy-bar-breakout' : (isSilverBullet ? 'strategy-bar-silverbullet' : (isQTrend ? 'strategy-bar-qtrend' : (isIchimoku ? 'strategy-bar-ichimoku' : (isVwap ? 'strategy-bar-vwap' : (isPatron4h ? 'strategy-bar-patron4h' : (isSpeedBot ? 'strategy-bar-speedbot' : (isSwing4h ? 'strategy-bar-swing4h' : (isPendulum ? 'strategy-bar-pendulum' : (isSweep ? 'strategy-bar-sweep' : 'strategy-bar-ratios'))))))))))));
+                    bar.classList.remove('strategy-bar-ratios', 'strategy-bar-cart', 'strategy-bar-sniper', 'strategy-bar-breakout', 'strategy-bar-silverbullet', 'strategy-bar-qtrend', 'strategy-bar-ichimoku', 'strategy-bar-vwap', 'strategy-bar-patron4h', 'strategy-bar-speedbot', 'strategy-bar-swing4h', 'strategy-bar-pendulum', 'strategy-bar-sweep', 'strategy-bar-fibonacci');
+                    bar.classList.add(isCart ? 'strategy-bar-cart' : (isSniper ? 'strategy-bar-sniper' : (isBreakout ? 'strategy-bar-breakout' : (isSilverBullet ? 'strategy-bar-silverbullet' : (isQTrend ? 'strategy-bar-qtrend' : (isIchimoku ? 'strategy-bar-ichimoku' : (isVwap ? 'strategy-bar-vwap' : (isPatron4h ? 'strategy-bar-patron4h' : (isSpeedBot ? 'strategy-bar-speedbot' : (isSwing4h ? 'strategy-bar-swing4h' : (isPendulum ? 'strategy-bar-pendulum' : (isSweep ? 'strategy-bar-sweep' : (isFibonacci ? 'strategy-bar-fibonacci' : 'strategy-bar-ratios')))))))))))));
                 }
                 if (barIcon) {
-                    barIcon.style.color = isCart ? '#0d9488' : (isSniper ? '#b47b2b' : (isBreakout ? '#ea580c' : (isSilverBullet ? '#475569' : (isQTrend ? '#7c3aed' : (isIchimoku ? '#0891b2' : (isVwap ? '#4f46e5' : (isPatron4h ? '#059669' : (isSpeedBot ? '#e11d48' : (isSwing4h ? '#0284c7' : (isPendulum ? '#c026d3' : (isSweep ? '#15803d' : '#0284c7')))))))))));
+                    barIcon.style.color = isCart ? '#0d9488' : (isSniper ? '#b47b2b' : (isBreakout ? '#ea580c' : (isSilverBullet ? '#475569' : (isQTrend ? '#7c3aed' : (isIchimoku ? '#0891b2' : (isVwap ? '#4f46e5' : (isPatron4h ? '#059669' : (isSpeedBot ? '#e11d48' : (isSwing4h ? '#0284c7' : (isPendulum ? '#c026d3' : (isSweep ? '#15803d' : (isFibonacci ? '#d97706' : '#0284c7'))))))))))));
                 }
                 if (badge) {
                     if (isCart) {
@@ -4325,6 +4371,9 @@
                     } else if (isSweep) {
                         badge.style.background = 'rgba(21, 128, 61, 0.15)'; badge.style.color = '#166534'; badge.style.border = '1.5px solid #15803d';
                         badge.innerHTML = '<i class="pi pi-replay" style="font-size: 0.95rem;"></i><span>ESTRATEGIA ACTIVA: <b>SWEEP</b></span>';
+                    } else if (isFibonacci) {
+                        badge.style.background = 'rgba(217, 119, 6, 0.15)'; badge.style.color = '#b45309'; badge.style.border = '1.5px solid #d97706';
+                        badge.innerHTML = '<i class="pi pi-compass" style="font-size: 0.95rem;"></i><span>ESTRATEGIA ACTIVA: <b>FIBONACCI</b></span>';
                     } else {
                         badge.style.background = 'rgba(2, 132, 199, 0.15)'; badge.style.color = '#0369a1'; badge.style.border = '1.5px solid #0284c7';
                         badge.innerHTML = '<span style="display:inline-block;width:22px;height:16px;-webkit-mask:url(\'' + (window._atalaiaContextPath || '/ATALA.ia') + '/resources/images/ratio.png\') no-repeat center / contain;mask:url(\'' + (window._atalaiaContextPath || '/ATALA.ia') + '/resources/images/ratio.png\') no-repeat center / contain;background-color:currentColor;vertical-align:middle;margin-right:6px;"></span><span>ESTRATEGIA ACTIVA: <b>RATIOS</b></span>';
@@ -4343,9 +4392,10 @@
                     else if (isSwing4h) showActiveModule('SWING4H (Donchian + EMA50 · 4h)', 'pi pi-chart-line');
                     else if (isPendulum) showActiveModule('PENDULUM (Reversión en Rango)', 'pi pi-arrows-v');
                     else if (isSweep) showActiveModule('SWEEP (Falsa Ruptura · 1h)', 'pi pi-replay');
+                    else if (isFibonacci) showActiveModule('FIBONACCI (Golden Zone · 1h/4h)', 'pi pi-compass');
                     else showActiveModule('RATIOS (2 Pares)', 'pi pi-percentage');
                 }
-                if (rWrap) rWrap.style.display = (!isCart && !isSniper && !isBreakout && !isSilverBullet && !isQTrend && !isIchimoku && !isVwap && !isPatron4h && !isSpeedBot && !isSwing4h && !isPendulum && !isSweep) ? 'flex' : 'none';
+                if (rWrap) rWrap.style.display = (!isCart && !isSniper && !isBreakout && !isSilverBullet && !isQTrend && !isIchimoku && !isVwap && !isPatron4h && !isSpeedBot && !isSwing4h && !isPendulum && !isSweep && !isFibonacci) ? 'flex' : 'none';
                 if (cWrap) cWrap.style.display = isCart ? 'flex' : 'none';
                 if (sWrap) sWrap.style.display = isSniper ? 'flex' : 'none';
                 if (bWrap) bWrap.style.display = isBreakout ? 'flex' : 'none';
@@ -4358,6 +4408,7 @@
                 if (sw4Wrap) sw4Wrap.style.display = isSwing4h ? 'flex' : 'none';
                 if (pndWrap) pndWrap.style.display = isPendulum ? 'flex' : 'none';
                 if (swpWrap) swpWrap.style.display = isSweep ? 'flex' : 'none';
+                if (fibWrap) fibWrap.style.display = isFibonacci ? 'flex' : 'none';
 
                 if (!skipRender) {
                     var doRender = function () {
@@ -4393,6 +4444,9 @@
                         } else if (isSweep) {
                             if (typeof renderSweepChart === 'function') renderSweepChart(false);
                             if (typeof renderSweepActivePositions === 'function') renderSweepActivePositions();
+                        } else if (isFibonacci) {
+                            if (typeof renderFibonacciChart === 'function') renderFibonacciChart(false);
+                            if (typeof renderFibonacciActivePositions === 'function') renderFibonacciActivePositions();
                         } else {
                             if (typeof renderAetherChart === 'function') renderAetherChart();
                         }
@@ -4403,7 +4457,7 @@
                         setTimeout(doRender, 80);
                     }
                     setTimeout(function () {
-                        var activeWrap = isCart ? cWrap : (isSniper ? sWrap : (isBreakout ? bWrap : (isSilverBullet ? sbWrap : (isQTrend ? qtWrap : (isIchimoku ? icWrap : (isVwap ? vwWrap : (isPatron4h ? p4Wrap : (isSpeedBot ? spbWrap : (isSwing4h ? sw4Wrap : (isPendulum ? pndWrap : (isSweep ? swpWrap : rWrap)))))))))));
+                        var activeWrap = isCart ? cWrap : (isSniper ? sWrap : (isBreakout ? bWrap : (isSilverBullet ? sbWrap : (isQTrend ? qtWrap : (isIchimoku ? icWrap : (isVwap ? vwWrap : (isPatron4h ? p4Wrap : (isSpeedBot ? spbWrap : (isSwing4h ? sw4Wrap : (isPendulum ? pndWrap : (isSweep ? swpWrap : (isFibonacci ? fibWrap : rWrap))))))))))));
                         if (activeWrap && activeWrap.style.display !== 'none') {
                             var cvs = activeWrap.querySelector('canvas');
                             if (cvs && (cvs.width === 0 || cvs.height === 0)) {

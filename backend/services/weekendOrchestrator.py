@@ -153,6 +153,7 @@ def _buildWeeklyPerformanceMatrixSectionHtml(
         ("SNIPER", "SNIPER", "#b47b2b"),
         ("SPEEDBOT", "SPEEDBOT", "#e11d48"),
         ("SWEEP", "SWEEP", "#15803d"),
+        ("FIBONACCI", "FIBONACCI", "#d97706"),
         ("BREAKOUT", "BREAKOUT", "#ea580c"),
     ]
     strat_alias = {
@@ -161,7 +162,7 @@ def _buildWeeklyPerformanceMatrixSectionHtml(
         "SILVERBULLET": "SILVERBULLET", "SILVER BULLET": "SILVERBULLET",
         "QTREND": "QTREND", "ICHIMOKU": "ICHIMOKU", "VWAP": "VWAP",
         "PATRON4H": "PATRON4H", "SWING4H": "SWING4H", "PENDULUM": "PENDULUM", "SNIPER": "SNIPER",
-        "SPEEDBOT": "SPEEDBOT", "SWEEP": "SWEEP", "BREAKOUT": "BREAKOUT",
+        "SPEEDBOT": "SPEEDBOT", "SWEEP": "SWEEP", "FIBONACCI": "FIBONACCI", "BREAKOUT": "BREAKOUT",
     }
 
     matrix: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -1387,6 +1388,7 @@ async def dispatchCalibrationChangesSummaryViaTelegram(since_dt: datetime = None
         ("SWING4H",      "userSWING4H",      "symbol"),
         ("PENDULUM",     "userPENDULUM",     "symbol"),
         ("SWEEP",        "userSWEEP",        "symbol"),
+        ("FIBONACCI",    "userFIBONACCI",    "symbol"),
     ]
 
     db = SessionLocal()

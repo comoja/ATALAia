@@ -183,7 +183,7 @@ startServices() {
     fi
 
     # --- 5. LEVANTAR MICROSERVICIOS DE ESTRATEGIAS (1 INSTANCIA CADA UNO) ---
-    strategyDaemons=(microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep)
+    strategyDaemons=(microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep microFibonacci)
     for strat in "${strategyDaemons[@]}"; do
         stratScript="$scriptDir/${strat}.py"
         if [ -f "$stratScript" ] && ! pgrep -f "$stratScript" >/dev/null 2>&1; then
@@ -261,7 +261,7 @@ startServices() {
             fi
 
             # Watchdog Microservicios de Estrategias (asegura exactamente 1 instancia por estrategia)
-            for strat in microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep; do
+            for strat in microRatio microCart microSniper microBreakout microSilverBullet microQTrend microIchimoku microVwap microPatron4h microSpeedBot microSwing4h microPendulum microSweep microFibonacci; do
                 stratScript="$scriptDir/${strat}.py"
                 if [ -f "$stratScript" ]; then
                     runningPids=$(pgrep -f "(^|/)${strat}\.py" 2>/dev/null || true)
