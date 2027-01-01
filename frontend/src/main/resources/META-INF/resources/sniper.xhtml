@@ -1114,7 +1114,7 @@
                                     </p:column>
                                     <p:column headerText="Fecha Entrada" style="width: 12%; text-align: center;">
                                         <h:outputText value="#{st.entryDate}"
-                                            style="font-weight: 700; font-size: 0.95rem; color: #0f172a;" />
+                                            style="font-weight: 700; font-size: 1.05rem; color: #0f172a;" />
                                     </p:column>
                                     <p:column headerText="Px Entrada" style="width: 9%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                         <h:outputText value="#{st.entryPriceA}" style="font-weight: 800; font-size: 1.05rem; color: #0f172a;">
@@ -1134,7 +1134,7 @@
                                     </p:column>
                                     <p:column headerText="Motivo Cierre" style="width: 12%; text-align: center;">
                                         <span
-                                            style="display: inline-block; padding: 2px 7px; border-radius: 5px; font-weight: 800; font-size: 0.76rem; background: #{st.exitReason.contains('Take Profit') ? '#dcfce7' : (st.exitReason.contains('Break-Even') ? '#e0f2fe' : (st.exitReason.contains('Trailing') ? '#fef3c7' : '#fee2e2'))}; color: #{st.exitReason.contains('Take Profit') ? '#15803d' : (st.exitReason.contains('Break-Even') ? '#0369a1' : (st.exitReason.contains('Trailing') ? '#b45309' : '#b91c1c'))};">
+                                            class="atalaia-motivo-cell" style="padding: 2px 6px; border-radius: 5px; font-weight: 800; background: #{st.exitReason.contains('Take Profit') ? '#dcfce7' : (st.exitReason.contains('Break-Even') ? '#e0f2fe' : (st.exitReason.contains('Trailing') ? '#fef3c7' : '#fee2e2'))}; color: #{st.exitReason.contains('Take Profit') ? '#15803d' : (st.exitReason.contains('Break-Even') ? '#0369a1' : (st.exitReason.contains('Trailing') ? '#b45309' : '#b91c1c'))};">
                                             #{st.exitReason}
                                         </span>
                                     </p:column>
@@ -1377,10 +1377,10 @@
                                         <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                                     </p:column>
                                     <p:column headerText="Apertura" style="text-align: center; width: 12%;">
-                                        <span style="font-weight: #{rt.isSubtotal ? '800' : 'normal'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
+                                        <span class="atalaia-date-cell" style="font-weight: #{rt.isSubtotal ? '800' : '600'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
                                     </p:column>
                                     <p:column headerText="Cierre" style="text-align: center; width: 12%;">
-                                        <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
+                                        <span class="atalaia-date-cell">#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                                     </p:column>
                                 </p:dataTable>
                             </div>

@@ -1006,7 +1006,12 @@ public class DashboardBean implements Serializable {
         public void setReturnPct(Double returnPct) { this.returnPct = returnPct; }
         public Double getPnl() { return pnl; }
         public void setPnl(Double pnl) { this.pnl = pnl; }
-        public String getExitReason() { return exitReason; }
+        public String getExitReason() {
+            if (exitReason == null) return "";
+            String clean = exitReason.trim().replace('_', ' ');
+            if ("BREAKEVEN".equalsIgnoreCase(clean)) return "BREAK EVEN";
+            return clean;
+        }
         public void setExitReason(String exitReason) { this.exitReason = exitReason; }
         public Boolean getIsWin() { return isWin; }
         public void setIsWin(Boolean isWin) { this.isWin = isWin; }

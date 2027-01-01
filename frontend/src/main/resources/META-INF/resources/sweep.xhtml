@@ -648,7 +648,7 @@
                                 </span>
                             </p:column>
                             <p:column headerText="Fecha Entrada" style="width: 13%; text-align: center;">
-                                <span style="font-weight: 700; color: #0f172a; font-size: 0.82rem;">#{bt.entryDate}</span>
+                                <span class="atalaia-date-cell" style="font-weight: 700; color: #0f172a;">#{bt.entryDate}</span>
                             </p:column>
                             <p:column headerText="Px Entrada" style="width: 10%; text-align: right;" styleClass="atalaia-hechos-hide-mobile">
                                 <h:outputText value="#{bt.entryPriceA}"><f:convertNumber pattern="#,##0.00000" /></h:outputText>
@@ -675,7 +675,7 @@
                                 <span style="font-weight: 800; color: #0284c7;">$#{bt.formattedAccumCapital}</span>
                             </p:column>
                             <p:column headerText="Motivo" style="width: 10%; text-align: center;">
-                                <span style="font-weight: 700; font-size: 0.76rem; color: #64748b;">#{bt.exitReason}</span>
+                                <span class="atalaia-motivo-cell" style="color: #64748b;">#{bt.exitReason}</span>
                             </p:column>
                         </p:dataTable>
                     </div>
@@ -819,10 +819,10 @@
                                 <span>#{rt.isSubtotal ? '-' : rt.formattedExitPrice}</span>
                             </p:column>
                             <p:column headerText="Apertura" style="text-align: center; width: 12%;">
-                                <span style="font-weight: #{rt.isSubtotal ? '800' : 'normal'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
+                                <span class="atalaia-date-cell" style="font-weight: #{rt.isSubtotal ? '800' : '600'};">#{rt.isSubtotal ? (rt.tradeCount += ' ops') : rt.openTime}</span>
                             </p:column>
                             <p:column headerText="Cierre" style="text-align: center; width: 12%;">
-                                <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
+                                <span class="atalaia-date-cell">#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                             </p:column>
                         </p:dataTable>
                     </div>

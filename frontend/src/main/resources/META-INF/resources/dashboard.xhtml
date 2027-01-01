@@ -453,6 +453,59 @@
                 padding: 4px 16px !important;
             }
 
+            /* Tamaño de fuente uniforme (1.05rem) para fechas y columna Motivo (2 líneas sin guion bajo) en todos los modos */
+            .atalaia-date-cell {
+                font-size: 1.05rem !important;
+                line-height: 1.25 !important;
+                white-space: normal !important;
+            }
+
+            .atalaia-motivo-cell {
+                font-size: 1.0rem !important;
+                font-weight: 700 !important;
+                white-space: normal !important;
+                line-height: 1.15 !important;
+                display: inline-block !important;
+                max-width: 115px;
+                text-align: center;
+                word-break: break-word;
+            }
+
+            /* En celular (BackTest y Hechos): mostrar solo los iconos en las sub-pestañas internas */
+            @media (max-width: 768px) {
+                .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+                .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a .hechos-subtab-title {
+                    font-size: 0 !important;
+                    line-height: 1 !important;
+                    padding: 7px 14px !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    gap: 0 !important;
+                }
+                .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a i.pi {
+                    font-size: 1.22rem !important;
+                    margin: 0 !important;
+                }
+            }
+            html[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+            html[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a .hechos-subtab-title,
+            body[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a,
+            body[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a .hechos-subtab-title {
+                font-size: 0 !important;
+                line-height: 1 !important;
+                padding: 7px 14px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 0 !important;
+            }
+            html[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a i.pi,
+            body[data-device="mobile"] .compact-inner-tabs.ui-tabs .ui-tabs-nav li.ui-tabs-header a i.pi {
+                font-size: 1.22rem !important;
+                margin: 0 !important;
+            }
+
             .control-row {
                 margin-bottom: 12px;
             }

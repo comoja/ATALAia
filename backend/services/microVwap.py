@@ -170,6 +170,12 @@ def calculateVwapAnalysis(
     vwArr = vwapS.values
     adxArr = adxS.values
     atrArr = atrS.values
+    _closeS = df["close"].astype(float)
+    _delta = _closeS.diff()
+    _avgGain = _delta.clip(lower=0.0).ewm(alpha=1.0 / 14.0, adjust=False).mean()
+    _avgLoss = (-_delta).clip(lower=0.0).ewm(alpha=1.0 / 14.0, adjust=False).mean()
+    _rs = _avgGain / _avgLoss.replace(0.0, np.nan)
+    rsiArr = (100.0 - (100.0 / (1.0 + _rs))).fillna(50.0).values
     idxList = df.index
     pipMult = _getPipMultiplier(symbol)
 
@@ -338,13 +344,15 @@ def calculateVwapAnalysis(
         #    a) Ventana fresca acotada a max 6 velas (evita entradas tardías tras el cruce)
         #    b) Aceleración ADX: no entrar si ADX viene cayendo > 1 pt (impulso debilitado)
         #    c) Anti-persecución: precio no sobreextendido > 1.5x ATR respecto a EMA rápida
+        #    d) Filtro direccional RSI(14): >= 55 en largos, <= 45 en cortos (validado en backtest)
         effMaxAge = min(6, max(2, int(maxCrossAge or 4)))
         prevAdx = float(adxArr[i - 1])
         adxFresh = adx >= (prevAdx - 1.0)
-        if crossUpAge <= effMaxAge and ef > es and cl > ef and cl > vw and adx >= float(minAdx) and adxFresh and cl > op and (atr <= 0 or (cl - ef) <= 1.5 * atr):
+        rsi = float(rsiArr[i])
+        if crossUpAge <= effMaxAge and ef > es and cl > ef and cl > vw and adx >= float(minAdx) and adxFresh and rsi >= 55.0 and cl > op and (atr <= 0 or (cl - ef) <= 1.5 * atr):
             slCand = min(lo, es) - (0.15 * atr)
             pendingLong = (hi, slCand, i)
-        elif crossDnAge <= effMaxAge and ef < es and cl < ef and cl < vw and adx >= float(minAdx) and adxFresh and cl < op and (atr <= 0 or (ef - cl) <= 1.5 * atr):
+        elif crossDnAge <= effMaxAge and ef < es and cl < ef and cl < vw and adx >= float(minAdx) and adxFresh and rsi <= 45.0 and cl < op and (atr <= 0 or (ef - cl) <= 1.5 * atr):
             slCand = max(hi, es) + (0.15 * atr)
             pendingShort = (lo, slCand, i)
 

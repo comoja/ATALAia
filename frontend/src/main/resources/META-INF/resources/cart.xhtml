@@ -1500,7 +1500,7 @@
                                             ? (rt.tradeCount += ' ops') : rt.openTime}</span>
                                     </p:column>
                                     <p:column headerText="Cierre" style="text-align: center; width: 12%;">
-                                        <span>#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
+                                        <span class="atalaia-date-cell">#{rt.isSubtotal ? '-' : (rt.closeTime != '' ? rt.closeTime : '-')}</span>
                                     </p:column>
                                 </p:dataTable>
                             </div>
