@@ -701,6 +701,32 @@ def getSeasonalRegimeMode(now_ny=None) -> dict:
         return default_normal
 
 
+def isYearEndBlackout(now_ny=None) -> Tuple[bool, str]:
+    """
+    Blackout institucional de fin de año (sin nuevas entradas):
+      - 24 al 26 de diciembre (Nochebuena / Navidad)
+      - 30 de diciembre al 2 de enero (cierre anual de libros y Año Nuevo)
+    Las posiciones ya abiertas continúan gestionándose normalmente con su TP/SL/BE/TSL.
+    """
+    try:
+        from datetime import datetime
+        import pytz
+        tz_ny = pytz.timezone("America/New_York")
+        dt = now_ny if now_ny is not None else datetime.now(tz_ny)
+        if dt.tzinfo is None:
+            dt = tz_ny.localize(dt)
+        else:
+            dt = dt.astimezone(tz_ny)
+        mo, dy = dt.month, dt.day
+        if mo == 12 and 24 <= dy <= 26:
+            return True, "🛑 Blackout Fin de Año (24–26 dic): nuevas entradas pausadas por liquidez mínima (Navidad)"
+        if (mo == 12 and dy >= 30) or (mo == 1 and dy <= 2):
+            return True, "🛑 Blackout Fin de Año (30 dic – 2 ene): nuevas entradas pausadas por cierre de libros y Año Nuevo"
+    except Exception as exc:
+        logger.debug(f"isYearEndBlackout omitido: {exc}")
+    return False, ""
+
+
 def getHolidayLowLiquidityMode(now_ny=None) -> Tuple[bool, float, str]:
     """Wrapper retrocompatible sobre getSeasonalRegimeMode()."""
     sm = getSeasonalRegimeMode(now_ny=now_ny)
@@ -826,8 +852,11 @@ def getActiveGuardModeTickerItems(dbSession=None, idUsuario: Optional[int] = Non
             "estiloInverso": True,
         }
 
-    # 1. Módulo 4: Modos Estacionales Automáticos (Rojo en Baja Liquidez, Naranja en Verano Lento)
+    # 1. Módulo 4: Modos Estacionales Automáticos (Rojo en Blackout / Baja Liquidez, Naranja en Verano Lento)
     try:
+        bk_active, bk_rsn = isYearEndBlackout()
+        if bk_active and bk_rsn:
+            items.append(_mk_item(-9000, f"{bk_rsn}.", "#dc2626", end_day_str))
         sm_live = getSeasonalRegimeMode()
         sm_mode = sm_live.get("mode", "NORMAL")
         sm_rsn = str(sm_live.get("reason") or "").strip()

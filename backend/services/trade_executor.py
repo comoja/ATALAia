@@ -475,6 +475,7 @@ def execute_single_asset_entry(
     """
     try:
         from backend.services.riskGuardService import (
+            isYearEndBlackout,
             isTimeframeBlocked,
             isDailyLossLimitBlocked,
             isCrossfireSymbolBlocked,
@@ -482,6 +483,10 @@ def execute_single_asset_entry(
             isLossStreakCooldownBlocked,
             isMarketRegimeBlocked,
         )
+        _bk_blocked, _bk_reason = isYearEndBlackout()
+        if _bk_blocked:
+            logger.warning(f"🛑 [{strategy}] Cuenta #{idCuenta} {symbol}: {_bk_reason}")
+            return {"success": False, "error": _bk_reason, "year_end_blackout": True}
         _tf_blocked, _tf_reason = isTimeframeBlocked(timeframe)
         if _tf_blocked:
             logger.warning(f"⛔ [{strategy}] Cuenta #{idCuenta} {symbol}: {_tf_reason}")
